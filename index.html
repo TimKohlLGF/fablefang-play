@@ -351,8 +351,11 @@ html.ffLand main,html.ffLand #loading,html.ffLand dialog{display:none!important}
 <div class="intro">
 <div class="brand"><small>✦ ✦ ✦</small><span>Fablefang</span></div><div class="tag">◆ &nbsp; DE VERLOREN DAG &nbsp; ◆</div>
 <button id="story"><img id="storyArt"><div>Speel verder<small id="storyName"></small></div><span id="storyLabel"></span></button>
+<button id="ranked">Zoek tegenstander <span>Online</span></button>
+<div class="ffDuo">
 <button id="classic">Kasteelduel <span>90 sec</span></button>
 <button id="rush">Kristalsprint <span>30 sec</span></button>
+</div>
 <button id="draft">Spelmodi <span>7 modi</span></button>
 <button id="onlineBtn">Tegen iemand <span>Code</span></button>
 <div id="daily"></div>
@@ -5921,6 +5924,87 @@ function showP2PLobby(preset, scope){
   }, 30);
 }
 
+var ffQ={on:false,me:"",es:null,timer:null,paired:false,relay:0,since:0};
+function queueTopic(){ return "fablefang-wacht-7k"; }
+function setQueueStatus(text){ var el=document.getElementById("ffQWait"); if(el) el.textContent=text; }
+function stopQueue(){
+  ffQ.on=false;
+  if(ffQ.timer){ clearInterval(ffQ.timer); ffQ.timer=null; }
+  if(ffQ.es){ try{ ffQ.es.close(); }catch(e){} ffQ.es=null; }
+}
+function postQueue(obj){
+  var relay=RELAYS[ffQ.relay]||RELAYS[0];
+  fetch(relay+"/"+queueTopic(), {method:"POST", body:JSON.stringify(obj), headers:{"Content-Type":"text/plain"}}).catch(function(){});
+}
+function enterMatched(code){
+  stopQueue();
+  setQueueStatus("Tegenstander gevonden. Het duel start.");
+  joinRoom(code, "w");
+}
+function onQueueMsg(msg){
+  if(!ffQ.on||ffQ.paired||!msg||msg.id===ffQ.me&&msg.t!=="pair") return;
+  if(msg.from===ffQ.me) return;
+  var age=Date.now()-(msg.ts||0);
+  if(age>15000) return;
+  if(msg.t==="seek" && msg.id && msg.id!==ffQ.me && ffQ.me<msg.id){
+    ffQ.paired=true;
+    var code=freshCode(6), n=0;
+    (function push(){
+      if(n++>5) return;
+      postQueue({t:"pair", to:msg.id, from:ffQ.me, room:code, ts:Date.now()});
+      setTimeout(push, 600);
+    })();
+    setTimeout(function(){ enterMatched(code); }, 800);
+  }
+  if(msg.t==="pair" && msg.to===ffQ.me && msg.room){
+    ffQ.paired=true;
+    enterMatched(String(msg.room).toUpperCase());
+  }
+}
+function listenQueue(index){
+  if(!ffQ.on) return;
+  if(index>=RELAYS.length){ setQueueStatus("Geen verbinding. Controleer internet en probeer opnieuw."); return; }
+  ffQ.relay=index;
+  if(ffQ.es){ try{ ffQ.es.close(); }catch(e){} }
+  var es;
+  try{ es=new EventSource((RELAYS[index])+"/"+queueTopic()+"/sse"); }
+  catch(e){ listenQueue(index+1); return; }
+  ffQ.es=es;
+  var opened=false;
+  es.onopen=function(){ opened=true; postQueue({t:"seek", id:ffQ.me, cups:(typeof profile!=="undefined"?profile.cups:0)|0, ts:Date.now()}); };
+  es.onmessage=function(ev){
+    var data; try{ data=JSON.parse(ev.data); }catch(e){ return; }
+    if(!data||data.event!=="message"||!data.message) return;
+    var msg; try{ msg=JSON.parse(data.message); }catch(e){ return; }
+    onQueueMsg(msg);
+  };
+  es.onerror=function(){
+    if(ffQ.es!==es||ffQ.paired) return;
+    if(!opened){ try{ es.close(); }catch(e){} listenQueue(index+1); }
+  };
+}
+function startQueue(){
+  stopLink();
+  stopQueue();
+  ffQ.on=true;
+  ffQ.paired=false;
+  ffQ.me=Math.random().toString(36).slice(2,10);
+  ffQ.since=Date.now();
+  if(typeof panel==="function") panel("ff-queue", '<h2>Zoeken</h2><p id="ffQWait">Zoeken naar een speler…</p><p>Kasteelduel. Jullie worden automatisch gekoppeld.</p><button type="button" id="ffQCancel">Annuleer</button>');
+  setTimeout(function(){
+    var b=document.getElementById("ffQCancel");
+    if(b) b.onclick=function(e){ e.stopPropagation(); stopQueue(); if(typeof dlg!=="undefined"&&dlg.open) dlg.close(); };
+  }, 20);
+  listenQueue(0);
+  ffQ.timer=setInterval(function(){
+    if(!ffQ.on||ffQ.paired) return;
+    postQueue({t:"seek", id:ffQ.me, cups:(typeof profile!=="undefined"?profile.cups:0)|0, ts:Date.now()});
+    setQueueStatus("Zoeken… "+Math.max(0, Math.round((Date.now()-ffQ.since)/1000))+" s");
+  }, 4000);
+}
+var rankedBtn=document.getElementById("ranked");
+if(rankedBtn) rankedBtn.onclick=function(e){ e.preventDefault(); e.stopPropagation(); startQueue(); };
+
 function hookP2PSpawn(){
   if(typeof spawn!=="function"||spawn._p2p) return;
   var _sp=spawn;
@@ -8634,6 +8718,10 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
 }
 #home #classic{background:linear-gradient(180deg,#5ea0e4,#1a4c90) !important;border-color:#e7f3ff !important;color:#fff !important;-webkit-text-fill-color:#fff !important}
 #home #rush{background:linear-gradient(180deg,#34c8c0,#0b6c70) !important;border-color:#d8fffb !important;color:#f7fffe !important;-webkit-text-fill-color:#f7fffe !important}
+#home #ranked{background:linear-gradient(180deg,#ffe08a,#d49212) !important;border-color:#fff3c4 !important;color:#2a1604 !important;-webkit-text-fill-color:#2a1604 !important}
+#home .ffDuo{display:flex;gap:8px;width:100%;align-items:stretch}
+#home .ffDuo>button{flex:1;min-width:0;margin:.4em 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;border-radius:16px;font-weight:900;padding:.45em .3em;line-height:1.05;font-size:1.02em}
+#home .ffDuo>button span{font-size:.72em}
 #home #draft{background:linear-gradient(180deg,#b07cf4,#5c28aa) !important;border-color:#f6e4ff !important;color:#fff !important;-webkit-text-fill-color:#fff !important}
 #home #onlineBtn{background:linear-gradient(180deg,#9454dc,#3d1574) !important;border-color:#f0d8ff !important;color:#fff !important;-webkit-text-fill-color:#fff !important}
 #home .intro>button span{
@@ -8995,6 +9083,13 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
     min-height:0 !important;flex:1 1 0 !important;margin:0 !important;
     padding:0 .5em !important;font-size:clamp(12px, 3.4vw, 17px) !important;
   }
+  #home .ffDuo{flex:0 0 auto !important;height:clamp(48px, 7.2cqh, 58px) !important;min-height:0 !important;max-height:58px !important;gap:6px !important;margin:0 !important}
+  #home .ffDuo>button{
+    flex:1 1 0 !important;min-width:0 !important;min-height:0 !important;height:100% !important;max-height:none !important;
+    margin:0 !important;padding:2px 4px !important;font-size:clamp(11px, 2.8vw, 14px) !important;
+    border-radius:14px !important;align-self:stretch !important;
+  }
+  #home .ffDuo>button span{font-size:clamp(9px, 2.3vw, 11px) !important;padding:.15em .4em !important}
   #home .intro>button span{font-size:clamp(9px, 2.3vw, 12px) !important;padding:.2em .45em !important}
   #home #story{padding:1px 8px 1px 2px !important}
   #home #story img{height:clamp(26px, 4.5cqh, 44px) !important;width:auto !important;max-height:44px !important}
