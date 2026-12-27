@@ -8836,47 +8836,73 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
 #dock button span,#dock small,#dock b{letter-spacing:0 !important}
 </style>
 <style id="ffOneScreen">
-@media (max-width: 520px) {
+/* Portrait: één scherm, maten schalen mee met de telefoon */
+@media (max-aspect-ratio: 1/1) {
   #home{
-    height:100svh !important;max-height:100svh !important;overflow:hidden !important;
-    display:flex !important;flex-direction:column !important;justify-content:flex-start !important;
-    box-sizing:border-box !important;gap:4px !important;
-    padding:max(4px, env(safe-area-inset-top)) 0 max(4px, env(safe-area-inset-bottom)) !important;
+    position:absolute !important;inset:0 !important;height:auto !important;max-height:none !important;
+    overflow:hidden !important;display:flex !important;flex-direction:column !important;
+    box-sizing:border-box !important;gap:clamp(2px, 0.6cqh, 6px) !important;
+    padding:clamp(2px, 0.5cqh, 6px) 0 !important;
   }
-  #ffBar{flex:0 0 auto !important;width:calc(100% - 12px) !important;margin:0 auto !important;gap:4px !important}
-  #ffBar #account{font-size:11px !important;padding:3px 6px !important}
-  #ffBar #purse{font-size:12px !important;padding:3px 6px !important}
-  #ffBar #prefs,#ffBar #ffSoundBtn,#ffBar #ffMusicBtn{width:34px !important;height:34px !important;font-size:16px !important;line-height:32px !important}
-  #ffTools{flex:0 0 auto !important;width:calc(100% - 12px) !important;margin:0 auto !important;gap:4px !important}
-  #ffTools>button{min-height:0 !important;padding:3px 2px !important}
-  #ffTools>button .ffIco{font-size:13px !important}
-  #ffTools>button .ffLb{font-size:11px !important}
+  #ffBar{
+    flex:0 0 auto !important;flex-wrap:nowrap !important;align-items:center !important;
+    width:calc(100% - 10px) !important;margin:0 auto !important;gap:4px !important;
+  }
+  #ffBar #account{
+    flex:1 1 0 !important;min-width:0 !important;overflow:hidden !important;
+    font-size:clamp(10px, 2.7vw, 13px) !important;padding:3px 6px !important;
+  }
+  #ffBar #account small,#rankbar{white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important}
+  #ffBar #purse{flex:0 0 auto !important;font-size:clamp(11px, 3vw, 14px) !important;padding:3px 6px !important;white-space:nowrap !important}
+  #ffBar #prefs,#ffBar #ffSoundBtn,#ffBar #ffMusicBtn{
+    width:clamp(32px, 8vw, 42px) !important;height:clamp(32px, 8vw, 42px) !important;
+    font-size:clamp(15px, 4vw, 18px) !important;line-height:1 !important;flex:none !important;
+  }
+  #ffTools{flex:0 0 auto !important;width:calc(100% - 10px) !important;margin:0 auto !important;gap:4px !important}
+  #ffTools>button{min-height:0 !important;padding:clamp(2px, 0.4cqh, 6px) 2px !important}
+  #ffTools>button .ffIco{font-size:clamp(12px, 3.2vw, 16px) !important}
+  #ffTools>button .ffLb{font-size:clamp(9px, 2.6vw, 13px) !important;letter-spacing:0 !important}
   #home .intro{
     flex:1 1 auto !important;min-height:0 !important;overflow:hidden !important;
-    width:calc(100% - 12px) !important;margin:0 auto !important;
+    width:calc(100% - 10px) !important;margin:0 auto !important;max-width:none !important;
+    position:relative !important;inset:auto !important;transform:none !important;
     display:flex !important;flex-direction:column !important;justify-content:space-evenly !important;
-    gap:3px !important;font-size:13px !important;
+    gap:clamp(2px, 0.5cqh, 6px) !important;
   }
   #ffHomeChests{margin:0 !important;padding:3px !important;flex:0 0 auto !important}
-  #ffHomeChests button{min-height:0 !important;height:44px !important;padding:2px !important}
-  #home .brand{margin:0 !important;padding:6px 8px 5px !important;flex:0 0 auto !important}
-  #home .brand small{margin:0 !important;font-size:9px !important;letter-spacing:.28em !important}
-  #home .brand span{font-size:clamp(22px, 6.4vw, 28px) !important;padding:0 !important}
-  #home .tag{margin:0 auto !important;padding:3px 10px !important;font-size:10px !important;letter-spacing:.08em !important}
+  #ffHomeChests button{min-height:0 !important;height:clamp(36px, 6.2cqh, 58px) !important;padding:2px !important}
+  #ffHomeChests b,#ffHomeChests small{font-size:clamp(9px, 2.4vw, 12px) !important}
+  #home .brand{margin:0 !important;padding:clamp(4px, 0.8cqh, 10px) 8px !important;flex:0 0 auto !important}
+  #home .brand small{margin:0 !important;font-size:clamp(8px, 2vw, 11px) !important;letter-spacing:.22em !important}
+  #home .brand span{font-size:clamp(20px, 6.2vw, 34px) !important;padding:0 !important;letter-spacing:.04em !important}
+  #home .tag{margin:0 auto !important;padding:clamp(2px, 0.4cqh, 6px) 10px !important;font-size:clamp(9px, 2.5vw, 12px) !important;letter-spacing:.06em !important}
   #home .intro>button{
-    min-height:0 !important;height:auto !important;flex:1 1 0 !important;
-    margin:0 !important;padding:0 .55em !important;
-    font-size:clamp(12px, 3.5vw, 15px) !important;
+    min-height:0 !important;flex:1 1 0 !important;margin:0 !important;
+    padding:0 .5em !important;font-size:clamp(12px, 3.4vw, 17px) !important;
   }
+  #home .intro>button span{font-size:clamp(9px, 2.3vw, 12px) !important;padding:.2em .45em !important}
   #home #story{padding:1px 8px 1px 2px !important}
-  #home #story img{height:32px !important;width:auto !important;max-height:36px !important}
-  #daily{margin:0 !important;padding:0 !important;font-size:11px !important;line-height:1.15 !important;flex:0 0 auto !important}
+  #home #story img{height:clamp(26px, 4.5cqh, 44px) !important;width:auto !important;max-height:44px !important}
+  #daily{margin:0 !important;padding:0 4px !important;font-size:clamp(10px, 2.6vw, 13px) !important;line-height:1.15 !important;flex:0 0 auto !important}
   #dock{
-    flex:0 0 auto !important;position:relative !important;
+    flex:0 0 auto !important;position:relative !important;left:auto !important;bottom:auto !important;
     width:calc(100% - 8px) !important;height:auto !important;margin:0 auto !important;
   }
-  #dock button{min-height:0 !important;height:54px !important;font-size:8px !important;padding:2px 1px !important;gap:1px !important}
-  #dock img{width:22px !important;height:22px !important}
+  #dock button{
+    min-height:0 !important;height:clamp(46px, 8cqh, 68px) !important;
+    font-size:clamp(7px, 2.15vw, 11px) !important;letter-spacing:0 !important;
+    padding:2px 1px !important;gap:1px !important;overflow:hidden !important;
+  }
+  #dock img{width:clamp(18px, 5.5vw, 28px) !important;height:clamp(18px, 5.5vw, 28px) !important}
+  #hint{width:min(94%, 560px) !important;max-width:94% !important;white-space:normal !important;text-align:center !important}
+  dialog{width:min(94vw, 520px) !important;max-height:88dvh !important;padding:14px 12px 16px !important}
+  dialog h2{font-size:clamp(18px, 5vw, 26px) !important}
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #home{overflow:auto !important;display:flex !important;flex-direction:column !important;height:auto !important;inset:0 !important}
+  #home .intro{position:relative !important;inset:auto !important;width:calc(100% - 12px) !important;transform:none !important}
+  #home .intro>button{min-height:36px !important;flex:0 0 auto !important}
+  #dock{position:relative !important;width:calc(100% - 12px) !important;height:auto !important}
 }
 </style>
 </html>
