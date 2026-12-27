@@ -395,7 +395,9 @@ function save(){
  if(profile.realm?.sets)profile.realm.sets[profile.realm.preset]=profile.order.slice()
  try{if(native)send('save',JSON.stringify(profile));else{localStorage.setItem(key,JSON.stringify(profile));localStorage.setItem(key+".backup",JSON.stringify(profile))}}catch{offline=true}
 }
-const rank=()=>1+Math.floor(profile.xp/100),bonus=id=>1+.06*(Math.max(1,profile.lv[id])-1)
+const HERO_CAP=15,SHARD_STEPS=[0,2,4,10,20,32,44,58,74,92,112,134,158,184,212]
+function heroMul(lv){lv=Math.max(1,Math.min(HERO_CAP,lv|0));return lv<=5?1+.06*(lv-1):1.24+.01*(lv-5)}
+const rank=()=>1+Math.floor(profile.xp/100),bonus=id=>heroMul(profile.lv[id])
 const bosses=['Bramtor','Kaldur','Obsidian','Yuna','Khepra','Orion']
 const stages=['De eerste vonk','De oversteek','Koning van het woud','De ijsspleet','De bevroren poort','Het laatste ijs','Onder de as','De smeltoven','Het hart van vuur','De zilveren brug','De maantoren','De negende staart','Zandlopers','De zonnespiegel','De gouden scarabee','Boven de wolken','De sterrenpoort','De laatste vlucht']
 const chapterHints=["Wie schrijft Voss vanuit morgen?","Quill zoekt een doorgang onder het water.","Waarom bewaakt Bramtor de splinter?","Luma onderzoekt een voetspoor dat warm blijft.","Raja hoort een bel achter de poort.","Kan Boreas zijn patrouille terugvinden?","Cinders ei wacht op een vonk.","Fern vindt leven in de as.","Volt daagt de herhaling uit.","Nyx zoekt een tweede stem voor de brug.","Atlas telt de ontbrekende treden.","Welke naam verdween uit de lijst?","Kitsu zit de postbode op de hielen.","Durft Leonis in de spiegel te kijken?","Aqua zoekt regen in een droog rijk.","Shade luistert naar de Stilte.","Suri zoekt de hartslag van de eerste ster.","Wat schrijft Voss op de andere kant?"]
@@ -787,9 +789,9 @@ let slot=-1,filterRole=-1,colTab='all',filterRarity=-1
 function cardRarity(i){return [0,0,0,1,0,1,2,0,1,2,2,2,1,3,1,2,2,3][i]||0}
 const RAR_NAME=['Gewoon','Zeldzaam','Episch','Legendarisch'],RAR_COL=['#9fb4d0','#4fc3f7','#ce93d8','#ffd54f']
 function shardInfo(i){
- let lv=profile.lv[i]|0,need=[0,2,4,10,20][lv]||0
+ let lv=Math.min(HERO_CAP,profile.lv[i]|0),need=lv&&lv<HERO_CAP?(SHARD_STEPS[lv]||0):0
  let have=(profile.meta&&profile.meta.shards&&profile.meta.shards[i])|0
- return {lv,need,have,ready:!!(lv&&lv<5&&need&&have>=need)}
+ return {lv,need,have,ready:!!(lv&&lv<HERO_CAP&&need&&have>=need)}
 }
 function ensureColCss(){
  if(document.getElementById('ffColCss'))return
@@ -813,10 +815,11 @@ function chooseCard(i){
 function cardSheet(i){
  ensureColCss()
  let s=stats[i],r=cardRarity(i),info=shardInfo(i),owned=!!info.lv
- let html='<h2>'+titleList[i]+'</h2><img class="prize" src="'+heroArt(i).src+'" alt="" style="'+(owned?'':'filter:grayscale(1) brightness(.5)')+'"><div class="strip" style="border-color:'+RAR_COL[r]+'">'+RAR_NAME[r]+' · '+roles[s[6]]+' · '+s[1]+' mana'+(owned?' · level '+info.lv+'/5':' · niet gevonden')+'</div>'
+ let html='<h2>'+titleList[i]+'</h2><img class="prize" src="'+heroArt(i).src+'" alt="" style="'+(owned?'':'filter:grayscale(1) brightness(.5)')+'"><div class="strip" style="border-color:'+RAR_COL[r]+'">'+RAR_NAME[r]+' · '+roles[s[6]]+' · '+s[1]+' mana'+(owned?' · level '+info.lv+'/'+HERO_CAP:' · niet gevonden')+'</div>'
  if(!owned)html+='<p>Deze kaart staat nog op slot. Gevonden kaarten zijn gekleurd, ontbrekende kaarten blijven donker tot je ze krijgt.</p><p>Je vindt hem in overwinningskisten. Grijs is gewoon, blauw zeldzaam, paars sterk, goud het sterkst en dus het zeldzaamst. Vanaf level '+unlock[i]+' ligt hij ook op de markt.</p>'
  else{
-  html+='<p>♥ '+s[2]+' leven · ⚔ '+s[3]+' aanval · ✦ '+s[4]+' snelheid</p>'
+  html+='<p>♥ '+Math.round(s[2]*heroMul(info.lv))+' leven · ⚔ '+Math.round(s[3]*heroMul(info.lv))+' aanval · ✦ '+s[4]+' snelheid</p>'
+  html+='<p>Niveaus lopen van 1 tot 15. Tot level 5 is elke stap +6%, daarna nog +1%. Een hoge kaart is sterker, maar slaat een lage niet kapot. De juiste klasse geeft +65% en weegt zwaarder dan level.</p>'
   if(info.need)html+='<p>Scherven <strong>'+info.have+'/'+info.need+'</strong> voor level '+(info.lv+1)+'</p>'
   if(info.ready)html+='<button class="gold" onclick="upgradeFromSheet('+i+')">Upgrade naar level '+(info.lv+1)+'</button>'
   html+='<button onclick="detail('+i+')">Verhaal en tactiek</button>'
@@ -1009,18 +1012,18 @@ function detail(i){
  let s=stats[i],lv=profile.lv[i],cost=lv?40*lv:40*(i-7),req=lv?1:unlock[i],can=rank()>=req&&profile.coins>=cost
  let values=[Math.round(s[2]*bonus(i)),Math.round(s[3]*bonus(i)),s[4],s[5]]
  let foes=dir=>stats.map((v,k)=>v[6]===(s[6]+dir)%3?v[0]:null).filter(Boolean).join(' · ')
- panel('detail','<div class="codex" style="--ink:'+s[7]+'"><div class="portraitBox"><span>'+roles[s[6]]+'　◆ '+s[1]+' mana</span><canvas id="playback" width="320" height="280" aria-label="Aanval in beweging"></canvas><h2>'+s[0]+'</h2><strong>'+legends[i][0]+'</strong><div class="gems">'+Array.from({length:5},(_,k)=>'<i class="'+(k<lv?'lit':'')+'"></i>').join('')+'</div>'+(lv?'Level '+lv+' / 5':'Beschikbaar op level '+req)+'</div><div class="bio"><p>'+legends[i][1]+'</p><details><summary>Lees verder</summary>'+chapters[i]+'</details><div class="vals">'+['Leven','Aanval','Snelheid','Bereik'].map((v,n)=>'<div>'+v+'<b>'+values[n]+'</b><div><i style="width:'+Math.min(100,values[n]/[255,33,106,260][n]*100)+'%"></i></div></div>').join('')+'</div><p class="tactic"><strong>'+signatures[i]+' · Spreuk '+spells[s[6]]+'</strong><br>'+legends[i][2]+'<br><strong>Let op</strong> · '+tactical[i]+'</p><div class="versus good">+65% aanval tegen<br><b>'+foes(1)+'</b></div><div class="versus bad">Ontvangt 65% meer van<br><b>'+foes(2)+'</b></div><div class="duelCalc"><label for="rival">Vergelijk met </label><select id="rival">'+titleList.map((name,j)=>'<option value="'+j+'">'+name+'</option>').join('')+'</select><div id="forecast"></div><small>Schade per gewone treffer tegen level 1, zonder speciale effecten.</small></div></div></div><div class="strip">'+profile.coins+' goud · Level '+rank()+(lv&&lv<5?' · Volgend level '+Math.round(s[2]*(1+.06*lv))+' leven / '+Math.round(s[3]*(1+.06*lv))+' aanval':'')+'</div>'+(lv===5?'Maximaal level':'<button id="upgrade" '+(can?'class="gold"':'disabled')+'>'+(lv?'Verbeter':'Ontgrendel')+' · '+cost+' goud</button>')+(lv?'<button id="front">Op plek 1</button>':'')+'<button onclick="book()">Overzicht</button>')
+ panel('detail','<div class="codex" style="--ink:'+s[7]+'"><div class="portraitBox"><span>'+roles[s[6]]+'　◆ '+s[1]+' mana</span><canvas id="playback" width="320" height="280" aria-label="Aanval in beweging"></canvas><h2>'+s[0]+'</h2><strong>'+legends[i][0]+'</strong><div class="gems" style="display:block;height:8px;border-radius:8px;background:#142033;overflow:hidden;margin:6px 0"><i style="display:block;height:100%;width:'+Math.min(100,(lv||0)/HERO_CAP*100)+'%;background:linear-gradient(90deg,#4fc3f7,#ffd54f)"></i></div>'+(lv?'Level '+lv+' / '+HERO_CAP:'Beschikbaar op level '+req)+'</div><div class="bio"><p>'+legends[i][1]+'</p><details><summary>Lees verder</summary>'+chapters[i]+'</details><div class="vals">'+['Leven','Aanval','Snelheid','Bereik'].map((v,n)=>'<div>'+v+'<b>'+values[n]+'</b><div><i style="width:'+Math.min(100,values[n]/[255,33,106,260][n]*100)+'%"></i></div></div>').join('')+'</div><p class="tactic"><strong>'+signatures[i]+' · Spreuk '+spells[s[6]]+'</strong><br>'+legends[i][2]+'<br><strong>Let op</strong> · '+tactical[i]+'</p><div class="versus good">+65% aanval tegen<br><b>'+foes(1)+'</b></div><div class="versus bad">Ontvangt 65% meer van<br><b>'+foes(2)+'</b></div><div class="duelCalc"><label for="rival">Vergelijk met </label><select id="rival">'+titleList.map((name,j)=>'<option value="'+j+'">'+name+'</option>').join('')+'</select><div id="forecast"></div><small>Gewone treffer met level en klasse. Een hoge kaart slaat harder, maar de klasse telt zwaarder.</small></div></div></div><div class="strip">'+profile.coins+' goud · Level '+rank()+(lv&&lv<HERO_CAP?' · Volgend level '+Math.round(s[2]*heroMul(lv+1))+' leven / '+Math.round(s[3]*heroMul(lv+1))+' aanval':'')+'</div>'+(lv>=HERO_CAP?'Maximaal level':'<button id="upgrade" '+(can?'class="gold"':'disabled')+'>'+(lv?'Verbeter':'Ontgrendel')+' · '+cost+' goud</button>')+(lv?'<button id="front">Op plek 1</button>':'')+'<button onclick="book()">Overzicht</button>')
  dlg.className='wide'
  const rival=$('#rival')
  rival.value=String(stats.findIndex((v,j)=>beats(i,j)))
  rival.onchange=()=>{
  let j=Number(rival.value)
- let out=Math.round(values[1]*(beats(i,j)?1.65:1)),back=Math.round(stats[j][3]*(beats(j,i)?1.65:1))
+ let out=Math.round(values[1]*(beats(i,j)?1.65:1)),back=Math.round(stats[j][3]*heroMul(profile.lv[j]||1)*(beats(j,i)?1.65:1))
  $('#forecast').innerHTML='<b>'+s[0]+' '+out+'</b>　tegen　<b>'+titleList[j]+' '+back+'</b>'
  }
  rival.onchange()
  if(!lv){let shopLink=document.createElement('button');shopLink.textContent=unlocked(i)?'Koop voor ◆ '+prices[i-8]:'Nog '+((unlock[i]-1)*100-profile.xp)+' XP';shopLink.onclick=()=>offer(i);dlg.append(shopLink)}
- if(lv<5)$('#upgrade').onclick=()=>{if(can&&unlocked(i)&&lv===profile.lv[i]){profile.coins-=cost;profile.lv[i]++;save();buzz('win');detail(i)}}
+ if(lv&&lv<HERO_CAP)$('#upgrade').onclick=()=>{if(can&&unlocked(i)&&lv===profile.lv[i]){profile.coins-=cost;profile.lv[i]++;save();buzz('win');detail(i)}}
  if(lv)$('#front').onclick=()=>{slot=0;chooseCard(i)}
 }
 function road(opened=false){
@@ -1394,7 +1397,7 @@ function hand(){
  $('#hand').replaceChildren()
  deck.slice(0,4).forEach((id,i)=>{
  let [name,cost,,,,,role,color]=stats[id],b=document.createElement('button')
- b.className='card';b.style.setProperty('--t',color);b.style.animation='ffCardDeal .35s cubic-bezier(.2,1.1,.3,1) both';b.dataset.rarity=String(cardRarity(id));b.innerHTML='<img src="'+heroArt(id).src+'"><i class="shine"></i><sup>Lv '+(sandbox||drafting||sprint?1:Math.round((levels[id]-1)/.06)+1)+'</sup><span>'+name+'</span><b>'+cost+'</b>'
+ b.className='card';b.style.setProperty('--t',color);b.style.animation='ffCardDeal .35s cubic-bezier(.2,1.1,.3,1) both';b.dataset.rarity=String(cardRarity(id));b.innerHTML='<img src="'+heroArt(id).src+'"><i class="shine"></i><sup>Lv '+(sandbox||drafting||sprint?1:(profile.lv[id]||1))+'</sup><span>'+name+'</span><b>'+cost+'</b>'
  b.title=['Snel tegen schutters','Schutter tegen wachters','Wachter tegen snelle helden'][role]
  b.onclick=()=>{selected=i;aim=false;notice='';hud()};trackCard(b,i,id);$('#hand').append(b)
  })
@@ -2262,7 +2265,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
   const FF_CYCLE = ["silver","silver","silver","golden","silver","silver","silver","golden","magic","silver","silver","golden","silver","silver","silver","golden","silver","silver","silver","giant","silver","silver","silver","golden","silver","silver","silver","golden","silver","silver","magic","golden","silver","silver","silver","golden","silver","silver","silver","golden","silver","magic","silver","golden","silver","silver","silver","golden","silver","giant","silver","golden","magic","silver","silver","golden","silver","silver","silver","golden","silver","legendary","silver","magic","silver","silver","silver","golden","silver","silver","silver","golden","silver","silver","magic","golden","silver","silver","silver","giant","silver","silver","silver","golden","silver","magic","silver","golden","silver","silver","silver","golden","silver","silver","silver","golden","magic","silver","silver","golden","silver","silver","silver","golden","silver","silver","silver","magic","silver","giant","silver","golden","silver","silver","silver","golden","silver","silver","magic","golden","silver","silver","silver","golden","silver","silver","silver","golden","silver","magic","silver","golden","silver","silver","silver","golden","silver","silver","silver","giant","magic","silver","silver","golden","silver","silver","silver","golden","silver","silver","silver","magic","silver","silver","silver","golden","silver","silver","silver","golden","silver","silver","magic","golden","silver","silver","silver","golden","silver","giant","silver","golden","silver","legendary","silver","golden","silver","silver","silver","golden","silver","silver","silver","golden","magic","silver","silver","golden","silver","silver","silver","golden","silver","silver","silver","magic","silver","star","silver","giant","silver","silver","silver","golden","silver","silver","magic","golden","silver","silver","silver","golden","silver","silver","silver","golden","silver","magic","silver","golden","silver","silver","silver","golden","silver","silver","silver","golden","magic","giant","silver","golden","silver","silver","silver","golden","silver","silver","silver","magic"]
   const CHEST_CYCLE = [CHESTS.silver, CHESTS.golden, CHESTS.magic, CHESTS.giant, CHESTS.legendary, CHESTS.star]
   const RARITY_CHEST = [0,0,0,1,0,1,2,0,1,2,2,2,1,3,1,2,2,3]
-  const SHARD_NEED = [0,2,4,10,20]
+  const SHARD_NEED = [0,2,4,10,20,32,44,58,74,92,112,134,158,184,212]
   function rollBetween(a,b){ return a + ((Math.random() * (b - a + 1)) | 0) }
   function minsLabel(mins){ return mins < 60 ? mins + ' min' : ((mins/60) + ' u') }
   function formatLeft(ms){
@@ -3094,7 +3097,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     const m = ensurePlus()
     if (!m || !profile.lv[id]) return { ok: false, msg: 'Nog niet ontgrendeld' }
     const lv = profile.lv[id]
-    if (lv >= 5) return { ok: false, msg: 'Max level' }
+    if (lv >= 15) return { ok: false, msg: 'Max level' }
     const need = SHARD_NEED[lv] || 20
     if ((m.shards[id] | 0) < need) return { ok: false, msg: 'Nog ' + (need - (m.shards[id] | 0)) + ' scherven' }
     m.shards[id] -= need
@@ -3110,7 +3113,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     const card = (i) => {
       const lv = profile.lv[i] | 0
       const r = rarityOf(i)
-      const need = lv && lv < 5 ? SHARD_NEED[lv] : 0
+      const need = lv && lv < 15 ? SHARD_NEED[lv] : 0
       const sh = m.shards[i] | 0
       const name = typeof titleList !== 'undefined' ? titleList[i] : 'Held ' + i
       const img = typeof heroArt === 'function' ? heroArt(i).src : ''
@@ -3136,7 +3139,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     const lv = profile.lv[id] | 0
     const r = rarityOf(id)
     const name = titleList[id]
-    const need = lv && lv < 5 ? SHARD_NEED[lv] : 0
+    const need = lv && lv < 15 ? SHARD_NEED[lv] : 0
     const sh = m.shards[id] | 0
     const mast = m.mastery[id] | 0
     panel(
@@ -3147,7 +3150,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         RARITY_COL[r] +
         '">' +
         RARITY_NAME[r] +
-        (lv ? ' · level ' + lv + '/5' : ' · niet ontgrendeld') +
+        (lv ? ' · level ' + lv + '/15' : ' · niet ontgrendeld') +
         '<br>Meesterschap ' +
         '★'.repeat(mast) +
         '☆'.repeat(3 - mast) +
@@ -3156,7 +3159,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         '</strong>' +
         (need ? ' / ' + need + ' voor level ' + (lv + 1) : '') +
         '</p><p>Scherven komen uit kisten, wekelijkse opdrachten en overwinningen — passend bij Fablefangs heldenverhalen, geen willekeurige betaalde packs.</p>' +
-        (lv && lv < 5
+        (lv && lv < 15
           ? '<button class="gold" id="upShard">Upgrade met scherven</button>'
           : '') +
         '<button id="setFav">Favoriet markeren</button><button onclick="MetaPlus.collection()">Terug</button>'
