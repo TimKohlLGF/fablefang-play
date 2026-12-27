@@ -353,7 +353,7 @@ html.ffLand main,html.ffLand #loading,html.ffLand dialog{display:none!important}
 <button id="story"><img id="storyArt"><div>Speel verder<small id="storyName"></small></div><span id="storyLabel"></span></button>
 <button id="classic">Kasteelduel <span>90 sec</span></button>
 <button id="rush">Kristalsprint <span>30 sec</span></button>
-<button id="draft">Spelmodi <span>9 modi</span></button>
+<button id="draft">Spelmodi <span>7 modi</span></button>
 <button id="onlineBtn">Tegen iemand <span>Code</span></button>
 <div id="daily"></div>
 </div>
@@ -461,7 +461,7 @@ function journey(){
  if(listEl)listEl.scrollTop=here?.offsetTop?Math.max(0,here.offsetTop-72):rank()>36?listEl.scrollHeight:0
 }
 function modes(){
- panel('modes','<h2>Spelmodi</h2>'+progressPanel()+'<div class="modeGrid"><button class="gold" type="button" data-act="local"><strong>Lokaal</strong><small>Bij elkaar · code van 4</small><b>Zelfde plek ›</b></button><button class="gold" type="button" data-act="world"><strong>Wereldwijd</strong><small>Ook ver weg · code van 6</small><b>Overal ›</b></button><button class="gold" onclick="typeof Meta!==\'undefined\'?Meta.hub():road()"><strong>Arena & seizoen</strong><small>Kisten · clan · winkel</small><b>Clash-stijl ›</b></button>'+games.map(([id,n,r,d],k)=>'<button '+(rank()<r?'disabled':'onclick="startMode('+k+')"')+'><strong>'+n+'</strong><small>'+d+'</small><b>'+(rank()<r?'Level '+r+' · nog '+(100*(r-1)-profile.xp)+' XP':'Speel ›')+'</b></button>').join('')+'</div>')
+ panel('modes','<h2>Spelmodi</h2>'+progressPanel()+'<div class="modeGrid"><button class="gold" onclick="typeof Meta!==\'undefined\'?Meta.hub():road()"><strong>Arena & seizoen</strong><small>Kisten · clan · winkel</small><b>Clash-stijl ›</b></button>'+games.map(([id,n,r,d],k)=>id==='normal'||id==='rush'?'':('<button '+(rank()<r?'disabled':'onclick="startMode('+k+')"')+'><strong>'+n+'</strong><small>'+d+'</small><b>'+(rank()<r?'Level '+r+' · nog '+(100*(r-1)-profile.xp)+' XP':'Speel ›')+'</b></button>')).join('')+'</div>')
  dlg.className='wide'
 }
 function startMode(i){
@@ -4168,11 +4168,23 @@ function tidyHomeChrome(){
     var intro=home.querySelector('.intro');
     home.insertBefore(tools, intro || document.getElementById('dock'));
   }
-  [typeof fb!=='undefined'?fb:null, (typeof toggles!=='undefined'?toggles[1]:null), typeof sb!=='undefined'?sb:null].forEach(function(el){
+  [typeof fb!=='undefined'?fb:null, typeof sb!=='undefined'?sb:null].forEach(function(el){
     if(!el) return;
     el.style.cssText='';
     if(el.parentNode!==tools) tools.appendChild(el);
   });
+  var sound=(typeof toggles!=='undefined'?toggles[1]:null);
+  if(sound){
+    sound.id='ffSoundBtn';
+    sound.style.cssText='';
+    if(sound.parentNode!==bar) bar.appendChild(sound);
+  }
+  if(!document.getElementById('ffKaartBtn')){
+    var kaart=document.createElement('button');
+    kaart.id='ffKaartBtn'; kaart.type='button'; kaart.textContent='🗺 Kaart';
+    kaart.onclick=function(e){ e.stopPropagation(); if(typeof showProgressMap==='function') showProgressMap(); };
+    tools.appendChild(kaart);
+  }
   var meer=document.getElementById('ffMeerBtn');
   var dock=document.getElementById('dock');
   if(meer && dock){ meer.style.cssText=''; if(meer.nextSibling!==dock) dock.parentNode.insertBefore(meer, dock); }
@@ -5792,6 +5804,8 @@ setInterval(hookP2PSpawn,3000);
 
 
 function ensureExtraBar(){
+  var bar=document.getElementById("ffExtraBar"); if(bar) bar.remove();
+  return;
   var home=document.getElementById("home");
   if(!home) return;
   var dock=document.getElementById("dock");
@@ -5942,7 +5956,7 @@ if(typeof campaign==="function"&&!campaign._ffMap){
   campaign=function(){
     _camp.apply(this,arguments);
     setTimeout(function(){
-      if(typeof dlg==="undefined"||!dlg.open) return;
+      return;
       if(dlg.querySelector("#ffOpenMap")) return;
       var btn=document.createElement("button");
       btn.id="ffOpenMap"; btn.type="button"; btn.textContent="🗺 Wereldkaart";
@@ -6741,6 +6755,8 @@ function closeMeer(){
   if(b) b.classList.remove("open");
 }
 function ensureMeer(){
+  ["ffMeerBtn","ffMeerSheet","ffMeerBackdrop"].forEach(function(id){ var n=document.getElementById(id); if(n) n.remove(); });
+  return;
   var home=document.getElementById("home");
   if(!home||document.getElementById("ffMeerBtn")) return;
   var backdrop=document.createElement("div");
@@ -7217,6 +7233,8 @@ if(musicOn) setTimeout(startAmbient, 800);
 
 /* Music toggle button */
 function ensureMusicBtn(){
+  var old=document.getElementById("ffMusicBtn"); if(old) old.remove();
+  return;
   var home = document.getElementById("home");
   if(!home || document.getElementById("ffMusicBtn")) return;
   var btn = document.createElement("button");
@@ -8333,6 +8351,9 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
     document.getElementById('ffInstallClose').onclick = function(){ d.remove(); };
   }
   function place(){
+    var gone = document.getElementById('ffInstallBtn');
+    if (gone) gone.remove();
+    return;
     if (standalone()) {
       var gone = document.getElementById('ffInstallBtn');
       if (gone) gone.remove();
@@ -8778,4 +8799,6 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
 .ffZone5 .ffNodeCore{box-shadow:0 0 0 2px #fff, 0 0 12px #ffffffaa}
 .ffNode.current .ffName{border-color:#ffe56a;color:#ffe9b0}
 </style>
+#ffBar #ffSoundBtn{width:42px!important;height:42px!important;flex:none!important;border-radius:14px!important;padding:0!important;font-size:18px!important;border:1px solid #f8e7b0!important;background:linear-gradient(180deg,#314878,#121c34)!important;color:#ffe7a8!important}
+#ffMeerBtn,#ffMeerSheet,#ffMeerBackdrop,#ffExtraBar,#ffInstallBtn,#ffMusicBtn,#ffTileGrid{display:none!important}
 </html>
