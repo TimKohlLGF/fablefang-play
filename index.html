@@ -7310,8 +7310,8 @@ function ensureWelcomeCss(){
   css.id = "ffWelcomeCss";
   css.textContent = `
 #ffWelcome{
-  position:fixed;inset:0;z-index:10050;overflow:auto;-webkit-overflow-scrolling:touch;
-  height:auto;min-height:100svh;max-height:none;
+  position:fixed;inset:0;z-index:10050;overflow:hidden;
+  height:100svh;max-height:100svh;
   background:
     radial-gradient(ellipse at 50% 18%, rgba(255,214,120,.22), transparent 42%),
     radial-gradient(ellipse at 50% 80%, rgba(90,40,140,.35), transparent 46%),
@@ -7434,7 +7434,7 @@ body:has(#ffWelcome) #prefs,body:has(#ffWelcome) #dock{display:none!important}
 }
 .ffChest.open ~ .ffRays .ffRay, .ffRays.on .ffRay{animation:ffRay 1.1s ease-out forwards}
 @keyframes ffRay{0%{opacity:0;transform:rotate(var(--r)) translateY(20px) scaleY(.2)}40%{opacity:.9}100%{opacity:0;transform:rotate(var(--r)) translateY(-30px) scaleY(1.4)}}
-.ffPick{width:min(420px,100%);flex:0 0 auto;min-height:0;overflow:visible;display:flex;flex-direction:column;align-items:center;gap:8px}
+.ffPick{width:min(420px,100%);flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;gap:8px}
 .ffActions,.ffDock{flex:none;width:min(420px,100%);position:relative;z-index:6}
 .ffPortrait{
   width:min(148px,42vw);height:min(148px,42vw);border-radius:22px;object-fit:cover;
@@ -7459,7 +7459,7 @@ body:has(#ffWelcome) #prefs,body:has(#ffWelcome) #dock{display:none!important}
   border-radius:14px;padding:14px 16px;font:800 16px system-ui;cursor:pointer;border:2px solid #ffe7a3;
   touch-action:manipulation;position:relative;z-index:3;
 }
-.ffDock{position:sticky;bottom:0;z-index:4;width:min(360px,100%);margin:8px auto 0;padding:12px 0 4px;background:linear-gradient(transparent,#070b18 26%)}
+.ffDock{position:relative;flex:none;z-index:8;width:min(360px,100%);margin:6px auto 8px;padding:8px 0 4px;background:transparent}
 .relic .shine,.relic:before,.relic::before,#hand .card .shine{pointer-events:none!important}
 .ffActions .yes,.ffDock .yes,.ffActions button.yes,.ffDock button.yes{background:#ffd23a;background-image:none;color:#241408;-webkit-text-fill-color:#241408;text-shadow:none;-webkit-text-stroke-width:0;font:600 16px system-ui,-apple-system,sans-serif;font-synthesis:none;box-shadow:0 3px 0 #a56b08;border:2px solid #ffe9a0}
 .ffActions .no{background:#10182c;color:#ffe7a8}
