@@ -8839,10 +8839,12 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
 /* Portrait: één scherm, maten schalen mee met de telefoon */
 @media (max-aspect-ratio: 1/1) {
   #home{
-    position:absolute !important;inset:0 !important;height:auto !important;max-height:none !important;
+    position:absolute !important;
+    top:0 !important;right:0 !important;bottom:0 !important;left:0 !important;
+    height:auto !important;max-height:none !important;
     overflow:hidden !important;display:flex !important;flex-direction:column !important;
     box-sizing:border-box !important;gap:clamp(2px, 0.6cqh, 6px) !important;
-    padding:clamp(2px, 0.5cqh, 6px) 0 !important;
+    padding:max(8px, env(safe-area-inset-top)) 0 max(10px, env(safe-area-inset-bottom)) !important;
   }
   #ffBar{
     flex:0 0 auto !important;flex-wrap:nowrap !important;align-items:center !important;
@@ -8960,4 +8962,35 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
   #dock{position:relative !important;width:calc(100% - 12px) !important;height:auto !important}
 }
 </style>
+<script>
+(function(){
+  function pad(){
+    var home=document.getElementById('home');
+    if(!home || !matchMedia('(max-aspect-ratio:1/1)').matches) return;
+    var probe=document.getElementById('ffSafeProbe');
+    if(!probe){
+      probe=document.createElement('div');
+      probe.id='ffSafeProbe';
+      probe.setAttribute('aria-hidden','true');
+      probe.style.cssText='position:fixed;left:0;width:0;visibility:hidden;pointer-events:none';
+      document.body.appendChild(probe);
+    }
+    probe.style.top='0'; probe.style.bottom='auto'; probe.style.height='env(safe-area-inset-top)';
+    var top=probe.getBoundingClientRect().height||0;
+    probe.style.top='auto'; probe.style.bottom='0'; probe.style.height='env(safe-area-inset-bottom)';
+    var bottom=probe.getBoundingClientRect().height||0;
+    var chrome=Math.max(0,(window.screen.height||0)-window.innerHeight);
+    var edge=navigator.standalone||matchMedia('(display-mode:standalone)').matches||matchMedia('(display-mode:fullscreen)').matches||chrome<90;
+    if(top<24 && edge) top=54;
+    if(bottom<16 && edge) bottom=34;
+    home.style.setProperty('padding-top', (top+6)+'px', 'important');
+    home.style.setProperty('padding-bottom', (bottom+6)+'px', 'important');
+  }
+  addEventListener('resize', pad);
+  addEventListener('orientationchange', pad);
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', pad);
+  else pad();
+  setTimeout(pad, 400);
+})();
+</script>
 </html>
