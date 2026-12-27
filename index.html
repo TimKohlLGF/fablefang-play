@@ -577,12 +577,12 @@ const timeGoal=i=>[9,7,10,8,11,9][worldAt(i)]
 function lostGoal(i){
  const w=worldAt(i)
  if(i%3===2)return 'Versla de echo van '+bosses[w]+' op pad 2.'
- if(i%3===0)return 'Houd kristal '+(w%3+1)+' vast gedurende '+timeGoal(i)+' s.'
- return w%2?'Verover beide buitenste kristallen voor 6 s.':'Houd twee kristallen tegelijk vast voor 7 s.'
+ if(i%3===0)return 'Houd kristal '+(w%3+1)+' vast en vernietig daarna het rode kasteel.'
+ return w%2?'Verover beide buitenste kristallen en vernietig daarna het rode kasteel.':'Houd twee kristallen tegelijk vast en vernietig daarna het rode kasteel.'
 }
 function objective(i){
  if(i>=18)return lostGoal(i)
- return ['Houd minstens één kristal 8 seconden onafgebroken in bezit.','Pak alle drie de kristallen en vernietig daarna het rode kasteel.','Versla '+bosses[Math.floor(i/3)]+' op het middelste pad.'][i%3]
+ return ['Houd minstens één kristal vast en vernietig daarna het rode kasteel.','Pak alle drie de kristallen en vernietig daarna het rode kasteel.','Versla '+bosses[Math.floor(i/3)]+' op het middelste pad.'][i%3]
 }
 function startStage(){
  helpersSent=0;level=worldAt(stage);stageMeter=0;bossUnit=null
@@ -600,12 +600,7 @@ function checkStage(dt){
  notice=stats[id][0]+' · '+arsenal[id].name+' · pad '+(l+1);expiry=elapsed+2;burst(friend.x,ys[l],'#ffda74')
  }
  stageMeter=owners.includes(0)?stageMeter+dt:0
- let win
- if(stage>=18){
- const w=worldAt(stage),enough=k===0?owners[w%3]===0:w%2?owners[0]===0&&owners[2]===0:owners.filter(o=>o===0).length>=2
- if(!enough)stageMeter=0
- win=k===2?bossUnit?.h<=0:stageMeter>=(k===0?timeGoal(stage):w%2?6:7)
- }else win=[stageMeter>=8,hp[1]<=0,bossUnit?.h<=0][k]
+ let win=stage%3===2?bossUnit?.h<=0:hp[1]<=0
  if(!win&&elapsed<90&&hp[0]>0)return
  sessionWon=win&&hp[0]>0;active=false;over=true
  reward=earn(sessionWon?1:-1)
@@ -1417,7 +1412,7 @@ function hud(){powers();
  Array.from($('#marks').children).forEach((e,i)=>e.style.background=colors[owners[i]])
  Array.from($('#hand').children).forEach((e,i)=>{let next='card'+(empowered(deck[i])?' enhanced':'')+(i===selected?' on':'')+(stats[deck[i]][1]>mana[0]?' dim':'');if(e.className!==next)e.className=next})
  let s=stats[deck[selected]],leader=hold[0]?0:1
- $('#hint').textContent=aim?(notice&&elapsed<expiry?notice:'Kies een vijandelijk pad') : frozen?'Tijd stil · plaats je helden':stage>=0&&!(notice&&elapsed<expiry)?stage>=18?lostGoal(stage):(stage%3===0?'Houd één kristal 8 s vast':stage%3===1?'Pak alle drie, breek daarna het kasteel':'Versla '+bosses[level]+' op pad 2'):!sprint&&owners.every(o=>o===0)?'Alle kristallen van jou · breek de toren':!sprint&&owners.every(o=>o===1)?'Rood heeft alle kristallen · je toren is open':notice&&elapsed<expiry?notice:sprint?(!active?'Kies een pad · bezet er twee om te scoren':owners.filter(o=>o===0).length===3?'Alle paden · +20 pt/s':owners.filter(o=>o===0).length===2?'Twee paden · +10 pt/s':'Verover twee kristallen') :!active&&mode!=='normal'&&!sandbox?games.find(g=>g[0]===mode)?.[3]:!active?'Tik op een pad om '+s[0]+' in te zetten':s[0]+(empowered(deck[selected])?' ★ +35% leven':'')+'  ·  '+['Sterk tegen schutters','Sterk tegen wachters','Sterk tegen snelle helden'][s[6]]+'  ·  Kies een pad'
+ $('#hint').textContent=aim?(notice&&elapsed<expiry?notice:'Kies een vijandelijk pad') : frozen?'Tijd stil · plaats je helden':stage>=0&&!(notice&&elapsed<expiry)?stage>=18?lostGoal(stage):(stage%3===0?'Houd een kristal vast, breek daarna het kasteel':stage%3===1?'Pak alle drie, breek daarna het kasteel':'Versla '+bosses[level]+' op pad 2'):!sprint&&owners.every(o=>o===0)?'Alle kristallen van jou · breek de toren':!sprint&&owners.every(o=>o===1)?'Rood heeft alle kristallen · je toren is open':notice&&elapsed<expiry?notice:sprint?(!active?'Kies een pad · bezet er twee om te scoren':owners.filter(o=>o===0).length===3?'Alle paden · +20 pt/s':owners.filter(o=>o===0).length===2?'Twee paden · +10 pt/s':'Verover twee kristallen') :!active&&mode!=='normal'&&!sandbox?games.find(g=>g[0]===mode)?.[3]:!active?'Tik op een pad om '+s[0]+' in te zetten':s[0]+(empowered(deck[selected])?' ★ +35% leven':'')+'  ·  '+['Sterk tegen schutters','Sterk tegen wachters','Sterk tegen snelle helden'][s[6]]+'  ·  Kies een pad'
 }
 function spawn(side,id,l){
  let s=stats[id];if(!sandbox||side)mana[side]-=s[1];let power=side?(stage>=0?.8+Math.min(stage,17)*.032+Math.max(0,stage-17)*.008:mode==='champion'?1.26:1):levels[id],max=Math.round(s[2]*power)
@@ -1577,6 +1572,18 @@ function specialHit(u,v,foes,d){
  return d
 }
 
+function towerOpen(side){
+ if(typeof stage==='undefined'||stage<0||stage%3===2) return owners.every(o=>o===side)
+ if(stage<18) return stage%3===0?owners.includes(side):owners.every(o=>o===side)
+ const w=worldAt(stage)
+ if(stage%3===0) return owners[w%3]===side
+ return w%2?owners[0]===side&&owners[2]===side:owners.filter(o=>o===side).length>=2
+}
+function towerNeed(){
+ if(typeof stage==='undefined'||stage<0||stage%3===2) return 'Eerst alle drie de kristallen'
+ if(stage<18) return stage%3===0?'Eerst een kristal, dan de toren':'Eerst alle drie de kristallen'
+ return 'Eerst de kristallen van dit hoofdstuk, dan de toren'
+}
 function update(dt){magic(dt);
  sparks=sparks.filter(p=>(p.t+=dt)<.72)
  elapsed=Math.min(matchDuration,elapsed+dt);mana=mana.map((m,i)=>Math.min(10,m+dt*(window.ffManaRegen||1)*(mode==='storm'?3:!sprint&&!sandbox&&elapsed>=60?2:1)*(sprint?(i?.87:1.04):(i?stage>=0?.66+Math.min(17,stage)*.012:.69:.79))))
@@ -1602,8 +1609,8 @@ function update(dt){magic(dt);
  if(v){
  dmg=specialHit(u,v,foes,Math.round(dmg*(beats(u.id,v.id)?1.65:1)))
  v.h-=dmg;v.hit=.19
- }else if(owners.every(o=>o===u.side)){if(u.id===8&&u.hits%3===0)dmg*=2;lastSiege[enemy]=elapsed;dmg=Math.round(dmg*(mode==='siege'?1.4:.7));hp[enemy]=Math.max(0,hp[enemy]-dmg)}
- else{dmg=0;if(!u.side&&!(notice&&elapsed<expiry)){notice='Eerst alle drie de kristallen';expiry=elapsed+1.4}}
+ }else if(towerOpen(u.side)){if(u.id===8&&u.hits%3===0)dmg*=2;lastSiege[enemy]=elapsed;dmg=Math.round(dmg*(mode==='siege'?1.4:.7));hp[enemy]=Math.max(0,hp[enemy]-dmg)}
+ else{dmg=0;if(!u.side&&!(notice&&elapsed<expiry)){notice=towerNeed();expiry=elapsed+1.4}}
  if(dmg) fx.push({attacker:u,id:u.id,x:u.x,y:ys[u.l],to:v?v.x:end,dmg,t:.42,col:s[7]})
  }
  }
