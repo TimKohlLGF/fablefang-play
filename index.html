@@ -801,7 +801,7 @@ function ensureColCss(){
 }
 function rosterCard(i,n){
  let s=stats[i],info=shardInfo(i),r=cardRarity(i),owned=!!info.lv
- return '<button class="relic '+(owned?'':'sealed missing')+(info.ready?' canup':'')+'" data-rarity="'+r+'" style="--ink:'+s[7]+';--rare:'+RAR_COL[r]+'" onclick="chooseCard('+i+')"><span class="cost">'+s[1]+'</span>'+(info.ready?'<span class="up">↑</span>':'')+'<img src="'+heroArt(i).src+'" alt=""><i class="shine"></i>'+(owned?'':'<span class="lock">🔒</span>')+'<span class="relicTxt"><span class="rare" style="background:'+RAR_COL[r]+'">'+RAR_NAME[r]+'</span><b>'+titleList[i]+'</b><small>'+(owned?('Lv '+info.lv+(info.need?' · '+info.have+'/'+info.need:' · max')):'Niet gevonden')+'</small>'+(owned&&info.need?'<span class="sbar"><u style="width:'+Math.min(100,info.have/info.need*100)+'%"></u></span>':'')+'</span><em>'+(n<0?'':n+1)+'</em></button>'
+ return '<button class="relic '+(owned?'':'sealed missing')+(info.ready?' canup':'')+'" data-rarity="'+r+'" style="--ink:'+s[7]+';--rare:'+RAR_COL[r]+'" onclick="chooseCard('+i+')"><span class="cost">'+s[1]+'</span>'+(info.ready?'<span class="up">↑</span>':'')+'<img src="'+heroArt(i).src+'" alt=""><i class="shine"></i>'+(owned?'':'<span class="lock">🔒</span>')+'<span class="relicTxt" style="display:flex;flex-direction:column;align-items:center;width:100%;position:relative;z-index:5;gap:3px;margin-top:4px"><span class="rare" style="position:static;display:block;width:auto;max-width:100%;margin:0;background:'+RAR_COL[r]+';color:#1a1208;border-radius:8px;padding:2px 6px;font:700 9px/1.2 system-ui">'+RAR_NAME[r]+'</span><b style="position:static;display:block;width:100%;margin:0;padding:0 3px;box-sizing:border-box;text-align:center;font:700 12px/1.2 system-ui,sans-serif;color:#ffe7a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+titleList[i]+'</b><small style="position:static;display:block;width:100%;margin:0;text-align:center;font:600 10px/1.2 system-ui,sans-serif;color:#d5e6f8;white-space:nowrap">'+(owned?('Lv '+info.lv+(info.need?' · '+info.have+'/'+info.need:' · max')):'Niet gevonden')+'</small>'+(owned&&info.need?'<span class="sbar"><u style="width:'+Math.min(100,info.have/info.need*100)+'%"></u></span>':'')+'</span><em>'+(n<0?'':n+1)+'</em></button>'
 }
 function chooseCard(i){
  if(slot>=0&&profile.lv[i]){
@@ -863,8 +863,14 @@ function setCol(tab){colTab=tab;book()}
 function setRare(r){filterRarity=filterRarity===r?-1:r;book()}
 function pickSlot(i){slot=slot===i?-1:i;book()}
 function selectRole(r){filterRole=r;book()}
+
+function stackCards(){
+ var css=document.getElementById('ffStackCards');
+ if(!css){ css=document.createElement('style'); css.id='ffStackCards'; document.body.appendChild(css); }
+ css.textContent='button.relic{display:flex!important;flex-direction:column!important;align-items:stretch!important;overflow:hidden!important;min-width:0!important}button.relic .relicTxt{display:flex!important;flex-direction:column!important;align-items:center!important;width:100%!important;position:relative!important;z-index:5!important;gap:3px!important;margin-top:4px!important}button.relic .rare,button.relic .relicTxt>b,button.relic .relicTxt>small{position:static!important;float:none!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;transform:none!important;display:block!important;text-align:center!important}button.relic .rare{width:auto!important;max-width:calc(100% - 8px)!important;margin:0 auto!important}button.relic .relicTxt>b,button.relic .relicTxt>small{width:100%!important;margin:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}button.relic .relicTxt>b{font:700 12px/1.2 system-ui,sans-serif!important;color:#ffe7a8!important}button.relic .relicTxt>small{font:600 10px/1.2 system-ui,sans-serif!important;color:#d5e6f8!important}';
+}
 function book(){
- ensureColCss()
+ ensureColCss();stackCards()
  let t=team(),avg=t.length?t.reduce((a,i)=>a+stats[i][1],0)/t.length:0
  let found=profile.lv.filter(Boolean).length
  let ids=profile.order.filter(i=>{
