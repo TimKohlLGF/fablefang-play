@@ -5114,7 +5114,7 @@ window.ffAdmin = function(code){
 function promptAdmin(){
   var c = prompt("Moderatorcode invoeren:");
   if(c===null) return;
-  if(c===ADMIN_CODE){ localStorage.setItem("ff.admin","1"); applyAdmin(); alert("Admin modus aan"); }
+  if(c===ADMIN_CODE){ localStorage.setItem("ff.admin","1"); applyAdmin(); alert("Admin modus aan"); if(typeof showAdminPanel==="function") showAdminPanel(); }
   else if(c) alert("Onjuiste code");
 }
 window.ffPromptAdmin = promptAdmin;
@@ -6678,6 +6678,7 @@ window.ensureP2PBtn=function(){};
 /* Admin: hold gear (#prefs) for 7 seconds */
 var holdTimer=null;
 function bindGearAdmin(){
+  return;
   var gear=document.getElementById("prefs");
   if(!gear || gear._ffHold) return;
   gear._ffHold=1;
@@ -6817,6 +6818,7 @@ window.ensureP2PBtn=function(){};
 /* Admin: hold #prefs 7 seconds */
 var holdTimer=null;
 function bindGearAdmin(){
+  return;
   var gear=document.getElementById("prefs");
   if(!gear||gear._ffHold) return;
   gear._ffHold=1;
@@ -8991,6 +8993,32 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', pad);
   else pad();
   setTimeout(pad, 400);
+})();
+</script>
+<script>
+(function(){
+  var taps=0, last=0;
+  function bind(){
+    var brand=document.querySelector("#home .brand");
+    if(!brand || brand._ffTaps) return;
+    brand._ffTaps=1;
+    brand.style.webkitUserSelect="none";
+    brand.style.userSelect="none";
+    brand.style.webkitTouchCallout="none";
+    brand.addEventListener("click", function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      var now=Date.now();
+      last=now;
+      taps++;
+      if(taps>=20){
+        taps=0;
+        if(typeof window.ffPromptAdmin==="function") window.ffPromptAdmin();
+      }
+    });
+  }
+  bind();
+  setInterval(bind, 1500);
 })();
 </script>
 </html>
