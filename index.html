@@ -30,7 +30,7 @@ aside{text-align:center;width:13cqw;font-size:min(1.45cqw,2.36cqh);letter-spacin
 #pool{width:1.8em;height:1.8em;margin:0 auto .12em;font-size:2em;color:white}
 #meter{display:flex;gap:2px;margin-top:.5em}#meter i{height:.8em;flex:1;background:#041022;border-radius:3px}
 #next img{width:100%;height:11cqh;object-fit:contain;display:block;margin:auto auto .25em}
-dialog{background:linear-gradient(#243f63,#091931);color:white;border:2px solid #efc06e;border-radius:22px;width:min(92vw,480px);max-height:92dvh;box-shadow:0 10px 60px #000;text-align:center;padding:22px;font-size:15px}
+dialog{background:linear-gradient(#243f63,#091931);color:white;border:2px solid #efc06e;border-radius:22px;width:min(92vw,480px);max-height:92dvh;overflow:auto;box-shadow:0 10px 60px #000;text-align:center;padding:22px 22px 28px;font-size:15px}
 dialog::backdrop{background:#010a19a8;backdrop-filter:none}dialog button{margin:6px}h2{font: bold 29px Georgia;color:#ffdf89;margin:0 0 12px}p{font-weight:500;line-height:1.5}strong{color:#ffdc81}.gold{background:#ffd23a;background-image:none;color:#241408;-webkit-text-fill-color:#241408;border-color:#ffe9a0;text-shadow:none;-webkit-text-stroke:0 transparent;font-weight:600;font-synthesis:none}
 .place{width:90%;background-size:cover;font-size:20px;padding:1em}
 @media(max-aspect-ratio: 1/1){main{height:min(100dvh,155vw)}header{height:10%;font-size:3.3cqw}h1{font-size:5.7cqw}#clock{font-size:4cqw;top:100%;padding:.1em 1em}#map img{display:none}#arena{height:60%}footer{height:30%;flex-wrap:wrap;gap:0}#hand{order:-1;width:94%;height:57%;justify-content:space-between;margin-top:3%}.card{width:21cqw;font-size:3.5cqw}aside{width:45%;display:flex;align-items:center;gap:2cqw;font-size:2.9cqw}#next{justify-content:end}#next img{height:10cqw;width:10cqw;margin:0}#pool{margin:0;font-size:1.6em}#meter{width:20cqw;margin:0}#hint{font-size:3cqw;max-width:99%;padding:.5em .7em}}
@@ -138,7 +138,7 @@ nav button{min-height:42px}
 @media(orientation:landscape) and (max-height:520px){.intro{font-size:min(1.82cqw,3cqh);top:56%}.tag{margin:.65em 0}#daily{margin:.5em 0}nav{margin-top:1em}}
 dialog{background:radial-gradient(ellipse at 50% 0,#294f77,#0a1c37 58%,#07152b);scrollbar-width:thin}
 dialog.wide{width:min(96vw,810px)}
-dialog .close{position:sticky;top:0;z-index:3;min-width:36px}
+dialog .close{position:static;float:none;min-width:40px;min-height:40px;margin:0}.dlgBar{position:sticky;top:-22px;z-index:8;display:flex;justify-content:flex-end;margin:-22px -22px 8px;padding:8px 10px 6px;background:#1c3d62}body:has(dialog[open]) #prefs{display:none!important}.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}.tabs button{margin:2px}
 .lineup{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:12px 0}
 .lineup button{position:relative;padding:0;min-width:0;background:linear-gradient(145deg,#435e8e,#112441);border-color:#d6b270}
 .lineup img{width:100%;display:block}
@@ -146,7 +146,7 @@ dialog .close{position:sticky;top:0;z-index:3;min-width:36px}
 .lineup .chosen{outline:3px solid #65ffff;transform:translateY(-3px)}
 .tabs button{font-size:13px;margin:10px 3px;padding:.6em}
 .instruction{color:#c6d6ef;font-size:13px}
-.folio{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 10px;margin:10px 2px}
+.folio{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 10px;margin:10px 2px}
 .relic{position:relative;border:2px solid #f5cd7a;border-radius:17px;background:radial-gradient(ellipse at center,var(--ink),#0b1937 82%);margin:0;padding:4px 2px 8px;min-width:0;box-shadow:inset 0 0 0 3px #fff2,0 4px #563119,0 7px 10px #0007}
 .relic:before,.portraitBox:before{content:'';position:absolute;inset:0;border-radius:inherit;background:repeating-conic-gradient(from 25deg,#fff1 0 8deg,transparent 9deg 22deg);pointer-events:none}
 .relic img{display:block;width:94%;margin:auto;filter:drop-shadow(0 5px 3px #0009)}
@@ -176,7 +176,7 @@ dialog .close{position:sticky;top:0;z-index:3;min-width:36px}
 #ghost{position:fixed;z-index:20;width:clamp(62px,13vw,115px);pointer-events:none;transform:translate(-50%,-88%);filter:drop-shadow(0 0 8px #75eaff)}
 #clock.boost{border-color:#e99dfb;box-shadow:0 0 20px #af49ff}
 @media(max-width:620px){
-.folio{grid-template-columns:repeat(3,1fr);gap:12px 8px}.relic b{font-size:16px}.relic small{font-size:10px}
+.folio{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}.relic b{font-size:12px}.relic small{font-size:10px}
 .lineup{grid-template-columns:repeat(4,1fr)}.lineup img{height:51px;object-fit:contain}
 .tabs button{font-size:11px;padding:.65em .5em}
 .codex{display:block}.portraitBox img{width:auto;height:150px}.portraitBox{padding:9px}.portraitBox h2{font-size:24px}.gems{margin:8px}
@@ -724,7 +724,7 @@ function earn(d){
 }
 function panel(name,html){
  view=name;dlg.className=name==='book'?'wide':''
- dlg.innerHTML='<button class="close" type="button" data-act="close" aria-label="Sluiten">×</button>'+html
+ dlg.innerHTML='<div class="dlgBar"><button class="close" type="button" data-act="close" aria-label="Sluiten">×</button></div>'+html
  if(!dlg.open)dlg.showModal()
  if(!dlg._ffActs){
   dlg._ffActs=1
@@ -796,12 +796,12 @@ function shardInfo(i){
 function ensureColCss(){
  if(document.getElementById('ffColCss'))return
  let css=document.createElement('style');css.id='ffColCss'
- css.textContent='.colHead{margin:12px 0 4px;text-align:left;font:800 12px system-ui;letter-spacing:.08em;color:#ffe7a8}.colBar{height:8px;border-radius:8px;background:#142033;overflow:hidden;margin:6px 0 8px}.colBar i{display:block;height:100%;background:linear-gradient(90deg,#4fc3f7,#ffd54f)}.relic{border-color:var(--rare,#f5cd7a)!important}.relic .rare{position:absolute;left:4px;bottom:36px;font:800 8px system-ui;color:#1a1208;border-radius:8px;padding:1px 4px;z-index:2}.relic .up{position:absolute;right:3px;bottom:32px;width:22px;height:22px;border-radius:50%;background:#3ddc84;color:#042;font:900 14px/22px system-ui;z-index:2}.relic .sbar{display:block;height:4px;margin:3px 6px 0;background:#1c2a44;border-radius:4px;overflow:hidden}.relic .sbar u{display:block;height:100%;background:#3ddc84;text-decoration:none}.relic.missing{filter:grayscale(1) brightness(.45)!important;border-color:#3a4c63!important}.relic.missing img{opacity:.45}.relic .lock{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:26px;z-index:2;filter:none}.ffCr{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}.folio .relic{overflow:hidden;animation:ffRelicIn .42s cubic-bezier(.2,.8,.2,1) both}.folio .relic:nth-child(2){animation-delay:.04s}.folio .relic:nth-child(3){animation-delay:.08s}.folio .relic:nth-child(4){animation-delay:.12s}.folio .relic:nth-child(5){animation-delay:.16s}.folio .relic:nth-child(6){animation-delay:.2s}.folio .relic img{animation:ffBob 3s ease-in-out infinite}.relic .shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.28) 50%,transparent 62%);transform:translateX(-130%);animation:ffShine 4.2s ease-in-out infinite}.relic[data-rarity="2"]{box-shadow:0 0 14px #ce93d8aa!important}.relic[data-rarity="3"]{box-shadow:0 0 16px #ffd54faa!important}.relic[data-rarity="3"] .shine{animation-duration:2.4s}.relic.canup .up{animation:ffUpBob .9s ease-in-out infinite}.relic.missing img,.relic.missing .shine{animation:none}.lineup img{animation:ffBob 3.4s ease-in-out infinite}'
+ css.textContent='.colHead{margin:12px 0 4px;text-align:left;font:800 12px system-ui;letter-spacing:.08em;color:#ffe7a8}.colBar{height:8px;border-radius:8px;background:#142033;overflow:hidden;margin:6px 0 8px}.colBar i{display:block;height:100%;background:linear-gradient(90deg,#4fc3f7,#ffd54f)}.relic{border-color:var(--rare,#f5cd7a)!important}.relic .rare{position:static;display:block;width:max-content;max-width:calc(100% - 8px);margin:3px auto 0;font:700 9px/1.2 system-ui;color:#1a1208;border-radius:8px;padding:2px 5px;z-index:2;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:none;-webkit-text-stroke-width:0}.folio .relic b{display:block;font:700 12px/1.15 system-ui!important;color:#ffe7a8;letter-spacing:0;text-shadow:none!important;-webkit-text-stroke-width:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 4px 0;margin:0}.folio .relic small{display:block;text-shadow:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}.relic .up{position:absolute;right:3px;bottom:32px;width:22px;height:22px;border-radius:50%;background:#3ddc84;color:#042;font:900 14px/22px system-ui;z-index:2}.relic .sbar{display:block;height:4px;margin:3px 6px 0;background:#1c2a44;border-radius:4px;overflow:hidden}.relic .sbar u{display:block;height:100%;background:#3ddc84;text-decoration:none}.relic.missing{filter:grayscale(1) brightness(.45)!important;border-color:#3a4c63!important}.relic.missing img{opacity:.45}.relic .lock{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:26px;z-index:2;filter:none}.ffCr{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}.folio .relic{overflow:hidden;animation:ffRelicIn .42s cubic-bezier(.2,.8,.2,1) both}.folio .relic:nth-child(2){animation-delay:.04s}.folio .relic:nth-child(3){animation-delay:.08s}.folio .relic:nth-child(4){animation-delay:.12s}.folio .relic:nth-child(5){animation-delay:.16s}.folio .relic:nth-child(6){animation-delay:.2s}.folio .relic img{animation:ffBob 3s ease-in-out infinite}.relic .shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.28) 50%,transparent 62%);transform:translateX(-130%);animation:ffShine 4.2s ease-in-out infinite}.relic[data-rarity="2"]{box-shadow:0 0 14px #ce93d8aa!important}.relic[data-rarity="3"]{box-shadow:0 0 16px #ffd54faa!important}.relic[data-rarity="3"] .shine{animation-duration:2.4s}.relic.canup .up{animation:ffUpBob .9s ease-in-out infinite}.relic.missing img,.relic.missing .shine{animation:none}.lineup img{animation:ffBob 3.4s ease-in-out infinite}'
  document.head.appendChild(css)
 }
 function rosterCard(i,n){
  let s=stats[i],info=shardInfo(i),r=cardRarity(i),owned=!!info.lv
- return '<button class="relic '+(owned?'':'sealed missing')+(info.ready?' canup':'')+'" data-rarity="'+r+'" style="--ink:'+s[7]+';--rare:'+RAR_COL[r]+'" onclick="chooseCard('+i+')"><span class="cost">'+s[1]+'</span><span class="rare" style="background:'+RAR_COL[r]+'">'+RAR_NAME[r]+'</span>'+(info.ready?'<span class="up">↑</span>':'')+'<img src="'+heroArt(i).src+'" alt=""><i class="shine"></i>'+(owned?'':'<span class="lock">🔒</span>')+'<b>'+titleList[i]+'</b><small>'+(owned?('Lv '+info.lv+(info.need?' · '+info.have+'/'+info.need:' · max')):'Niet gevonden')+'</small>'+(owned&&info.need?'<span class="sbar"><u style="width:'+Math.min(100,info.have/info.need*100)+'%"></u></span>':'')+'<em>'+(n<0?'':n+1)+'</em></button>'
+ return '<button class="relic '+(owned?'':'sealed missing')+(info.ready?' canup':'')+'" data-rarity="'+r+'" style="--ink:'+s[7]+';--rare:'+RAR_COL[r]+'" onclick="chooseCard('+i+')"><span class="cost">'+s[1]+'</span>'+(info.ready?'<span class="up">↑</span>':'')+'<img src="'+heroArt(i).src+'" alt=""><i class="shine"></i>'+(owned?'':'<span class="lock">🔒</span>')+'<span class="relicTxt"><span class="rare" style="background:'+RAR_COL[r]+'">'+RAR_NAME[r]+'</span><b>'+titleList[i]+'</b><small>'+(owned?('Lv '+info.lv+(info.need?' · '+info.have+'/'+info.need:' · max')):'Niet gevonden')+'</small>'+(owned&&info.need?'<span class="sbar"><u style="width:'+Math.min(100,info.have/info.need*100)+'%"></u></span>':'')+'</span><em>'+(n<0?'':n+1)+'</em></button>'
 }
 function chooseCard(i){
  if(slot>=0&&profile.lv[i]){
@@ -5492,7 +5492,7 @@ setInterval(pollGamepad, 50);
 
 /* ===== Korte kamercode, geen WebRTC-plakcodes ===== */
 var p2pActive=false, p2pRole="";
-var GAME_LINK="https://fablefang--spelen.expo.app";
+var GAME_LINK="https://cdn.jsdelivr.net/gh/TimKohlLGF/fablefang-play@web/index.html";
 var ffRoom="", ffMe="", ffPeer="", ffStarted=false, ffEs=null, ffHello=null, ffRelay="", ffScope="w";
 var RELAYS=["https://ntfy.envs.net","https://ntfy.sh"];
 
@@ -7455,7 +7455,7 @@ body:has(#ffWelcome) #prefs,body:has(#ffWelcome) #dock{display:none!important}
 }
 .ffDock{position:sticky;bottom:0;z-index:4;width:min(360px,100%);margin:8px auto 0;padding:12px 0 4px;background:linear-gradient(transparent,#070b18 26%)}
 .relic .shine,.relic:before,.relic::before,#hand .card .shine{pointer-events:none!important}
-.ffActions .yes,.ffDock .yes{background:linear-gradient(180deg,#ffe56a,#f0b429 48%,#c98612);color:#3a2208;box-shadow:inset 0 2px 0 #fff8,0 4px 0 #8a5a08}
+.ffActions .yes,.ffDock .yes,.ffActions button.yes,.ffDock button.yes{background:#ffd23a;background-image:none;color:#241408;-webkit-text-fill-color:#241408;text-shadow:none;-webkit-text-stroke-width:0;font:600 16px system-ui,-apple-system,sans-serif;font-synthesis:none;box-shadow:0 3px 0 #a56b08;border:2px solid #ffe9a0}
 .ffActions .no{background:#10182c;color:#ffe7a8}
 .ffWait{color:#ffe7a8;font:700 14px system-ui;margin-top:18px}
 .ffLore{width:calc(100% - 8px);text-align:left;background:rgba(10,14,28,.72);border:1px solid rgba(255,224,150,.35);border-radius:14px;padding:8px 12px 8px 10px;color:#e7f2ff;font:600 12.5px/1.4 system-ui;margin:2px 0 8px}
@@ -8044,6 +8044,116 @@ button.gold *,
   filter:none !important;
   text-shadow:none !important;
 }
+
+button.yes,.ffActions .yes,.ffDock .yes,#ffChoose,#ffTutDone,#ffToHeroes{
+  background:#ffd23a !important;
+  background-image:none !important;
+  color:#241408 !important;
+  -webkit-text-fill-color:#241408 !important;
+  text-shadow:none !important;
+  -webkit-text-stroke:0 transparent !important;
+  -webkit-text-stroke-width:0 !important;
+  font-family:system-ui,-apple-system,sans-serif !important;
+  font-weight:600 !important;
+  font-synthesis:none !important;
+  filter:none !important;
+  letter-spacing:0 !important;
+  box-shadow:0 3px 0 #a56b08 !important;
+}
+.relic .rare{
+  position:static !important;
+  display:block !important;
+  width:max-content;
+  max-width:calc(100% - 8px);
+  margin:3px auto 0 !important;
+  left:auto !important;
+  bottom:auto !important;
+  text-shadow:none !important;
+  -webkit-text-stroke-width:0 !important;
+}
+.folio .relic b{
+  font:700 12px/1.15 system-ui !important;
+  text-shadow:none !important;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+button.relic{
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:center !important;
+  justify-content:flex-start !important;
+  overflow:hidden !important;
+  min-width:0 !important;
+  height:auto !important;
+  padding:4px 4px 8px !important;
+}
+button.relic img{
+  width:88% !important;
+  height:74px !important;
+  object-fit:contain !important;
+  flex:none !important;
+  margin:8px auto 0 !important;
+}
+button.relic .shine{height:78px !important;bottom:auto !important}
+button.relic .relicTxt{
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:center !important;
+  width:100% !important;
+  min-width:0 !important;
+  gap:3px !important;
+  margin-top:4px !important;
+  position:relative !important;
+  z-index:4 !important;
+}
+button.relic .rare{
+  position:static !important;
+  display:block !important;
+  float:none !important;
+  order:1 !important;
+  width:auto !important;
+  max-width:100% !important;
+  margin:0 auto !important;
+  left:auto !important;right:auto !important;top:auto !important;bottom:auto !important;
+  font:700 8px/1.2 system-ui !important;
+  text-align:center !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+}
+button.relic .relicTxt b{
+  position:static !important;
+  display:block !important;
+  order:2 !important;
+  width:100% !important;
+  max-width:100% !important;
+  margin:0 !important;
+  padding:0 2px !important;
+  font:700 12px/1.15 system-ui !important;
+  color:#ffe7a8 !important;
+  text-align:center !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+  text-shadow:none !important;
+}
+button.relic .relicTxt small{
+  position:static !important;
+  display:block !important;
+  order:3 !important;
+  width:100% !important;
+  margin:0 !important;
+  font:600 10px/1.2 system-ui !important;
+  text-align:center !important;
+  white-space:nowrap !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+}
+button.relic .sbar{order:4;width:calc(100% - 10px);margin:1px auto 0}
+dialog.wide{overflow:auto !important;-webkit-overflow-scrolling:touch;max-height:88dvh !important}
+.folio{grid-template-columns:repeat(3,minmax(0,1fr)) !important}
 html body, html body * {
   text-shadow: none !important;
   -webkit-text-stroke: 0 transparent !important;
