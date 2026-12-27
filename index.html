@@ -2294,6 +2294,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       cards = '+' + shards + ' scherven ' + name + (lv && need ? ' · ' + m.shards[target] + '/' + need + ' tot level ' + (lv + 1) : '')
     }
     let unlock = ''
+    let unlockId = null
     const missing = (ids) => ids.filter((i) => !(profile.lv[i] > 0))
     const rare = missing([8, 12, 14])
     const epic = missing([9, 10, 11, 15, 16])
@@ -2302,6 +2303,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       if (!bag.length) return ''
       const id = bag[(Math.random() * bag.length) | 0]
       profile.lv[id] = 1
+      unlockId = id
       return (typeof titleList !== 'undefined' ? titleList[id] : 'Held') + ' gevonden'
     }
     const roll = Math.random()
@@ -2318,7 +2320,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       addon = names[kind]
     }
     if (typeof save === 'function') save()
-    return { gold: gold, gems: gems, cards: cards, unlock: unlock, addon: addon }
+    return { gold: gold, gems: gems, cards: cards, unlock: unlock, addon: addon, hero: target, shards: shards, unlockId: unlockId }
   }
   function refreshSlots(m){
     m.slots.forEach((s) => {
@@ -2439,6 +2441,108 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     if (typeof window.ffPaintChests === 'function') window.ffPaintChests()
   }
 
+  const CHEST_LOOK = {
+    silver: { body:'#d5dee8', lid:'#f4f7fb', band:'#7d8b9c', glow:'#e7eef6', ink:'#1a2430' },
+    golden: { body:'#e8b23a', lid:'#ffe7a2', band:'#8d5a10', glow:'#ffd56a', ink:'#3a2408' },
+    magic: { body:'#8a56c4', lid:'#e4c6ff', band:'#4a2878', glow:'#d7a6f2', ink:'#1c0c30' },
+    giant: { body:'#e26a2c', lid:'#ffc49a', band:'#8a3010', glow:'#ffb080', ink:'#2a1004' },
+    legendary: { body:'#f0c84a', lid:'#fff3c4', band:'#b8860b', glow:'#ffe08a', ink:'#3a2808' },
+    star: { body:'#f7f4ff', lid:'#ffffff', band:'#9b8cff', glow:'#fff6c2', ink:'#241848' }
+  }
+  function chestSvg(id, open){
+    var p = CHEST_LOOK[id] || CHEST_LOOK.silver
+    var lid = open
+      ? '<path d="M10 24 Q10 6 32 4 Q54 6 54 24 L48 20 Q32 10 16 20 Z" fill="'+p.lid+'" stroke="'+p.band+'" stroke-width="2.4"/><rect x="12" y="24" width="40" height="8" rx="3" fill="'+p.glow+'"/>'
+      : '<path d="M8 30 Q8 12 32 8 Q56 12 56 30 Z" fill="'+p.lid+'" stroke="'+p.band+'" stroke-width="2.4"/>'
+    var top = open ? 32 : 28
+    return '<svg viewBox="0 0 64 64" aria-hidden="true">'
+      + lid
+      + '<rect x="6" y="'+top+'" width="52" height="'+(58-top)+'" rx="6" fill="'+p.body+'" stroke="'+p.band+'" stroke-width="2.4"/>'
+      + '<rect x="6" y="'+top+'" width="52" height="5" fill="'+p.band+'"/>'
+      + '<rect x="27" y="'+(top+6)+'" width="10" height="12" rx="2" fill="'+p.band+'"/>'
+      + '<circle cx="32" cy="'+(top+12)+'" r="2" fill="'+p.glow+'"/>'
+      + '</svg>'
+  }
+  function coinSvg(){
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="#f6c445" stroke="#a56b12" stroke-width="4"/><circle cx="32" cy="32" r="18" fill="none" stroke="#ffe7a0" stroke-width="3"/><text x="32" y="40" text-anchor="middle" font-size="22" font-family="Georgia,serif" fill="#7a4e08">G</text></svg>'
+  }
+  function gemSvg(){
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 L54 24 L32 60 L10 24 Z" fill="#7fd4ff" stroke="#1568a0" stroke-width="3"/><path d="M32 4 L32 60 L18 24 Z" fill="#e8f8ff" opacity=".75"/><path d="M10 24 H54" stroke="#1568a0" stroke-width="2"/></svg>'
+  }
+  function sealSvg(){
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="#c0392b" stroke="#f6d98a" stroke-width="4"/><path d="M32 16 l4 10 h10 l-8 6 3 10-9-6-9 6 3-10-8-6 h10 z" fill="#f6d98a"/></svg>'
+  }
+  function heroFace(id){
+    try{
+      if(id==null || typeof heroArt!=='function') return ''
+      var im = heroArt(id)
+      return im && im.src ? im.src : ''
+    }catch(e){ return '' }
+  }
+  function showChestReveal(chest, loot){
+    var prev = document.getElementById('ffChestReveal')
+    if(prev) prev.remove()
+    if(!document.getElementById('ffChestRevealCss')){
+      var st = document.createElement('style')
+      st.id = 'ffChestRevealCss'
+      st.textContent = '#ffChestReveal{position:fixed;inset:0;z-index:10060;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px 14px;background:#070b14;text-align:center}'
+        + '#ffChestReveal h2{margin:0;font:900 26px Cinzel,Georgia,serif;letter-spacing:.04em}'
+        + '#ffChestReveal .ffStage{position:relative;width:min(70vw,260px);height:min(58vw,230px)}'
+        + '#ffChestReveal .ffBox{position:absolute;inset:0;display:grid;place-items:center}'
+        + '#ffChestReveal .ffBox svg{width:min(64vw,230px);height:min(64vw,230px);filter:drop-shadow(0 16px 16px #000a)}'
+        + '#ffChestReveal .ffBox .shut{animation:ffChestShake .9s ease}'
+        + '#ffChestReveal .ffBox .open{position:absolute;inset:0;display:grid;place-items:center;opacity:0}'
+        + '#ffChestReveal.opened .ffBox .shut{opacity:0;transform:scale(.94);transition:opacity .35s,transform .45s}'
+        + '#ffChestReveal.opened .ffBox .open{opacity:1;animation:ffChestPop .5s ease}'
+        + '@keyframes ffChestShake{0%,100%{transform:rotate(0)}18%{transform:rotate(-8deg) scale(1.03)}40%{transform:rotate(8deg) scale(1.07)}62%{transform:rotate(-5deg)}82%{transform:rotate(3deg)}}'
+        + '@keyframes ffChestPop{from{transform:scale(.82)}to{transform:scale(1)}}'
+        + '#ffChestReveal .ffRays{position:absolute;left:50%;top:46%;width:180%;height:180%;transform:translate(-50%,-50%) scale(.4);opacity:0;background:repeating-conic-gradient(from 0deg,rgba(255,230,160,.0) 0 12deg,rgba(255,230,160,.45) 12deg 18deg);border-radius:50%;pointer-events:none}'
+        + '#ffChestReveal.opened .ffRays{opacity:.85;transform:translate(-50%,-50%) scale(1);transition:transform .7s ease,opacity .4s}'
+        + '#ffChestReveal .ffRewards{display:flex;flex-direction:column;gap:8px;width:min(92vw,380px);max-height:38vh;overflow:auto}'
+        + '#ffChestReveal .row{display:flex;flex-wrap:nowrap;align-items:center;gap:10px;text-align:left;padding:8px 10px;border-radius:14px;border:1px solid #e8c56a;background:#14243f;color:#fff;animation:ffLootIn .4s ease both}'
+        + '#ffChestReveal .row:nth-child(2){animation-delay:.12s}#ffChestReveal .row:nth-child(3){animation-delay:.24s}#ffChestReveal .row:nth-child(4){animation-delay:.36s}'
+        + '@keyframes ffLootIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}'
+        + '#ffChestReveal .row img,#ffChestReveal .row svg{width:52px;height:52px;object-fit:contain;flex:none;border-radius:10px;background:#0c1730}'
+        + '#ffChestReveal .row p{margin:0;flex:1;min-width:0;text-align:left;font:700 14px/1.3 system-ui;color:#fff}'
+        + '#ffChestReveal #ffChestTake{min-height:48px;margin-top:4px}'
+      document.head.appendChild(st)
+    }
+    var look = CHEST_LOOK[chest.id] || CHEST_LOOK.silver
+    var ov = document.createElement('div')
+    ov.id = 'ffChestReveal'
+    var rows = []
+    function row(icon, text){
+      if(!text) return
+      rows.push('<div class="row">'+icon+'<p>'+text+'</p></div>')
+    }
+    row(coinSvg(), '+'+loot.gold+' goud')
+    if(loot.gems) row(gemSvg(), '+'+loot.gems+' kristallen')
+    var face = heroFace(loot.hero)
+    if(loot.cards) row(face ? '<img alt="" src="'+face+'">' : gemSvg(), loot.cards)
+    var found = heroFace(loot.unlockId)
+    if(loot.unlock) row(found ? '<img alt="" src="'+found+'">' : coinSvg(), loot.unlock)
+    if(loot.addon) row(sealSvg(), loot.addon)
+    ov.innerHTML = '<div class="ffStage"><div class="ffRays"></div><div class="ffBox" id="ffOpenBox"><div class="shut">'+chestSvg(chest.id,false)+'</div><div class="open">'+chestSvg(chest.id,true)+'</div></div></div>'
+      + '<h2 style="color:'+look.glow+'">'+chest.name+'</h2>'
+      + '<div class="ffRewards" id="ffRewards" hidden>'+rows.join('')+'</div>'
+      + '<button type="button" class="gold" id="ffChestTake" hidden>Verzamelen</button>'
+    document.body.appendChild(ov)
+    if(typeof playChestSound==='function') setTimeout(playChestSound, 700)
+    setTimeout(function(){
+      ov.classList.add('opened')
+      var lootBox = document.getElementById('ffRewards')
+      var take = document.getElementById('ffChestTake')
+      if(lootBox) lootBox.hidden = false
+      if(take) take.hidden = false
+    }, 900)
+    var takeBtn = document.getElementById('ffChestTake')
+    if(takeBtn) takeBtn.onclick = function(){
+      ov.remove()
+      if(document.querySelector('dialog[open]') && window.Meta && typeof window.Meta.chests==='function') window.Meta.chests()
+      else if(typeof window.ffPaintChests==='function') window.ffPaintChests()
+    }
+  }
+
   function paintHomeChests(){
     var home = document.getElementById('home')
     var intro = home && home.querySelector('.intro')
@@ -2459,7 +2563,20 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         + '#ffHomeChests b{display:block;font:800 11px system-ui;color:#fff}'
         + '#ffHomeChests small{display:block;margin-top:2px;font:800 12px system-ui;color:#ffe7a8}'
         + '#ffHomeChests .empty{opacity:.7;border-style:dashed;color:#c5d4e6;background:#0c1a30}'
-        + '#ffHomeChests .ready{box-shadow:0 0 14px #ffd56a;background:#3a2a08}'
+        + '#ffHomeChests .ready{box-shadow:0 0 14px #ffd56a}'
+        + '#ffHomeChests button{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:4px}'
+        + '#ffHomeChests .ffMini{width:28px;height:28px;flex:none;display:block}'
+        + '#ffHomeChests .ffMini svg{width:100%;height:100%;display:block}'
+        + '#ffHomeChests button span{display:flex;flex-direction:column;min-width:0;overflow:hidden}'
+        + '#ffHomeChests .empty{filter:grayscale(1) brightness(.7)}'
+        + '#ffHomeChests button.ffKind-silver{background:linear-gradient(180deg,#f7f9fc,#aeb8c4)!important;border-color:#f4f7fb!important;color:#1a2430!important}'
+        + '#ffHomeChests button.ffKind-golden{background:linear-gradient(180deg,#ffe7a2,#c48a18)!important;border-color:#ffe08a!important;color:#3a2408!important}'
+        + '#ffHomeChests button.ffKind-magic{background:linear-gradient(180deg,#d7a6f2,#6a3ca0)!important;border-color:#e4c6ff!important;color:#fff!important}'
+        + '#ffHomeChests button.ffKind-giant{background:linear-gradient(180deg,#ffc49a,#c24e14)!important;border-color:#ffb080!important;color:#2a1004!important}'
+        + '#ffHomeChests button.ffKind-legendary{background:linear-gradient(180deg,#fff3c4,#e0b030)!important;border-color:#ffe08a!important;color:#3a2808!important}'
+        + '#ffHomeChests button.ffKind-star{background:linear-gradient(180deg,#ffffff,#c9b8ff)!important;border-color:#fff6c2!important;color:#241848!important}'
+        + '#ffHomeChests button.ffKind-silver b,#ffHomeChests button.ffKind-silver small,#ffHomeChests button.ffKind-golden b,#ffHomeChests button.ffKind-golden small,#ffHomeChests button.ffKind-giant b,#ffHomeChests button.ffKind-giant small,#ffHomeChests button.ffKind-legendary b,#ffHomeChests button.ffKind-legendary small,#ffHomeChests button.ffKind-star b,#ffHomeChests button.ffKind-star small{color:inherit!important}'
+        + '#ffHomeChests button.ffKind-magic b,#ffHomeChests button.ffKind-magic small{color:#fff!important}'
       document.head.appendChild(st)
     }
     var m = ensureMeta()
@@ -2467,12 +2584,12 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     refreshSlots(m)
     var names = { silver:'Zilver', golden:'Goud', magic:'Magie', giant:'Reus', legendary:'Legende', star:'Ster' }
     row.innerHTML = m.slots.map(function(s, i){
-      if (!s) return '<button type="button" class="empty" disabled><b>Leeg</b><small>' + (i + 1) + '</small></button>'
+      if (!s) return '<button type="button" class="empty" disabled><i class="ffMini">'+chestSvg('silver', false)+'</i><span><b>Leeg</b><small>' + (i + 1) + '</small></span></button>'
       var c = CHESTS[s.id]
       var sub = 'Start'
       if (s.state === 'unlocking') sub = formatLeft(Math.max(0, s.start + c.mins * 60000 - Date.now()))
       else if (s.state === 'ready') sub = 'Open'
-      return '<button type="button" class="' + s.state + '" data-i="' + i + '" style="border-color:' + c.color + '"><b>' + names[s.id] + '</b><small>' + sub + '</small></button>'
+      return '<button type="button" class="' + s.state + ' ffKind-' + s.id + '" data-i="' + i + '"><i class="ffMini">'+chestSvg(s.id, s.state==='ready')+'</i><span><b>' + names[s.id] + '</b><small>' + sub + '</small></span></button>'
     }).join('')
     row.querySelectorAll('button[data-i]').forEach(function(btn){
       btn.onclick = function(e){
@@ -2843,13 +2960,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     openChest: (i) => {
       const r = openReadyChest(i)
       if (!r) return chestsPanel()
-      const bits = ['+' + r.loot.gold + ' goud']
-      if (r.loot.gems) bits.push('+' + r.loot.gems + ' kristallen')
-      if (r.loot.cards) bits.push(r.loot.cards)
-      if (r.loot.unlock) bits.push(r.loot.unlock)
-      if (r.loot.addon) bits.push(r.loot.addon)
-      const src = typeof art !== 'undefined' && art && art[22] ? art[22].src : ''
-      panel('meta-loot', '<h2>' + r.chest.name + '</h2>' + (src ? '<img class="prize" src="' + src + '">' : '') + '<p>' + r.chest.rank + '</p><p>' + bits.join('<br>') + '</p><button class="gold" onclick="Meta.chests()">Verder</button>')
+      showChestReveal(r.chest, r.loot)
     },
     speedChest: (i) => {
       if (!speedUnlockWithGems(i) && typeof luxuryToast === 'function') luxuryToast('Te weinig kristallen')
@@ -8924,17 +9035,14 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
     background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 !important;
   }
   #ffHomeChests button{
-    height:clamp(40px, 6cqh, 52px) !important;border-radius:14px !important;
-    border:1px solid #e7d7a6 !important;
-    background:linear-gradient(180deg,#1a3054,#0e1c34) !important;
-    box-shadow:inset 0 0 0 2px #0c1730 !important;
+    height:clamp(46px, 7cqh, 58px) !important;border-radius:14px !important;
+    display:flex !important;flex-direction:row !important;align-items:center !important;justify-content:center !important;gap:3px !important;
+    padding:2px 3px !important;
   }
-  #ffHomeChests .empty{opacity:1 !important;color:#d5e4f4 !important}
-  #ffHomeChests .ready{
-    border-color:#ffe08a !important;
-    background:linear-gradient(180deg,#4a3814,#241a08) !important;
-    box-shadow:inset 0 0 0 2px #0c1730, 0 0 0 1px #e8c060 !important;
-  }
+  #ffHomeChests .ffMini{width:26px !important;height:26px !important;flex:none !important}
+  #ffHomeChests .ffMini svg{width:26px !important;height:26px !important;display:block !important}
+  #ffHomeChests button span{min-width:0 !important;overflow:hidden !important}
+  #ffHomeChests .empty{opacity:.72 !important;filter:grayscale(1) brightness(.8) !important}
   #home .brand{
     background:linear-gradient(180deg,#3a2814,#120c06) !important;
     border:1px solid #f6e7bc !important;border-radius:14px !important;
