@@ -3876,7 +3876,7 @@ function storyBook(){
  tales.showModal();tales.querySelector('.now')?.scrollIntoView({block:'center'})
 }
 function n4(i){const v=document.createElement('canvas');v.width=v.height=108;const g=v.getContext('2d');cine={n:i};sprite(g,'B',54,108,108,-1);return v.toDataURL()}
-const sb=document.createElement('button');sb.textContent='📖 Verhaal';sb.style.cssText='position:absolute;right:2%;bottom:17%;z-index:5';sb.onclick=storyBook;$('#home').append(sb)
+const sb=document.createElement('button');sb.innerHTML='<span class="ffIco">📖</span><span class="ffLb">Verhaal</span>';sb.style.cssText='position:absolute;right:2%;bottom:17%;z-index:5';sb.onclick=storyBook;$('#home').append(sb)
 const _launch=launch
 launch=function(m){if(m!=='campaign'||!allowed(m))return _launch(m);play(current(),0,()=>_launch(m))}
 let won=false,doneStage=0
@@ -4181,15 +4181,36 @@ function tidyHomeChrome(){
   }
   if(!document.getElementById('ffKaartBtn')){
     var kaart=document.createElement('button');
-    kaart.id='ffKaartBtn'; kaart.type='button'; kaart.textContent='🗺 Kaart';
+    kaart.id='ffKaartBtn'; kaart.type='button';
+    kaart.innerHTML='<span class="ffIco">🗺</span><span class="ffLb">Kaart</span>';
     kaart.onclick=function(e){ e.stopPropagation(); if(typeof showProgressMap==='function') showProgressMap(); };
     tools.appendChild(kaart);
   }
+  tools.querySelectorAll('button').forEach(function(btn){
+    if(btn.querySelector('.ffLb')) return;
+    var raw=btn.textContent.replace(/[⚒📖🗺]/g,'').trim();
+    var icon=/smed/i.test(raw)?'⚒':/verhaal|story/i.test(raw)?'📖':'✦';
+    btn.textContent='';
+    var ic=document.createElement('span'); ic.className='ffIco'; ic.textContent=icon;
+    var lb=document.createElement('span'); lb.className='ffLb'; lb.textContent=raw;
+    btn.append(ic, lb);
+  });
+  function fitTools(){
+    tools.querySelectorAll('button').forEach(function(btn){
+      var lb=btn.querySelector('.ffLb'); if(!lb) return;
+      var size=13;
+      lb.style.fontSize=size+'px';
+      lb.style.letterSpacing='0px';
+      while(size>8 && lb.scrollWidth>btn.clientWidth-14){ size-=1; lb.style.fontSize=size+'px'; }
+    });
+  }
+  fitTools();
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fitTools);
   var meer=document.getElementById('ffMeerBtn');
   var dock=document.getElementById('dock');
   if(meer && dock){ meer.style.cssText=''; if(meer.nextSibling!==dock) dock.parentNode.insertBefore(meer, dock); }
 }
-const fb=document.createElement('button');fb.textContent='⚒ Smederij';fb.style.cssText='position:absolute;left:3%;top:12%;z-index:5';fb.onclick=forge;$('#home').append(fb)
+const fb=document.createElement('button');fb.innerHTML='<span class="ffIco">⚒</span><span class="ffLb">Smederij</span>';fb.style.cssText='position:absolute;left:3%;top:12%;z-index:5';fb.onclick=forge;$('#home').append(fb)
 tidyHomeChrome()
 const _e=earn
 earn=function(d){
@@ -8801,4 +8822,13 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
 </style>
 #ffBar #ffSoundBtn{width:42px!important;height:42px!important;flex:none!important;border-radius:14px!important;padding:0!important;font-size:18px!important;border:1px solid #f8e7b0!important;background:linear-gradient(180deg,#314878,#121c34)!important;color:#ffe7a8!important}
 #ffMeerBtn,#ffMeerSheet,#ffMeerBackdrop,#ffExtraBar,#ffInstallBtn,#ffMusicBtn,#ffTileGrid{display:none!important}
+#ffTools{gap:6px !important}
+#ffTools>button{
+  display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;
+  gap:1px !important;min-width:0 !important;padding:7px 4px 6px !important;overflow:hidden !important;
+  font-family:Cinzel,Georgia,serif !important;font-size:12px !important;font-weight:700 !important;
+  letter-spacing:0 !important;line-height:1.05 !important;white-space:normal !important;text-overflow:clip !important;
+}
+#ffTools>button .ffIco{display:block;font-size:15px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji",system-ui,sans-serif !important}
+#ffTools>button .ffLb{display:block;max-width:100%;font-family:Cinzel,Georgia,serif !important;font-size:12px !important;font-weight:700 !important;letter-spacing:0 !important;line-height:1.05 !important;white-space:nowrap !important;text-align:center}
 </html>
