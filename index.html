@@ -661,7 +661,7 @@ function updateLobby(){
 }
 function career(){
  let division=Math.min(3,Math.floor(profile.cups/30))
- panel('career','<h2>Mijn avontuur</h2>'+balance()+xpLine()+(offline?'<p>Voortgang wordt nu alleen deze sessie bewaard.</p>':'')+'<p>Iedere 100 XP levert 10 kristallen op.</p><div class="strip">'+leagues[division]+' · '+profile.cups+' trofeeën'+(division<3?'<br>Nog '+(30*(division+1)-profile.cups)+' tot '+leagues[division+1]+meter(profile.cups%30,30):'<br>Hoogste titel')+'</div><p>'+realm.stars.filter(Boolean).length+'/36 campagnelevels · '+realm.stars.reduce((a,b)=>a+b,0)+'/108 sterren<br>'+profile.lv.filter(Boolean).length+'/18 helden · '+profile.seals+' zegels</p><p>'+realm.played+' duels en sprints sinds de update<br>'+realm.wins+' keer gewonnen of 100 sprintpunten behaald</p><button onclick="historyPage()">Wedstrijden</button><button onclick="journey()">Route</button><button class="gold" onclick="missions()">Dagmissies</button><button onclick="road()">Trofeeënpad</button>')
+ panel('career','<h2>Mijn avontuur</h2>'+balance()+xpLine()+(offline?'<p>Voortgang wordt nu alleen deze sessie bewaard.</p>':'')+'<p>Iedere 100 XP levert 10 kristallen op.</p><div class="strip">'+leagues[division]+' · '+profile.cups+' trofeeën'+(division<3?'<br>Nog '+(30*(division+1)-profile.cups)+' tot '+leagues[division+1]+meter(profile.cups%30,30):'<br>Hoogste titel')+'</div><p>'+realm.stars.filter(Boolean).length+'/36 campagnelevels · '+realm.stars.reduce((a,b)=>a+b,0)+'/108 sterren<br>'+rosterLine()+' · '+profile.seals+' zegels</p><p>'+realm.played+' duels en sprints sinds de update<br>'+realm.wins+' keer gewonnen of 100 sprintpunten behaald</p><button onclick="historyPage()">Wedstrijden</button><button onclick="journey()">Route</button><button class="gold" onclick="missions()">Dagmissies</button><button onclick="road()">Trofeeënpad</button>')
 }
 function missions(){
  const g=refreshGoals()
@@ -676,10 +676,11 @@ function selectSet(i){
 }
 function setButtons(){return '<div class="tabs">'+['Team I','Team II','Team III'].map((name,i)=>'<button class="'+(realm.preset===i?'gold':'')+'" onclick="selectSet('+i+')">'+name+'</button>').join('')+'</div>'}
 function market(){
- panel('market','<h2>Heldenmarkt</h2>'+balance()+(offline?'<p>Opslag niet beschikbaar. Aankopen gelden alleen deze sessie.</p>':'')+'<div class="tabs"><button class="gold" onclick="exchange()">Goud omwisselen</button><button onclick="shop()">Chrono Forge</button></div><p>Je level bepaalt wat beschikbaar is. Betaal met goud óf kristallen. Geschenken ontvang je automatisch.</p><div class="offers">'+prices.map((price,k)=>{
+ panel('market','<h2>Heldenmarkt</h2>'+balance()+(offline?'<p>Opslag niet beschikbaar. Aankopen gelden alleen deze sessie.</p>':'')+'<div class="tabs"><button class="gold" onclick="exchange()">Goud omwisselen</button><button onclick="shop()">Chrono Forge</button></div><p>Alleen helden die je al hebt ontmoet liggen hier. De rest komt erbij als je level stijgt.</p><div class="offers">'+prices.map((price,k)=>{
  let i=k+8
+ if(typeof met==='function'&&!met(i)) return ''
  return '<button style="--ink:'+stats[i][7]+'" onclick="'+(profile.lv[i]?'detail':'offer')+'('+i+')"><img src="'+heroArt(i).src+'"><b>'+titleList[i]+'</b><small>'+roles[stats[i][6]]+'</small><strong>'+(profile.lv[i]?'In bezit':!unlocked(i)?(gifts.includes(i)?'Cadeau · ':'')+'Lv '+unlock[i]+' · nog '+(100*(unlock[i]-1)-profile.xp)+' XP':'◆ '+price)+'</strong></button>'
- }).join('')+'</div><button onclick="missions()">Verdien kristallen</button><button onclick="book()">Mijn helden</button>')
+ }).join('')+'</div>'+(function(){var n=-1;for(var i=0;i<stats.length;i++)if(typeof met!=='function'||!met(i)){n=i;break}return n<0?'': '<p>Volgende held: '+heroName(n)+' op level '+meetRank(n)+'.</p>'})()+'<button onclick="missions()">Verdien kristallen</button><button onclick="book()">Mijn helden</button>')
  dlg.className='wide'
 }
 function offer(i){
@@ -839,6 +840,7 @@ function earn(d){
  if(sandbox)return 'Training · geen beloningen'
  let xp=d>0?60:35,gold=d>0?55:30
  if(d>0 && !window.__practice && !sprint && stage<0){profile.cups+=10;profile.seals++}profile.xp+=xp;profile.coins+=gold;let extra=rewards(d>0,d>0?(mode==="champion"?16:8):3,xp)
+ let arrived=typeof grantArrivals==='function'?grantArrivals():[]
  let chestNote=''
  if(d!==0 && typeof window.ffNoteBattle==='function'){
   window.ffNoteBattle(d>0)
@@ -846,7 +848,7 @@ function earn(d){
   if(d>0 && c && c.got) chestNote='<br>'+c.chest.name+' · slot '+(c.slot+1)+' van 4'
   else if(d>0 && c && c.full) chestNote='<br>Alle 4 de kisten zijn vol'
  }
- return (d>0&&!window.__practice&&!sprint&&stage<0?'+10 trofeeën · +1 zegel<br>':d>0&&stage>=0?'Verhaal · sterren en XP, geen trofeeën<br>':d>0?'Geen trofeeën · oefenen of sprint<br>':'')+'+'+xp+' XP · +'+gold+' goud'+extra+chestNote+(offline?' · alleen deze sessie':'')
+ return (d>0&&!window.__practice&&!sprint&&stage<0?'+10 trofeeën · +1 zegel<br>':d>0&&stage>=0?'Verhaal · sterren en XP, geen trofeeën<br>':d>0?'Geen trofeeën · oefenen of sprint<br>':'')+'+'+xp+' XP · +'+gold+' goud'+extra+chestNote+(arrived.length?'<br>Nieuw erbij: '+arrived.join(', '):'')+(offline?' · alleen deze sessie':'')
 }
 function panel(name,html){
  view=name;dlg.className=name==='book'?'wide':''
@@ -904,7 +906,7 @@ const legends=[
  ['De twee bellen','In de boomgaard van Kitsu hingen twee bellen die nooit samen klonken. Op de nacht van de overval hoorden de wachters beide tegelijk.','Als de eerste slag een held raakt, doet hij dubbele schade. Verras een onbeschermde schutter.'],
  ['De klokkenkoning','Leonis smeedde zijn hamer uit de gebarsten klok van de citadel. De derde dreun laat de stenen van het plein nog altijd trillen.','Elke derde slag op een held legt die 1,2 seconde stil. Laat een genezer hem overeind houden.'],
  ['De bronzanger','Aqua hoorde een melodie onder de bevroren rivier. Sinds ze haar parel in het water liet zakken, weet ze hoe een wond weer dichtzingt.','Bij een treffer op een held krijgt de gewonde bondgenoot met de minste levenspunten op dit pad maximaal 13 leven terug.'],
- ['De maanrover','Shade stal een sikkel van de maan om de weg naar huis te verlichten. Nu volgt zijn eigen schaduw hem met één stap vertraging.','Wint per treffer op een held tot 7 leven terug. Met 106 snelheid is hij de snelste van de achttien.'],
+ ['De maanrover','Shade stal een sikkel van de maan om de weg naar huis te verlichten. Nu volgt zijn eigen schaduw hem met één stap vertraging.','Wint per treffer op een held tot 7 leven terug. Met 106 snelheid is hij nu de snelste sprinter die je kent.'],
  ['De zonnekijker','Suri leerde lezen in de schaduw van een obelisk. Toen die schaduw voor het eerst naar de zon wees, pakte zij haar staf.','Elke derde treffer op een held ontsteekt een zonnevlam voor 18 extra schade. Zet haar achter een wachter.'],
  ['De hemelridder','Aster smeedde van de laatste vallende ster een zwaard. Sindsdien klinkt er bij elke vleugelslag een heldere klokslag.','Houdt bij de eerste twee gewone treffers van helden de helft van de schade tegen. Vang zware klappen op.']
 ]
@@ -912,7 +914,12 @@ const roles=['Sprinter','Schutter','Wachter'],spells=['Bliksem','Meteoor','IJsgo
 const leagues=['Bosverkenner','IJswacht','Vuurmeester','Maanridder']
 const team=()=>profile.order.filter(i=>profile.lv[i]).slice(0,8)
 let slot=-1,filterRole=-1,colTab='all',filterRarity=-1
-function cardRarity(i){return [0,0,0,1,0,1,2,0,1,2,2,2,1,3,1,2,2,3][i]||0}
+function cardRarity(i){
+ var base=[0,0,0,1,0,1,2,0,1,2,2,2,1,3,1,2,2,3]
+ if(i<base.length) return base[i]
+ var t=typeof tier==='function'?tier(i):1
+ return t>=4?3:t>=2?2:1
+}
 const RAR_NAME=['Gewoon','Zeldzaam','Episch','Legendarisch'],RAR_COL=['#9fb4d0','#4fc3f7','#ce93d8','#ffd54f']
 function shardInfo(i){
  let lv=Math.min(HERO_CAP,profile.lv[i]|0),need=lv&&lv<HERO_CAP?(SHARD_STEPS[lv]||0):0
@@ -927,7 +934,7 @@ function ensureColCss(){
 }
 function rosterCard(i,n){
  let s=stats[i],info=shardInfo(i),r=cardRarity(i),owned=!!info.lv
- return '<div role="button" tabindex="0" class="relic '+(owned?'':'sealed missing')+(info.ready?' canup':'')+'" data-rarity="'+r+'" style="--ink:'+s[7]+';--rare:'+RAR_COL[r]+'" onclick="chooseCard('+i+')"><span class="cost">'+s[1]+'</span>'+(info.ready?'<span class="up">↑</span>':'')+'<img src="'+heroArt(i).src+'" alt=""><i class="shine"></i>'+(owned?'':'<span class="lock">🔒</span>')+'<span class="relicTxt" style="display:flex;flex-direction:column;align-items:center;width:100%;position:relative;z-index:5;gap:3px;margin-top:4px"><span class="rare" style="position:static;display:block;width:auto;max-width:100%;margin:0;background:'+RAR_COL[r]+';color:#1a1208;border-radius:8px;padding:2px 6px;font:700 9px/1.2 system-ui">'+RAR_NAME[r]+'</span><b style="position:static;display:block;width:100%;margin:0;padding:0 3px;box-sizing:border-box;text-align:center;font:700 12px/1.2 system-ui,sans-serif;color:#ffe7a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+titleList[i]+'</b><small style="position:static;display:block;width:100%;margin:0;text-align:center;font:600 10px/1.2 system-ui,sans-serif;color:#d5e6f8;white-space:nowrap">'+(owned?('Lv '+info.lv+(info.need?' · '+info.have+'/'+info.need:' · max')):'Niet gevonden')+'</small>'+(owned&&info.need?'<span class="sbar"><u style="width:'+Math.min(100,info.have/info.need*100)+'%"></u></span>':'')+'</span><em>'+(n<0?'':n+1)+'</em></div>'
+ return '<div role="button" tabindex="0" class="relic '+(owned?'':'sealed missing')+(info.ready?' canup':'')+'" data-rarity="'+r+'" style="--ink:'+s[7]+';--rare:'+RAR_COL[r]+'" onclick="chooseCard('+i+')"><span class="cost">'+s[1]+'</span>'+(info.ready?'<span class="up">↑</span>':'')+'<img src="'+heroArt(i).src+'" alt=""><i class="shine"></i>'+(owned?'':'<span class="lock">🔒</span>')+'<span class="relicTxt" style="display:flex;flex-direction:column;align-items:center;width:100%;position:relative;z-index:5;gap:3px;margin-top:4px"><span class="rare" style="position:static;display:block;width:auto;max-width:100%;margin:0;background:'+RAR_COL[r]+';color:#1a1208;border-radius:8px;padding:2px 6px;font:700 9px/1.2 system-ui">'+RAR_NAME[r]+'</span><b style="position:static;display:block;width:100%;margin:0;padding:0 3px;box-sizing:border-box;text-align:center;font:700 12px/1.2 system-ui,sans-serif;color:#ffe7a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+heroName(i)+'</b><small style="position:static;display:block;width:100%;margin:0;text-align:center;font:600 10px/1.2 system-ui,sans-serif;color:#d5e6f8;white-space:nowrap">'+(owned?('Lv '+info.lv+(info.need?' · '+info.have+'/'+info.need:' · max')):'Niet gevonden')+'</small>'+(owned&&info.need?'<span class="sbar"><u style="width:'+Math.min(100,info.have/info.need*100)+'%"></u></span>':'')+'</span><em>'+(n<0?'':n+1)+'</em></div>'
 }
 function chooseCard(i){
  if(slot>=0&&profile.lv[i]){
@@ -941,14 +948,15 @@ function chooseCard(i){
 function cardSheet(i){
  ensureColCss()
  let s=stats[i],r=cardRarity(i),info=shardInfo(i),owned=!!info.lv
- let html='<h2>'+titleList[i]+'</h2><img class="prize" src="'+heroArt(i).src+'" alt="" style="'+(owned?'':'filter:grayscale(1) brightness(.5)')+'"><div class="strip" style="border-color:'+RAR_COL[r]+'">'+RAR_NAME[r]+' · '+roles[s[6]]+' · '+s[1]+' mana'+(owned?' · level '+info.lv+'/'+HERO_CAP:' · niet gevonden')+'</div>'
- if(!owned)html+='<p>Deze kaart staat nog op slot. Gevonden kaarten zijn gekleurd, ontbrekende kaarten blijven donker tot je ze krijgt.</p><p>Je vindt hem in overwinningskisten. Grijs is gewoon, blauw zeldzaam, paars sterk, goud het sterkst en dus het zeldzaamst. Vanaf level '+unlock[i]+' ligt hij ook op de markt.</p>'
+ let html='<h2>'+heroName(i)+'</h2><img class="prize" src="'+heroArt(i).src+'" alt="" style="'+(owned?'':'filter:grayscale(1) brightness(.5)')+'"><div class="strip" style="border-color:'+RAR_COL[r]+'">'+RAR_NAME[r]+' · '+roles[s[6]]+' · '+s[1]+' mana'+(owned?' · level '+info.lv+'/'+HERO_CAP:' · niet gevonden')+'</div>'
+ if(!owned)html+=i<unlock.length?'<p>Deze kaart staat nog op slot. Vanaf level '+unlock[i]+' ligt hij op de markt. Daarna groeit hij met scherven tot level 15.</p>':'<p>Deze held voegt zich bij je op level '+meetRank(i)+'. Hij begint op level 1 en groeit daarna met scherven tot 15.</p>'
  else{
   html+='<p>♥ '+Math.round(s[2]*heroMul(info.lv))+' leven · ⚔ '+Math.round(s[3]*heroMul(info.lv))+' aanval · ✦ '+s[4]+' snelheid</p>'
   html+='<p>Niveaus lopen van 1 tot 15. Tot level 5 is elke stap +6%, daarna nog +1%. Een hoge kaart is sterker, maar slaat een lage niet kapot. De juiste klasse geeft +65% en weegt zwaarder dan level. Vanaf level 10 spreekt de tweede treffer een tweede stem: een sprinter vertraagt kort, een schutter doet 4 extra en een wachter zet een schild van 8. Geen nieuwe kaart en geen kampioen.</p>'
   if(info.need)html+='<p>Scherven <strong>'+info.have+'/'+info.need+'</strong> voor level '+(info.lv+1)+'</p>'
   if(info.ready)html+='<button class="gold" onclick="upgradeFromSheet('+i+')">Upgrade naar level '+(info.lv+1)+'</button>'
-  html+='<button onclick="detail('+i+')">Verhaal en tactiek</button>'
+  if(i<unlock.length) html+='<button onclick="detail('+i+')">Verhaal en tactiek</button>'
+  else if(typeof TALE!=='undefined'&&TALE[i-unlock.length]) html+='<p>'+TALE[i-unlock.length][0]+'</p>'
  }
  html+='<button onclick="book()">Terug naar kaarten</button>'
  panel('card',html)
@@ -965,7 +973,7 @@ function claimFreeChest(){
  let day=new Date().toISOString().slice(0,10)
  if(profile.meta.freeChestDay===day){book();return}
  profile.meta.freeChestDay=day
- if(!profile.meta.shards||profile.meta.shards.length<18)profile.meta.shards=Array.from({length:18},(_,n)=>(profile.meta.shards&&profile.meta.shards[n])|0)
+ if(!profile.meta.shards||profile.meta.shards.length<stats.length)profile.meta.shards=Array.from({length:stats.length},(_,n)=>(profile.meta.shards&&profile.meta.shards[n])|0)
  let gold=48+((Math.random()*40)|0)
  profile.coins=(profile.coins|0)+gold
  let owned=profile.order.filter(id=>profile.lv[id])
@@ -996,11 +1004,47 @@ function stackCards(){
  if(!css){ css=document.createElement('style'); css.id='ffStackCards'; document.body.appendChild(css); }
  css.textContent='.folio .relic{display:flex!important;flex-direction:column!important;align-items:stretch!important;overflow:hidden!important;min-width:0!important}.folio .relic .relicTxt{display:flex!important;flex-direction:column!important;align-items:center!important;width:100%!important;position:relative!important;z-index:5!important;gap:3px!important;margin-top:4px!important}.folio .relic .rare,.folio .relic .relicTxt>b,.folio .relic .relicTxt>small{position:static!important;float:none!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;transform:none!important;display:block!important;text-align:center!important}.folio .relic .rare{width:auto!important;max-width:calc(100% - 8px)!important;margin:0 auto!important}.folio .relic .relicTxt>b,.folio .relic .relicTxt>small{width:100%!important;margin:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.folio .relic .relicTxt>b{font:700 12px/1.2 system-ui,sans-serif!important;color:#ffe7a8!important}.folio .relic .relicTxt>small{font:600 10px/1.2 system-ui,sans-serif!important;color:#d5e6f8!important}';
 }
+function heroName(i){return titleList[i]||(stats[i]&&stats[i][0])||'Held'}
+function meetRank(i){return i<unlock.length?unlock[i]:9+(i-unlock.length)}
+function met(i){
+ if(!stats[i]) return false
+ if(rank()>=meetRank(i)||!!profile.lv[i]) return true
+ try{return !!(typeof up==='function'&&up().own&&up().own[i])}catch(e){return false}
+}
+function grantArrivals(){
+ if(!realm||!stats[unlock.length]) return []
+ if(typeof giveGifts==='function') giveGifts()
+ while(profile.lv.length<stats.length) profile.lv.push(0)
+ profile.meta=profile.meta||{}
+ if(!Array.isArray(profile.meta.shards)) profile.meta.shards=[]
+ while(profile.meta.shards.length<stats.length) profile.meta.shards.push(0)
+ var bag=realm.up||(realm.up={lv:[],cards:[],points:0,day:'',bought:0,own:{},team:[]})
+ bag.own=bag.own||{}
+ var added=[]
+ for(var i=unlock.length;i<stats.length;i++){
+  if(rank()<meetRank(i)||profile.lv[i]) continue
+  profile.lv[i]=1
+  bag.own[i]=true
+  added.push(stats[i][0])
+ }
+ if(added.length) save()
+ return added
+}
+function rosterLine(){
+ if(typeof grantArrivals==='function') grantArrivals()
+ var known=0, found=0, next=-1
+ for(var i=0;i<stats.length;i++){
+  if(met(i)){known++; if(profile.lv[i]) found++}
+  else if(next<0) next=i
+ }
+ return found+' gevonden · '+known+' helden tot nu toe'+(next<0?'':'. De volgende komt op level '+meetRank(next))
+}
 function book(){
  ensureColCss();stackCards()
  let t=team(),avg=t.length?t.reduce((a,i)=>a+stats[i][1],0)/t.length:0
- let found=profile.lv.filter(Boolean).length
- let ids=profile.order.filter(i=>{
+ let known=[],found=0
+ for(let i=0;i<stats.length;i++){ if(!met(i)) continue; known.push(i); if(profile.lv[i]) found++ }
+ let ids=known.filter(i=>{
   if(filterRole>=0&&stats[i][6]!==filterRole)return false
   if(filterRarity>=0&&cardRarity(i)!==filterRarity)return false
   if(colTab==='have'&&!profile.lv[i])return false
@@ -1012,7 +1056,7 @@ function book(){
  let section=(title,list)=>list.length?'<h3 class="colHead">'+title+' · '+list.length+'</h3><div class="folio">'+list.map(i=>rosterCard(i,t.indexOf(i))).join('')+'</div>':''
  let day=new Date().toISOString().slice(0,10)
  let taken=profile.meta&&profile.meta.freeChestDay===day
- panel('book','<h2>Kaarten</h2>'+setButtons()+'<div class="strip">'+found+'/18 gevonden · level '+rank()+' · ◆ '+avg.toFixed(1).replace('.',',')+' mana</div><div class="colBar"><i style="width:'+(found/18*100)+'%"></i></div><div class="lineup">'+t.map((i,n)=>'<button class="'+(slot===n?'chosen':'')+'" onclick="pickSlot('+n+')"><img src="'+heroArt(i).src+'"><small>'+(n+1)+'</small></button>').join('')+'</div><div class="instruction">'+(slot<0?'Boven is je deck van 8. Tik een plek om te wisselen. Groen pijltje = klaar om te upgraden.':'Vervang '+titleList[t[slot]]+' door een gevonden kaart. <button onclick="pickSlot('+slot+')">Annuleer</button>')+'</div><div class="tabs">'+[['all','Alle'],['have','Gevonden'],['need','Mist nog']].map(([id,name])=>'<button class="'+(colTab===id?'gold':'')+'" onclick="setCol(\''+id+'\')">'+name+'</button>').join('')+'</div><div class="tabs">'+['Alle','Sprinters','Schutters','Wachters'].map((r,n)=>'<button class="'+(filterRole===n-1?'gold':'')+'" onclick="selectRole('+(n-1)+')">'+r+'</button>').join('')+'</div><div class="tabs">'+RAR_NAME.map((name,n)=>'<button class="'+(filterRarity===n?'gold':'')+'" onclick="setRare('+n+')" style="color:'+RAR_COL[n]+'">'+name+'</button>').join('')+'</div><div class="ffCr"><button type="button" data-act="chests">Kisten</button><button type="button" data-act="free" '+(taken?'disabled':'class="gold"')+'>'+(taken?'Al geopend':'Gratis kist')+'</button><button type="button" data-act="season">Seizoen</button><button type="button" data-act="challenge">Uitdaging</button></div>'+section('Gevonden',have)+section('Nog te vinden',need)+(have.length+need.length?'':'<p>Geen kaarten met dit filter.</p>')+'<button onclick="dlg.close()">Terug</button>')
+ panel('book','<h2>Kaarten</h2>'+setButtons()+'<div class="strip">'+rosterLine()+' · ◆ '+avg.toFixed(1).replace('.',',')+' mana</div><div class="colBar"><i style="width:'+(known.length?found/known.length*100:0)+'%"></i></div><div class="lineup">'+t.map((i,n)=>'<button class="'+(slot===n?'chosen':'')+'" onclick="pickSlot('+n+')"><img src="'+heroArt(i).src+'"><small>'+(n+1)+'</small></button>').join('')+'</div><div class="instruction">'+(slot<0?'Boven is je deck van 8. Tik een plek om te wisselen. Groen pijltje = klaar om te upgraden.':'Vervang '+titleList[t[slot]]+' door een gevonden kaart. <button onclick="pickSlot('+slot+')">Annuleer</button>')+'</div><div class="tabs">'+[['all','Alle'],['have','Gevonden'],['need','Mist nog']].map(([id,name])=>'<button class="'+(colTab===id?'gold':'')+'" onclick="setCol(\''+id+'\')">'+name+'</button>').join('')+'</div><div class="tabs">'+['Alle','Sprinters','Schutters','Wachters'].map((r,n)=>'<button class="'+(filterRole===n-1?'gold':'')+'" onclick="selectRole('+(n-1)+')">'+r+'</button>').join('')+'</div><div class="tabs">'+RAR_NAME.map((name,n)=>'<button class="'+(filterRarity===n?'gold':'')+'" onclick="setRare('+n+')" style="color:'+RAR_COL[n]+'">'+name+'</button>').join('')+'</div><div class="ffCr"><button type="button" data-act="chests">Kisten</button><button type="button" data-act="free" '+(taken?'disabled':'class="gold"')+'>'+(taken?'Al geopend':'Gratis kist')+'</button><button type="button" data-act="season">Seizoen</button><button type="button" data-act="challenge">Uitdaging</button></div>'+section('Gevonden',have)+section('Nog te vinden',need)+(have.length+need.length?'':'<p>Geen kaarten met dit filter.</p>')+'<button onclick="dlg.close()">Terug</button>')
 }
 const signatures=['Vlamspoor','Windpijl','Breuklijn','Sterrenregen','Zonnespeer','Gletsjerslag','Drakenadem','Bladstorm','Donderslag','Nachtmaan','Getijdeschild','Dageraad','Dubbelsnede','Koningshamer','Bronparel','Maansikkel','Zonnevlam','Sterrenwacht']
 const chapters=[
@@ -1134,6 +1178,10 @@ function signature(g,id,x,y,X,Y,p,heal){
 }
 
 function detail(i){
+ if(!legends[i]){
+  panel('detail','<h2>'+heroName(i)+'</h2><img class="prize" src="'+heroArt(i).src+'"><p>'+(typeof TALE!=='undefined'&&TALE[i-18]?TALE[i-18][0]:'Een nieuwe held uit een later hoofdstuk.')+'</p><p>Level '+(profile.lv[i]||1)+' / 15. Hij groeit met scherven, net als de anderen. Geen vast aantal kaarten: er komen helden bij als jij verder komt.</p><button class="gold" onclick="book()">Naar kaarten</button>')
+  return
+ }
  inspectId=i;inspectStart=performance.now()
  let s=stats[i],lv=profile.lv[i],cost=lv?40*lv:40*(i-7),req=lv?1:unlock[i],can=rank()>=req&&profile.coins>=cost
  let values=[Math.round(s[2]*bonus(i)),Math.round(s[3]*bonus(i)),s[4],s[5]]
@@ -1160,7 +1208,7 @@ function road(opened=false){
 
 function shop(){
  let b=billing
- panel('shop','<h2>Chrono Forge</h2><div class="shopart">'+[8,11,9].map(i=>'<img src="'+heroArt(i).src+'">').join('')+'</div><div class="strip">Eenmalige uitbreiding · geen abonnement</div><p>Oefen met alle achttien helden zonder permanente ontgrendeling, onbeperkte mana en direct geladen spreuken. Zet de tijd stil om een aanval voor te bereiden. Training geeft geen goud of XP.</p>'+(b.demo?'<p><strong>Testwinkel · geen betaling</strong><br>Testtoegang vervalt bij opnieuw laden.</p>':'')+(b.owned?'<button class="gold" id="train">'+(sandbox?'Terug naar normaal duel':'Start training')+'</button>'+(b.demo?'<button id="revoke">Testtoegang wissen</button>':''):'<button class="gold" id="buy" '+(busy||(!b.demo&&!b.price)?'disabled':'')+'>'+(busy?'Even wachten…':b.demo?'Test gratis':b.price?'Koop voor '+b.price:'Winkel niet beschikbaar')+'</button>')+(!b.demo?'<button id="restore" '+(busy?'disabled':'')+'>Aankopen herstellen</button>':'')+'<p>'+(b.message||'')+'</p><small>Wisselen van modus beëindigt het huidige duel.</small>')
+ panel('shop','<h2>Chrono Forge</h2><div class="shopart">'+[8,11,9].map(i=>'<img src="'+heroArt(i).src+'">').join('')+'</div><div class="strip">Eenmalige uitbreiding · geen abonnement</div><p>Oefen met de helden die je al kent, zonder permanente ontgrendeling, onbeperkte mana en direct geladen spreuken. Zet de tijd stil om een aanval voor te bereiden. Training geeft geen goud of XP.</p>'+(b.demo?'<p><strong>Testwinkel · geen betaling</strong><br>Testtoegang vervalt bij opnieuw laden.</p>':'')+(b.owned?'<button class="gold" id="train">'+(sandbox?'Terug naar normaal duel':'Start training')+'</button>'+(b.demo?'<button id="revoke">Testtoegang wissen</button>':''):'<button class="gold" id="buy" '+(busy||(!b.demo&&!b.price)?'disabled':'')+'>'+(busy?'Even wachten…':b.demo?'Test gratis':b.price?'Koop voor '+b.price:'Winkel niet beschikbaar')+'</button>')+(!b.demo?'<button id="restore" '+(busy?'disabled':'')+'>Aankopen herstellen</button>':'')+'<p>'+(b.message||'')+'</p><small>Wisselen van modus beëindigt het huidige duel.</small>')
  if($('#train'))$('#train').onclick=()=>{launch(sandbox?'normal':'train')}
  if($('#revoke'))$('#revoke').onclick=()=>{b.owned=false;if(sandbox){sandbox=false;reset()}shop()}
  if($('#buy'))$('#buy').onclick=()=>{if(b.demo){b.owned=true;shop()}else request('buy')}
@@ -1294,7 +1342,7 @@ function setupMenu(){
  dlg.onclose=()=>{if(!$('#home').hidden)homeData()};$('#rush').onclick=()=>launch('rush')
  $('#classic').onclick=()=>launch('normal');$('#draft').onclick=modes;if($('#duo'))$('#duo').onclick=function(){if(typeof openAlly==='function')openAlly()};if($('#onlineBtn'))$('#onlineBtn').onclick=()=>typeof onlineHub==='function'?onlineHub():modes();if($('#practiceDoor'))$('#practiceDoor').onclick=function(){if(window.MetaPlus)MetaPlus.practice()}
  $('#collection').onclick=()=>{slot=filterRole=-1;book()};$('#store').onclick=market
- rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel. Loopt jouw kasteel in de laatste 20 seconden achter, dan stroomt je mana harder, zodat een korte wedstrijd nog een inhaal heeft. Vanaf kaartlevel 10 doet de tweede treffer een kleine tweede stem, afhankelijk van de klasse. Dat blijft eerlijk: geen tweede vaardigheid die een lage kaart wegvaagt.</p><p><strong>Heldenlevel · 1 tot 15</strong><br>Tot level 5 is elke stap +6% leven en aanval, daarna +1%. Level 15 is 34% sterker dan level 1. Dat is niet genoeg om een lage kaart kapot te slaan. De juiste klasse geeft +65% en weegt zwaarder. In het verhaal geldt hetzelfde: eerst de kristallen van dat hoofdstuk, daarna het kasteel. Een baas versla je op het middenpad. Het wapen in de smederij loopt tot 10 en verandert alleen het metaal van de achttien basishelden. Hun kracht komt van kaartlevel 1 tot 15.</p><p><strong>Eén ladder</strong><br>Keuzeduel, Manastorm, Belegering, Spreukenstrijd, Gouden treffer, Legioen en de Kampioensproef zijn geen eigen ladder. Elke week is er één uitdaging en die telt voor trofeeën, net als Zoek tegenstander en Kasteelduel. Oefenen, de sprint en het verhaal niet: het verhaal geeft sterren en XP. In 2v2 deel je het blauwe kasteel. Een clan deelt donaties en oorlogssterren.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
+ rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel. Loopt jouw kasteel in de laatste 20 seconden achter, dan stroomt je mana harder, zodat een korte wedstrijd nog een inhaal heeft. Vanaf kaartlevel 10 doet de tweede treffer een kleine tweede stem, afhankelijk van de klasse. Dat blijft eerlijk: geen tweede vaardigheid die een lage kaart wegvaagt.</p><p><strong>Heldenlevel · 1 tot 15</strong><br>Tot level 5 is elke stap +6% leven en aanval, daarna +1%. Level 15 is 34% sterker dan level 1. Dat is niet genoeg om een lage kaart kapot te slaan. De juiste klasse geeft +65% en weegt zwaarder. In het verhaal geldt hetzelfde: eerst de kristallen van dat hoofdstuk, daarna het kasteel. Een baas versla je op het middenpad. Het wapen in de smederij loopt tot 10 en verandert alleen het metaal. De kracht komt van kaartlevel 1 tot 15, ook bij helden die er later bijkomen.</p><p><strong>Eén ladder</strong><br>Keuzeduel, Manastorm, Belegering, Spreukenstrijd, Gouden treffer, Legioen en de Kampioensproef zijn geen eigen ladder. Elke week is er één uitdaging en die telt voor trofeeën, net als Zoek tegenstander en Kasteelduel. Oefenen, de sprint en het verhaal niet: het verhaal geeft sterren en XP. In 2v2 deel je het blauwe kasteel. Een clan deelt donaties en oorlogssterren.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
  $('#prefs').onclick=settings
  homeData()
 }
@@ -1310,7 +1358,7 @@ function friendList(){
 }
 function profileCard(){
  var list=friendList()
- panel('profile','<h2>Profiel</h2><div class="strip">Level '+rank()+' · '+profile.cups+' trofeeën · '+profile.lv.filter(Boolean).length+'/18 helden<br>Vriendcode <strong>'+friendCode()+'</strong></div><p>Geen account en geen download. Deel je code. Vrienden blijven op dit toestel staan en kunnen je meteen uitdagen.</p>'+list.map(function(f,i){return '<div class="strip">'+f.name+' · '+f.code+'</div><button data-dare="'+i+'">Daag '+f.name+' uit</button>'}).join('')+'<p><input id="ffFriendName" maxlength="16" placeholder="Naam" style="width:42%;padding:8px;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"> <input id="ffFriendCode" maxlength="6" placeholder="CODE" style="width:42%;padding:8px;letter-spacing:.12em;text-align:center;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="ffAddFriend">Vriend bewaren</button><button onclick="journey()">Mijn route</button>')
+ panel('profile','<h2>Profiel</h2><div class="strip">Level '+rank()+' · '+profile.cups+' trofeeën<br>'+rosterLine()+'<br>Vriendcode <strong>'+friendCode()+'</strong></div><p>Geen account en geen download. Deel je code. Vrienden blijven op dit toestel staan en kunnen je meteen uitdagen.</p>'+list.map(function(f,i){return '<div class="strip">'+f.name+' · '+f.code+'</div><button data-dare="'+i+'">Daag '+f.name+' uit</button>'}).join('')+'<p><input id="ffFriendName" maxlength="16" placeholder="Naam" style="width:42%;padding:8px;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"> <input id="ffFriendCode" maxlength="6" placeholder="CODE" style="width:42%;padding:8px;letter-spacing:.12em;text-align:center;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="ffAddFriend">Vriend bewaren</button><button onclick="journey()">Mijn route</button>')
  var add=document.getElementById('ffAddFriend')
  if(add) add.onclick=function(){
   var name=(document.getElementById('ffFriendName').value||'').trim().slice(0,16)
@@ -1533,7 +1581,7 @@ function background(w,h){
  }
 }
 
-function reset(){window.__ffBattleNoted=false;window.ffComeback=false;duelLog=[0,0,0];stageMeter=0;lastSiege=[-1,-1];clearDrag();enemyTurn=0;deployed=Array(18).fill(0);matchRank=rank();level=worldAt(current());if(stage>=0)stage=current();matchDuration=sprint?30:mode==='storm'?60:90;warClock=12;today=day();score=0;combo=[];sparks=[];
+function reset(){window.__ffBattleNoted=false;window.ffComeback=false;duelLog=[0,0,0];stageMeter=0;lastSiege=[-1,-1];clearDrag();enemyTurn=0;deployed=Array(stats.length).fill(0);matchRank=rank();level=worldAt(current());if(stage>=0)stage=current();matchDuration=sprint?30:mode==='storm'?60:90;warClock=12;today=day();score=0;combo=[];sparks=[];
  units=[];mana=[sandbox?10:7,7];hp=[300,300].map(v=>Math.round(v*(window.ffTowerHp||1)));owners=[2,2,2];hold=[0,0];elapsed=0;bot=1.5;active=over=false;fx=[];levels=stats.map((_,i)=>sandbox?1:bonus(i));deck=sandbox?profile.order.slice():team();charge=sandbox?100:70;casts=[];aim=frozen=false;selected=0;notice='';step=0
  if(drafting){deck=picks.slice();levels=stats.map(()=>1)}
  if(sprint){deck=dailyDeck();levels=stats.map(()=>1);mana=[10,8];charge=100}
@@ -1679,7 +1727,7 @@ function specialHit(u,v,foes,d){
  const shield=(a,k)=>{if(a)a.ward=Math.max(a.ward||0,k)}
  const burn=(a,k,count,step)=>{a.ticks||=[];for(let i=1;i<=count;i++)a.ticks.push({t:step*i,d:k,c})}
  const freeze=(a,t)=>a.ice=Math.max(a.ice,t)
- if(!u.side&&id<18&&n===2&&(profile.lv[id]|0)>=10){
+ if(!u.side&&n===2&&(profile.lv[id]|0)>=10){
   var role=stats[id][6]
   if(role===0)freeze(v,.22)
   else if(role===1)d+=4
@@ -1865,7 +1913,7 @@ document.querySelectorAll('.route').forEach((el,i)=>el.onclick=()=>{
  cv.onpointerdown({clientY:r.top+r.height*(.5+(ys[i]-482)/vh)})
 })
 $('#pause').onclick=()=>popup('Pauze','De arena wacht op je.')
-$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). De weekuitdaging Keuzeduel zet beide teams op level 1, zonder die ster. Je bent blauw. Sleep een kaart op een pad of tik op de kaart en daarna op het pad. De laatste 30 seconden van het kasteelduel krijg je dubbele mana. Loopt je kasteel in de laatste 20 seconden achter, dan komt daar extra mana bij. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. In het verhaal geldt hetzelfde: de kristallen van dat hoofdstuk openen de toren, een baas versla je op het middenpad. Heldenkaarten lopen tot level 15. Tot level 5 is elke stap groter, daarna klein. Vanaf level 10 doet de tweede treffer een kleine tweede stem: sprinter vertraagt, schutter doet 4 extra, wachter zet een schild van 8. Geen evolutie en geen kampioen. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden. Die klasse weegt zwaarder dan level.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.<br><br><strong>Eén ladder</strong><br>Zoek tegenstander, Kasteelduel en de weekuitdaging zijn de ladder: die geven trofeeën. Oefenen en de sprint niet. Het verhaal geeft sterren en XP, geen trofeeën, en blijft het Nederlandse verhaal van Voss. 2v2 deelt het blauwe kasteel. Een clan deelt donaties en oorlogssterren.')
+$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). De weekuitdaging Keuzeduel zet beide teams op level 1, zonder die ster. Je bent blauw. Sleep een kaart op een pad of tik op de kaart en daarna op het pad. De laatste 30 seconden van het kasteelduel krijg je dubbele mana. Loopt je kasteel in de laatste 20 seconden achter, dan komt daar extra mana bij. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. In het verhaal geldt hetzelfde: de kristallen van dat hoofdstuk openen de toren, een baas versla je op het middenpad. Heldenkaarten lopen tot level 15. Je begint klein. Nieuwe helden komen erbij als je level stijgt, en die groeien daarna ook tot 15. Tot level 5 is elke stap groter, daarna klein. Vanaf level 10 doet de tweede treffer een kleine tweede stem: sprinter vertraagt, schutter doet 4 extra, wachter zet een schild van 8. Geen evolutie en geen kampioen. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden. Die klasse weegt zwaarder dan level.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.<br><br><strong>Eén ladder</strong><br>Zoek tegenstander, Kasteelduel en de weekuitdaging zijn de ladder: die geven trofeeën. Oefenen en de sprint niet. Het verhaal geeft sterren en XP, geen trofeeën, en blijft het Nederlandse verhaal van Voss. 2v2 deelt het blauwe kasteel. Een clan deelt donaties en oorlogssterren.')
 $('#map').onclick=()=>{if(stage>=0)popup(stages[stage],objective(stage)+xpLine());else journey()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!frozen&&!dlg.open)$('#pause').click()})
 async function start(){
@@ -2450,13 +2498,13 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
   }
   function pickShardHero(tier){
     const pool = []
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < stats.length; i++) {
       if (!(profile.lv[i] > 0)) continue
-      const r = RARITY_CHEST[i] | 0
+      const r = (RARITY_CHEST[i] | 0) || (typeof cardRarity === 'function' ? cardRarity(i) : 1)
       let w = tier <= 1 ? (r === 0 ? 6 : r === 1 ? 2 : 0) : tier <= 3 ? (r === 1 ? 4 : r === 2 ? 3 : r === 0 ? 1 : 0) : (r === 3 ? 6 : r === 2 ? 3 : 1)
       for (let k = 0; k < w; k++) pool.push(i)
     }
-    if (!pool.length) for (let i = 0; i < 18; i++) if (profile.lv[i] > 0) pool.push(i)
+    if (!pool.length) for (let i = 0; i < stats.length; i++) if (profile.lv[i] > 0) pool.push(i)
     return pool.length ? pool[(Math.random() * pool.length) | 0] : null
   }
   function grantChestLoot(chest){
@@ -2466,14 +2514,14 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     const gems = rollBetween(chest.gems[0], chest.gems[1])
     if (gems && typeof realm !== 'undefined') realm.gems = (realm.gems | 0) + gems
     const m = ensureMeta()
-    if (!m.shards || m.shards.length < 18) m.shards = Array.from({ length: 18 }, () => 0)
+    if (!m.shards || m.shards.length < stats.length) m.shards = Array.from({ length: stats.length }, (_, i) => (m.shards && m.shards[i]) | 0)
     const target = pickShardHero(chest.tier)
     const arenaStep = Math.max(0, ARENAS.findIndex((a) => a.name === arenaFor(profile.cups | 0).name))
     const shards = rollBetween(chest.shards[0], chest.shards[1]) + Math.min(4, arenaStep)
     let cards = ''
     if (target != null && shards) {
       m.shards[target] = (m.shards[target] | 0) + shards
-      const name = typeof titleList !== 'undefined' ? titleList[target] : ('held ' + target)
+      const name = typeof heroName === 'function' ? heroName(target) : ('held ' + target)
       const lv = profile.lv[target] | 0
       const need = SHARD_NEED[lv] || 0
       cards = '+' + shards + ' scherven ' + name + (lv && need ? ' · ' + m.shards[target] + '/' + need + ' tot level ' + (lv + 1) : '')
@@ -2843,7 +2891,8 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       profile.meta.slots = [null, null, null, null]
       if ((profile.meta.chestReady | 0) > 0) profile.meta.slots[0] = { id: 'silver', state: 'queued', start: 0 }
     }
-    if (!Array.isArray(profile.meta.shards) || profile.meta.shards.length < 18) profile.meta.shards = Array.from({ length: 18 }, (_, i) => num(profile.meta.shards && profile.meta.shards[i], 0))
+    var heroNeed = typeof stats !== 'undefined' ? stats.length : 18
+    if (!Array.isArray(profile.meta.shards) || profile.meta.shards.length < heroNeed) profile.meta.shards = Array.from({ length: heroNeed }, (_, i) => num(profile.meta.shards && profile.meta.shards[i], 0))
     profile.meta.bestCups = Math.max(profile.meta.bestCups | 0, profile.cups | 0)
     return profile.meta
   }
@@ -3473,10 +3522,11 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     const m = Meta.ensureMeta && Meta.ensureMeta()
     if (!m) return null
     if (m.v < VER) m.v = VER
-    if (!Array.isArray(m.shards) || m.shards.length < 18)
-      m.shards = Array.from({ length: 18 }, (_, i) => num(m.shards && m.shards[i], 0))
-    if (!Array.isArray(m.mastery) || m.mastery.length < 18)
-      m.mastery = Array.from({ length: 18 }, (_, i) => Math.min(3, num(m.mastery && m.mastery[i], 0)))
+    var heroNeed = typeof stats !== 'undefined' ? stats.length : 18
+    if (!Array.isArray(m.shards) || m.shards.length < heroNeed)
+      m.shards = Array.from({ length: heroNeed }, (_, i) => num(m.shards && m.shards[i], 0))
+    if (!Array.isArray(m.mastery) || m.mastery.length < heroNeed)
+      m.mastery = Array.from({ length: heroNeed }, (_, i) => Math.min(3, num(m.mastery && m.mastery[i], 0)))
     if (!Array.isArray(m.roadClaimed)) m.roadClaimed = []
     if (typeof m.weekId !== 'string') m.weekId = ''
     if (!m.weekly || m.weekId !== weekKey()) {
@@ -3520,13 +3570,12 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
 
   function collectionPanel() {
     const m = ensurePlus()
-    const owned = profile.lv.filter(Boolean).length
     const card = (i) => {
       const lv = profile.lv[i] | 0
-      const r = rarityOf(i)
+      const r = typeof cardRarity === 'function' ? cardRarity(i) : rarityOf(i)
       const need = lv && lv < 15 ? SHARD_NEED[lv] : 0
       const sh = m.shards[i] | 0
-      const name = typeof titleList !== 'undefined' ? titleList[i] : 'Held ' + i
+      const name = typeof heroName === 'function' ? heroName(i) : 'Held ' + i
       const img = typeof heroArt === 'function' ? heroArt(i).src : ''
       return (
         '<button onclick="MetaPlus.hero(' + i + ')" style="border-color:' + RARITY_COL[r] + ';' + (lv ? '' : 'filter:grayscale(1) brightness(.55)') + '">' +
@@ -3535,11 +3584,16 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         (lv ? (need ? sh + '/' + need : 'max') : '🔒') + '</b></button>'
       )
     }
-    let have = '', need = ''
-    for (let i = 0; i < 18; i++) { if (profile.lv[i]) have += card(i); else need += card(i) }
+    let have = '', need = '', known = 0, found = 0, later = 0
+    for (let i = 0; i < stats.length; i++) {
+      if (typeof met === 'function' && !met(i)) { later++; continue }
+      known++
+      if (profile.lv[i]) { found++; have += card(i) }
+      else need += card(i)
+    }
     panel(
       'meta-collection',
-      '<h2>Verzameling</h2><p>' + owned + '/18 gevonden. Donkere kaarten heb je nog niet.</p><h3 class="colHead">Gevonden</h3><div class="modeGrid" style="grid-template-columns:1fr 1fr">' +
+      '<h2>Verzameling</h2><p>' + found + ' gevonden · ' + known + ' helden tot nu toe.' + (later ? ' Nog ' + later + ' komen erbij.' : '') + '</p><h3 class="colHead">Gevonden</h3><div class="modeGrid" style="grid-template-columns:1fr 1fr">' +
         have + '</div><h3 class="colHead">Nog te vinden</h3><div class="modeGrid" style="grid-template-columns:1fr 1fr">' + need +
         '</div><button onclick="book()">Kaarten</button><button onclick="Meta.hub()">Terug</button>'
     )
@@ -3549,7 +3603,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     const m = ensurePlus()
     const lv = profile.lv[id] | 0
     const r = rarityOf(id)
-    const name = titleList[id]
+    const name = typeof heroName === 'function' ? heroName(id) : titleList[id]
     const need = lv && lv < 15 ? SHARD_NEED[lv] : 0
     const sh = m.shards[id] | 0
     const mast = m.mastery[id] | 0
@@ -4572,7 +4626,7 @@ const up=()=>{const u=realm.up||(realm.up={lv:[],cards:[],points:0,day:'',bought
 const NEED=[2,4,10,20,50,100,200,400,800],COST=[50,150,400,1000,2000,4000,8000,16000,32000],UNLOCK=[600,1200,2500]
 reset=function(){_r4();fallen=[];if(!sprint&&!sandbox&&!drafting)hand()}
 const _h=hand
-hand=function(){_h();if(sprint||sandbox||drafting)return;[...$('#hand').children].forEach((b,i)=>{const id=deck[i];if(id>=18){const s=b.querySelector('sup');if(s)s.textContent='Lv '+(up().lv[id]||1)}})}
+hand=function(){_h();if(sprint||sandbox||drafting)return}
 spellB.forEach((b,i)=>b.addEventListener('click',()=>{if(up().points<UNLOCK[i]){pick=null;say('🔒 '+up().points+' / '+UNLOCK[i])}}))
 const _b2=bar2
 bar2=function(){_b2();spellB.forEach((b,i)=>{if(up().points<UNLOCK[i])b.textContent='🔒 '+UNLOCK[i]})}
@@ -4585,7 +4639,7 @@ function showWeapon(id,L){
  const t=tier(id),color=RAR[t][1],hero=stats[id][0],rare=id>=BASE
  vault.style.setProperty('--color',color)
  vault.className='tier'+t
- vault.innerHTML='<header><button id="vPrev" aria-label="Vorige held">‹</button><div><small>'+labelsTier[t].toUpperCase()+'　/　'+(id+1)+' VAN 47'+'</small><h2>'+hero+'</h2></div><button id="vNext" aria-label="Volgende held">›</button></header>'+
+ vault.innerHTML='<header><button id="vPrev" aria-label="Vorige held">‹</button><div><small>'+labelsTier[t].toUpperCase()+'　/　'+heroName(id)+'</small><h2>'+hero+'</h2></div><button id="vNext" aria-label="Volgende held">›</button></header>'+
  '<canvas width="760" height="510" aria-label="Aanval van '+hero+'"></canvas><h3>'+arsenal[id].weapon+'</h3><section class="tech"><strong>'+arsenal[id].name+'</strong><div>'+arsenal[id].desc+'</div></section><div id="levels">'+MAT.map((m,j)=>'<button style="--metal:'+m[1]+'" data-lv="'+(j+1)+'">'+(j+1)+'</button>').join('')+'</div><div id="previewName"></div><small>Voorbeeld · wisselen kost niets</small><section id="smith"></section><p>'+(rare?TALE[id-BASE][0]:legends[id][1])+'</p><button id="vClose">Terug</button>'
  const smith=vault.querySelector('#smith'),u=up(),level=gearLevel(id),own=has(id)
  const req=NEED[level-1],cost=COST[level-1],enough=own&&level<10&&profile.coins>=cost&&u.cards[id]>=req
@@ -4648,8 +4702,10 @@ function temper(id,L){
 }
 function forge(){
  const u=up(),today=day();if(u.day!==today){u.day=today;u.bought=0}
- let h='<h2>Smederij</h2><button data-test="18" class="gold">Bekijk alle 47 wapens en aanvallen</button><p>Kies Test om te smeden. Elke stap geeft 5% van de basiswaarden extra schade en leven in normale duels. Krachten gelden tegen helden op hetzelfde pad, tenzij anders vermeld. Bazen kunnen niet worden verschoven.</p><p>🪙 '+profile.coins+' · ⭐ '+u.points+' · 🃏 '+(10-u.bought)+'/10</p>'
+ let h='<h2>Smederij</h2><button data-test="0" class="gold">Bekijk de helden die je kent</button><p>Nieuwe helden verschijnen als je level stijgt. Een kaart groeit daarna van 1 naar 15. Het wapen hier is alleen het metaal.</p><p>🪙 '+profile.coins+' · ⭐ '+u.points+' · 🃏 '+(10-u.bought)+'/10</p>'
+ let later=0
  stats.forEach((st,i)=>{
+  if(typeof met==='function'&&!met(i)){later++;return}
   const T=tier(i),own=has(i),L=u.lv[i],max=L>=10,price=own?60+L*20:priceOf(i)
   if(i===0||T!==tier(i-1))h+='<h3 style="color:'+RAR[T][1]+'">'+RAR[T][0]+'</h3>'
   h+='<article class="'+(T===5?'prism':'')+'" style="display:flex;gap:8px;align-items:center;margin:8px 0;border-top:1px solid #fff2;padding-top:8px"><img width="52" style="border:3px solid '+RAR[T][1]+';border-radius:12px" src="'+heroArt(i).src+'" alt=""><span style="flex:1"><b>'+st[0]+'</b><br><small>'+arsenal[i].weapon+' · '+MAT[L-1][0]+'<br>'+arsenal[i].name+'</small><br>'+(own?'Lv '+L+' · 🃏 '+u.cards[i]+(max?'':' / '+NEED[L-1]):'🔒')+'</span>'
@@ -4659,12 +4715,12 @@ function forge(){
   if(!max)h+='<button data-buy="'+i+'">'+(own?'+1 🃏':'Koop')+' 🪙'+price+'</button>'
   h+='</article>'
  })
- shop2.innerHTML=h+'<button id="fx">Sluiten</button>'
+ shop2.innerHTML=h+(later?'<p>Nog '+later+' helden komen erbij.</p>':'')+'<button id="fx">Sluiten</button>'
  shop2.querySelectorAll('[data-test]').forEach(b=>b.onclick=()=>showWeapon(+b.dataset.test))
  shop2.querySelector('#fx').onclick=()=>shop2.close()
  shop2.querySelectorAll('[data-eq]').forEach(b=>b.onclick=()=>{const i=+b.dataset.eq;u.team=u.team.includes(i)?u.team.filter(x=>x!==i):[...u.team,i].slice(-4);save();forge()})
  shop2.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(!temper(i,u.lv[i]))return b.textContent='Onvoldoende middelen';let top=shop2.scrollTop;forge();shop2.scrollTop=top;showWeapon(i)})
- shop2.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const i=+b.dataset.buy,own=has(i),price=own?60+u.lv[i]*20:priceOf(i);if(profile.coins<price||(own&&u.bought>=10))return b.textContent=profile.coins<price?'Te weinig goud':'Morgen weer';profile.coins-=price;if(own){u.cards[i]++;u.bought++}else if(i<18)profile.lv[i]=1;else{u.own[i]=true;heroFilm(i)}sfx.crown();save();homeData();forge()})
+ shop2.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const i=+b.dataset.buy,own=has(i),price=own?60+u.lv[i]*20:priceOf(i);if(profile.coins<price||(own&&u.bought>=10))return b.textContent=profile.coins<price?'Te weinig goud':'Morgen weer';profile.coins-=price;if(own){u.cards[i]++;u.bought++}else if(i<18)profile.lv[i]=1;else{u.own[i]=true;if(!profile.lv[i])profile.lv[i]=1;heroFilm(i)}sfx.crown();save();homeData();forge()})
  if(!shop2.open)shop2.showModal()
 }
 
@@ -5338,8 +5394,10 @@ function rarePanel(){
  const u=up(),box=document.createElement('div');box.id='rare'
  let h=''
  for(let T=1;T<RAR.length;T++){
-  const ids=stats.map((_,i)=>i).filter(i=>i>=BASE&&tier(i)===T)
-  h+='<h3 style="color:'+RAR[T][1]+';margin:14px 0 6px">'+RAR[T][0]+' · '+ids.filter(has).length+' / '+ids.length+'</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'
+  const ids=stats.map((_,i)=>i).filter(i=>i>=BASE&&tier(i)===T&&(typeof met!=='function'||met(i)))
+  const hidden=stats.map((_,i)=>i).filter(i=>i>=BASE&&tier(i)===T&&typeof met==='function'&&!met(i)).length
+  if(!ids.length&&hidden){h+='<h3 style="color:'+RAR[T][1]+';margin:14px 0 6px">'+RAR[T][0]+'</h3><p>Nog '+hidden+' helden in dit boek. Ze komen als je level stijgt.</p>';continue}
+  h+='<h3 style="color:'+RAR[T][1]+';margin:14px 0 6px">'+RAR[T][0]+' · '+ids.filter(has).length+' bekend'+(hidden?' · nog '+hidden+' later':'')+'</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'
   for(const i of ids){
    const own=has(i),inTeam=u.team.includes(i)
    h+='<div class="gemCard '+(T===5?'prism':'')+'" style="--a:'+RAR[T][1]+'"><img class="gemArt" data-h="'+i+'" src="'+ffArt(i).src+'" alt="'+stats[i][0]+'" style="width:100%;max-width:84px'+(own?'':'')+'"><b style="display:block">'+stats[i][0]+'</b><small style="display:block;min-height:3.6em">⚔ '+arsenal[i].name+'</small><button class="inspectWeapon" data-bio="'+i+'">▶ Film · '+(CAST.find(r=>r[0]===i)[1]+1)+'</button><small style="display:block">'+(own?'Lv '+u.lv[i]:'🔒 '+priceOf(i)+' goud')+'</small><button class="inspectWeapon" data-inspect="'+i+'">Wapen · Lv '+u.lv[i]+'</button><button data-r="'+i+'" style="font-size:12px;padding:4px 8px">'+(own?(inTeam?'✔ In team':'Inzetten'):'Koop')+'</button></div>'
@@ -5350,7 +5408,7 @@ function rarePanel(){
  box.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{
   const i=+b.dataset.r
   if(has(i))u.team=u.team.includes(i)?u.team.filter(x=>x!==i):[...u.team,i].slice(-4)
-  else{if(profile.coins<priceOf(i)){b.textContent='Te weinig goud';return}profile.coins-=priceOf(i);u.own[i]=true;heroFilm(i)}
+  else{if(profile.coins<priceOf(i)){b.textContent='Te weinig goud';return}profile.coins-=priceOf(i);u.own[i]=true;if(!profile.lv[i])profile.lv[i]=1;heroFilm(i)}
   save();const top=dlg.scrollTop;rarePanel();dlg.scrollTop=top
  })
 }
@@ -6805,10 +6863,10 @@ window.showAdminPanel=function(){
       e.stopPropagation();
       var n=Math.max(1, Math.min(15, +document.getElementById("ffCardLv").value||1));
       if(typeof profile!=="undefined" && profile.lv){
-        for(var i=0;i<Math.min(18, profile.lv.length);i++) profile.lv[i]=n;
+        for(var i=0;i<profile.lv.length;i++) if(i<stats.length) profile.lv[i]=n;
         if(typeof save==="function") save();
       }
-      alert("Kaarten van de achttien basishelden staan op level "+n+".");
+      alert("De helden die je hebt staan op level "+n+".");
     };
     var gate=document.getElementById("ffGate");
     if(gate) gate.onchange=function(){
@@ -9816,6 +9874,7 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
   }
   bind();
   setInterval(bind, 1500);
+  setTimeout(function(){ if(typeof grantArrivals==='function') grantArrivals(); }, 600);
 })();
 </script>
 </html>
