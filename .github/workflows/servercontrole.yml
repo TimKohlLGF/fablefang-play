@@ -1,0 +1,24 @@
+name: Cloudflare servercontrole
+on:
+  push:
+    branches: [spelcontrole-dec-2026]
+    paths: ['server/**', '.github/workflows/servercontrole.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node test.mjs
+      - run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/fablefang-build
+        env:
+          WRANGLER_SEND_METRICS: 'false'

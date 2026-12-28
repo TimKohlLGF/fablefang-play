@@ -335,7 +335,7 @@ html.ffLand main,html.ffLand #loading,html.ffLand dialog{display:none!important}
   function lock(){
     var land = matchMedia('(orientation: landscape)').matches && innerWidth > innerHeight + 24;
     document.documentElement.classList.toggle('ffLand', !!land);
-    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait'); } catch (e) {}
+    try { if (screen.orientation && screen.orientation.lock) Promise.resolve(screen.orientation.lock('portrait')).catch(function(){}); } catch (e) {}
   }
   addEventListener('resize', lock);
   addEventListener('orientationchange', lock);
