@@ -952,7 +952,7 @@ function cardSheet(i){
  if(!owned)html+=i<unlock.length?'<p>Deze kaart staat nog op slot. Vanaf level '+unlock[i]+' ligt hij op de markt. Daarna groeit hij met scherven tot level 15.</p>':'<p>Deze held voegt zich bij je op level '+meetRank(i)+'. Hij begint op level 1 en groeit daarna met scherven tot 15.</p>'
  else{
   html+='<p>♥ '+Math.round(s[2]*heroMul(info.lv))+' leven · ⚔ '+Math.round(s[3]*heroMul(info.lv))+' aanval · ✦ '+s[4]+' snelheid</p>'
-  html+='<p>Niveaus lopen van 1 tot 15. Tot level 5 is elke stap +6%, daarna nog +1%. Een hoge kaart is sterker, maar slaat een lage niet kapot. De juiste klasse geeft +65% en weegt zwaarder dan level. Vanaf level 10 spreekt de tweede treffer een tweede stem: een sprinter vertraagt kort, een schutter doet 4 extra en een wachter zet een schild van 8. Dat is geen extra kaart en geen kampioen. Nieuwe helden komen apart, als je level stijgt.</p>'
+  html+='<p>Niveaus lopen van 1 tot 15. Dat is de enige groei. Tot level 5 is elke stap +6%, daarna nog +1%. Een hoge kaart is sterker, maar slaat een lage niet kapot. De juiste klasse geeft +65% en weegt zwaarder dan level. Vanaf level 10 spreekt de tweede treffer een tweede stem: een sprinter vertraagt kort, een schutter doet 4 extra en een wachter zet een schild van 8. Dat is geen extra kaart en geen kampioen. Het wapen in de smederij is alleen het uiterlijk.</p>'
   if(info.need)html+='<p>Scherven <strong>'+info.have+'/'+info.need+'</strong> voor level '+(info.lv+1)+'</p>'
   if(info.ready)html+='<button class="gold" onclick="upgradeFromSheet('+i+')">Upgrade naar level '+(info.lv+1)+'</button>'
   if(i<unlock.length) html+='<button onclick="detail('+i+')">Verhaal en tactiek</button>'
@@ -1366,9 +1366,24 @@ function friendCode(){
 function friendList(){
  try{var a=JSON.parse(localStorage.getItem('ff.friends')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}
 }
+function myName(){
+ try{
+  var n=localStorage.getItem('ff.myName')
+  if(n&&n.trim().length>1) return n.trim().slice(0,16)
+ }catch(e){}
+ return 'Voss'
+}
 function profileCard(){
- var list=friendList()
- panel('profile','<h2>Profiel</h2><div class="strip">Level '+rank()+' · '+profile.cups+' trofeeën<br>'+rosterLine()+'<br>Vriendcode <strong>'+friendCode()+'</strong></div><p>Geen account en geen download. Deel je code. Vrienden blijven op dit toestel staan en kunnen je meteen uitdagen.</p>'+list.map(function(f,i){return '<div class="strip">'+f.name+' · '+f.code+'</div><button data-dare="'+i+'">Daag '+f.name+' uit</button>'}).join('')+'<p><input id="ffFriendName" maxlength="16" placeholder="Naam" style="width:42%;padding:8px;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"> <input id="ffFriendCode" maxlength="6" placeholder="CODE" style="width:42%;padding:8px;letter-spacing:.12em;text-align:center;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="ffAddFriend">Vriend bewaren</button><button onclick="journey()">Mijn route</button>')
+ var list=friendList(), mine=friendCode()
+ panel('profile','<h2>Profiel</h2><div class="strip">Level '+rank()+' · '+profile.cups+' trofeeën<br>'+rosterLine()+'<br>Jouw vriendcode <strong>'+mine+'</strong></div><p>Deel je code. Een vriend die jou toevoegt, kan je uitdagen. De uitdaging komt op dit toestel, ook als het spel even dicht was. Hij blijft 12 uur staan.</p><button id="ffShareMe">Deel mijn code</button><p><input id="ffMyName" maxlength="16" value="'+myName().replace(/"/g,'')+'" placeholder="Jouw naam" style="width:70%;padding:8px;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p>'+list.map(function(f,i){return '<div class="strip">'+f.name+' · '+f.code+'</div><button data-dare="'+i+'">Daag '+f.name+' uit</button>'}).join('')+'<p><input id="ffFriendName" maxlength="16" placeholder="Naam van je vriend" style="width:42%;padding:8px;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"> <input id="ffFriendCode" maxlength="6" placeholder="CODE" style="width:42%;padding:8px;letter-spacing:.12em;text-align:center;border-radius:8px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="ffAddFriend">Vriend bewaren</button><button onclick="journey()">Mijn route</button>')
+ var nameBox=document.getElementById('ffMyName')
+ if(nameBox) nameBox.onchange=function(){ try{ localStorage.setItem('ff.myName', nameBox.value.trim().slice(0,16)||'Voss') }catch(e){} }
+ var share=document.getElementById('ffShareMe')
+ if(share) share.onclick=function(){
+  var text='Speel Fablefang met mij. Mijn vriendcode is '+mine+'. Open het spel, tik op je profiel en voeg me toe.'
+  if(navigator.share) navigator.share({text:text}).catch(function(){})
+  else if(navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ share.textContent='Code gekopieerd' })
+ }
  var add=document.getElementById('ffAddFriend')
  if(add) add.onclick=function(){
   var name=(document.getElementById('ffFriendName').value||'').trim().slice(0,16)
@@ -1382,14 +1397,18 @@ function profileCard(){
  document.querySelectorAll('[data-dare]').forEach(function(b){
   b.onclick=function(){
    var f=friendList()[+b.getAttribute('data-dare')]
-   if(f&&typeof openAlly==='function'){openAlly();var inp=document.getElementById('ffAllyIn');if(inp)inp.value=f.code}
+   if(!f||typeof window.ffDare!=='function') return
+   b.disabled=true
+   window.ffDare(f).then(function(room){
+    if(typeof showP2PLobby==='function') showP2PLobby(room,'w')
+   })
   }
  })
 }
 function settings(){
  var notes=false
  try{ notes=localStorage.getItem('ff.notify')==='1' }catch(e){}
- panel('prefs','<h2>Instellingen</h2><button id="anim">Extra effecten '+(motion?'aan':'uit')+'</button>'+(native?'<button id="vibes">Trillingen '+(profile.vibe===false?'uit':'aan')+'</button>':'')+'<button id="ffNotify">Meldingen '+(notes?'aan':'uit')+'</button><p>Staat dit aan, dan mag een beheerder een bericht sturen. Je ziet het als melding zodra het spel open is, en de volgende keer dat je het opent. Ook de winkel die om middernacht ververst.</p><p>Voortgang wordt lokaal opgeslagen. Bij wissen van de app of browsergegevens kun je deze kwijtraken.</p><button id="privacy">Privacy en ondersteuning</button><p>Support@timsapp.nl</p>')
+ panel('prefs','<h2>Instellingen</h2><button id="anim">Extra effecten '+(motion?'aan':'uit')+'</button>'+(native?'<button id="vibes">Trillingen '+(profile.vibe===false?'uit':'aan')+'</button>':'')+'<button id="ffNotify">Meldingen '+(notes?'aan':'uit')+'</button><p>Staat dit aan, dan mag een beheerder een bericht sturen. Je ziet het meteen als het spel open is. Was je telefoon uit, dan staat het bij de bel bovenaan tot je het leest. Een vriendschappelijk duel komt daar ook, ook zonder deze knop.</p><p>Voortgang wordt lokaal opgeslagen. Bij wissen van de app of browsergegevens kun je deze kwijtraken.</p><button id="privacy">Privacy en ondersteuning</button><p>Support@timsapp.nl</p>')
  $('#anim').onclick=()=>{profile.trim=motion;save();setupMenu();settings()}
  if(native)$('#vibes').onclick=()=>{profile.vibe=profile.vibe===false;save();buzz('tap');settings()}
  $('#ffNotify').onclick=function(){ if(window.ffToggleNews) window.ffToggleNews(settings) }
@@ -4643,7 +4662,7 @@ bar2=function(){_b2();spellB.forEach((b,i)=>{if(up().points<UNLOCK[i])b.textCont
 const shop2=mkd('tales');shop2.id='forge';shop2.style.cssText='width:94vw;max-width:480px;max-height:92dvh;background:#071528;color:#fff;border:2px solid #daa652;border-radius:16px;padding:10px'
 const vault=document.createElement('dialog');vault.id='vault';document.body.append(vault)
 let animation=0,selectedForge=18,sampleLevel=1
-const labelsTier=['Standaard','Epic','Special','Ultimate','Master','GOAT']
+const labelsTier=['Gewoon','Zeldzaam','Bijzonder','Ultiem','Meester','Fabel']
 function showWeapon(id,L){
  selectedForge=id;sampleLevel=L||gearLevel(id)
  const t=tier(id),color=RAR[t][1],hero=stats[id][0],rare=id>=BASE
@@ -4653,13 +4672,14 @@ function showWeapon(id,L){
  '<canvas width="760" height="510" aria-label="Aanval van '+hero+'"></canvas><h3>'+arsenal[id].weapon+'</h3><section class="tech"><strong>'+arsenal[id].name+'</strong><div>'+arsenal[id].desc+'</div></section><div id="levels">'+MAT.map((m,j)=>'<button style="--metal:'+m[1]+'" data-lv="'+(j+1)+'">'+(j+1)+'</button>').join('')+'</div><div id="previewName"></div><small>Voorbeeld · wisselen kost niets</small><section id="smith"></section><p>'+(rare?TALE[id-BASE][0]:legends[id][1])+'</p><button id="vClose">Terug</button>'
  const smith=vault.querySelector('#smith'),u=up(),level=gearLevel(id),own=has(id)
  const req=NEED[level-1],cost=COST[level-1],enough=own&&level<10&&profile.coins>=cost&&u.cards[id]>=req
- smith.innerHTML=!own?'Ontgrendel '+hero+' eerst in de Smederij.':level>=10?(id<18?'Sterfang · maximaal wapenlevel 10. De kracht staat op de kaart: level '+(profile.lv[id]||1)+'/15.':'Sterfang · maximaal wapenlevel 10'):'<b>'+(id<18?'Wapen':'In bezit')+' · Lv '+level+' → '+(level+1)+'</b><br>'+(id<18?'Het metaal siert de held. De kracht blijft kaartlevel '+(profile.lv[id]||1)+'/15.<br>':'')+'Kaarten '+u.cards[id]+' / '+req+' · Goud '+profile.coins+' / '+cost+'<br><button id="temper" '+(enough?'':'disabled')+'>Smeed voor '+req+' kaarten en '+cost+' goud</button>'
- if(enough)smith.querySelector('#temper').onclick=()=>{if(temper(id,level)){if(shop2.open)forge();if(dlg.open&&dlg.querySelector('#rare'))rarePanel();showWeapon(id)}}
+ smith.innerHTML=!own?'Deze held is nog niet van jou. De kaart komt bij je verzameling, niet via een tweede level.':level>=10?'Sterfang is het mooiste metaal. De kracht staat op de kaart: level '+(profile.lv[id]||1)+'/15.<br><button id="toCard">Naar de kaart</button>':'<b>Uiterlijk · '+MAT[level-1][0]+'</b><br>Het metaal siert de held. De kracht blijft kaartlevel '+(profile.lv[id]||1)+'/15.<br><button id="toCard">Naar de kaart</button>'
+ var toCard=smith.querySelector('#toCard')
+ if(toCard) toCard.onclick=function(){ vault.close(); if(typeof cardSheet==='function') cardSheet(id) }
  const g=vault.querySelector('canvas').getContext('2d')
  const choose=n=>{
  sampleLevel=n
  vault.querySelectorAll('[data-lv]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.lv===n)))
- vault.querySelector('#previewName').textContent=id<18?MAT[n-1][0]+' · '+effectsList[n-1]+' · uiterlijk. Kracht komt van kaartlevel 1–15.':MAT[n-1][0]+' · '+effectsList[n-1]+' · +'+(n-1)*5+'% schade en leven'
+ vault.querySelector('#previewName').textContent=MAT[n-1][0]+' · '+effectsList[n-1]+' · alleen uiterlijk. Kracht komt van kaartlevel 1–15.'
  }
  choose(sampleLevel)
  vault.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>choose(+b.dataset.lv))
@@ -4711,26 +4731,18 @@ function temper(id,L){
  save();sfx.rise();homeData();return true
 }
 function forge(){
- const u=up(),today=day();if(u.day!==today){u.day=today;u.bought=0}
- let h='<h2>Smederij</h2><button data-test="0" class="gold">Bekijk de helden die je kent</button><p>Nieuwe helden verschijnen als je level stijgt. Een kaart groeit daarna van 1 naar 15. Het wapen hier is alleen het metaal.</p><p>🪙 '+profile.coins+' · ⭐ '+u.points+' · 🃏 '+(10-u.bought)+'/10</p>'
+ let h='<h2>Smederij</h2><p>Eén groei: de kaart, van level 1 tot 15. Hier bekijk je alleen het wapen. Het metaal verandert de kracht niet.</p>'
  let later=0
  stats.forEach((st,i)=>{
   if(typeof met==='function'&&!met(i)){later++;return}
-  const T=tier(i),own=has(i),L=u.lv[i],max=L>=10,price=own?60+L*20:priceOf(i)
-  if(i===0||T!==tier(i-1))h+='<h3 style="color:'+RAR[T][1]+'">'+RAR[T][0]+'</h3>'
-  h+='<article class="'+(T===5?'prism':'')+'" style="display:flex;gap:8px;align-items:center;margin:8px 0;border-top:1px solid #fff2;padding-top:8px"><img width="52" style="border:3px solid '+RAR[T][1]+';border-radius:12px" src="'+heroArt(i).src+'" alt=""><span style="flex:1"><b>'+st[0]+'</b><br><small>'+arsenal[i].weapon+' · '+MAT[L-1][0]+'<br>'+arsenal[i].name+'</small><br>'+(own?'Lv '+L+' · 🃏 '+u.cards[i]+(max?'':' / '+NEED[L-1]):'🔒')+'</span>'
-  h+='<button data-test="'+i+'">Test</button>'
-  if(own&&i>=18)h+='<button data-eq="'+i+'">'+(u.team.includes(i)?'✔ In team':'Inzetten')+'</button>'
-  if(own&&!max&&u.cards[i]>=NEED[L-1])h+='<button data-up="'+i+'">⬆ 🪙'+COST[L-1]+'</button>'
-  if(!max)h+='<button data-buy="'+i+'">'+(own?'+1 🃏':'Koop')+' 🪙'+price+'</button>'
-  h+='</article>'
+  const T=tier(i), own=!!(profile.lv[i]), lv=own?(profile.lv[i]|0):0
+  if(i===0||T!==tier(i-1)) h+='<h3 style="color:'+RAR[T][1]+'">'+RAR[T][0]+'</h3>'
+  h+='<article style="display:flex;gap:8px;align-items:center;margin:8px 0;border-top:1px solid #fff2;padding-top:8px"><img width="52" style="border:3px solid '+RAR[T][1]+';border-radius:12px" src="'+heroArt(i).src+'" alt=""><span style="flex:1"><b>'+st[0]+'</b><br><small>'+arsenal[i].weapon+'</small><br>'+(own?'Kaartlevel '+lv+'/15':'Nog niet van jou')+'</span><button data-test="'+i+'">Bekijk wapen</button>'+(own?'<button data-card="'+i+'">Kaart</button>':'')+'</article>'
  })
  shop2.innerHTML=h+(later?'<p>Nog '+later+' helden komen erbij.</p>':'')+'<button id="fx">Sluiten</button>'
  shop2.querySelectorAll('[data-test]').forEach(b=>b.onclick=()=>showWeapon(+b.dataset.test))
+ shop2.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>{ shop2.close(); cardSheet(+b.dataset.card) })
  shop2.querySelector('#fx').onclick=()=>shop2.close()
- shop2.querySelectorAll('[data-eq]').forEach(b=>b.onclick=()=>{const i=+b.dataset.eq;u.team=u.team.includes(i)?u.team.filter(x=>x!==i):[...u.team,i].slice(-4);save();forge()})
- shop2.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(!temper(i,u.lv[i]))return b.textContent='Onvoldoende middelen';let top=shop2.scrollTop;forge();shop2.scrollTop=top;showWeapon(i)})
- shop2.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const i=+b.dataset.buy,own=has(i),price=own?60+u.lv[i]*20:priceOf(i);if(profile.coins<price||(own&&u.bought>=10))return b.textContent=profile.coins<price?'Te weinig goud':'Morgen weer';profile.coins-=price;if(own){u.cards[i]++;u.bought++}else if(i<18)profile.lv[i]=1;else{u.own[i]=true;if(!profile.lv[i])profile.lv[i]=1;heroFilm(i)}sfx.crown();save();homeData();forge()})
  if(!shop2.open)shop2.showModal()
 }
 
@@ -4867,7 +4879,7 @@ if(LANG!=='nl'){
 document.documentElement.lang=LANG
 
 // ---------- Zeldzame helden: [naam, voorbeeld-held] ----------
-const RAR=[['Standaard','#2f9bff'],['Epic','#b473ff'],['Special','#ffeb28'],['Ultimate','#ff394c'],['Master','#edac38'],['GOAT','#ff4fd8']]
+const RAR=[['Gewoon','#2f9bff'],['Zeldzaam','#b473ff'],['Bijzonder','#ffeb28'],['Ultiem','#ff394c'],['Meester','#edac38'],['Fabel','#ff4fd8']]
 const NEW=[[],
 ['Bramble,7','Pippa,1','Rook,4','Marlo,0','Vesper,9','Tundra,5','Ember,6','Sylas,3','Koda,2','Mirel,14','Dusk,15','Zephyr,8'],
 ['Aurelio,13','Nimbus,16','Talon,4','Saffron,11','Onyx,10','Freya,17','Kestrel,1','Juno,12'],
@@ -5323,11 +5335,8 @@ function worn(g,id,size,lv,hit,t,rankGem=1){
 
 const _r5=reset
 reset=function(){
- _r5();impacts=[];if(sprint||sandbox||drafting)return
- const u=up(),team=u.team.filter(has)
- team.forEach((id,k)=>{deck[k]=id});deck=[...new Set(deck)]
- for(let i=BASE;i<stats.length;i++){levels[i]=1+.05*(u.lv[i]-1);deployed[i]=0}
- hand()
+ _r5();impacts=[]
+ if(!sprint&&!sandbox&&!drafting) hand()
 }
 const _h5=hand
 hand=function(){_h5();[...$('#hand').children].forEach((b,i)=>{const col=RAR[tier(deck[i])][1];b.style.borderColor=col;b.style.setProperty('--t',col)})}
@@ -5395,9 +5404,7 @@ draw=function(t){
 // ---------- Zeldzame helden in het heldenscherm ----------
 const _panel=panel
 panel=function(id,...rest){
- const out=_panel(id,...rest)
- if(id==='book')rarePanel()
- return out
+ return _panel(id,...rest)
 }
 function rarePanel(){
  dlg.querySelector('#rare')?.remove()
@@ -6826,7 +6833,7 @@ window.showAdminPanel=function(){
   html+='</div>';
   html+='<div style="text-align:left;font-size:13px;border:1px solid #3a5a80;border-radius:12px;padding:8px;margin:8px 0">';
   html+='<b style="color:#ffe08a">Melding naar spelers</b><br>';
-  html+='<small style="color:#9bb4d0">Alleen toestellen waar meldingen aan staan. Het bericht blijft 12 uur opvraagbaar.</small><br>';
+  html+='<small style="color:#9bb4d0">Wie meldingen aan heeft, ziet het bericht bij de bel. Stond de telefoon uit, dan ligt het daar als het spel weer opent. Het blijft 12 uur opvraagbaar.</small><br>';
   html+='<input id="ffPushTitle" placeholder="Titel" style="width:100%;margin-top:6px;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff">';
   html+='<textarea id="ffPushBody" placeholder="Tekst" style="width:100%;min-height:52px;margin-top:6px;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff"></textarea>';
   html+='<button type="button" class="gold" id="ffPushSend">Stuur melding</button>';
@@ -9782,51 +9789,163 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
 </script>
 <script>
 (function(){
-  var bases = ["https://ntfy.envs.net/fablefang-nieuws", "https://ntfy.sh/fablefang-nieuws"];
-  function seen(){
-    try { return localStorage.getItem("ff.newsId") || ""; } catch(e) { return ""; }
+  var bases = ["https://ntfy.envs.net", "https://ntfy.sh"];
+  function box(key, fallback){
+    try { var v = JSON.parse(localStorage.getItem(key) || ""); return Array.isArray(v) ? v : fallback; } catch(e) { return fallback; }
   }
-  function mark(id){
-    try { localStorage.setItem("ff.newsId", id); } catch(e) {}
+  function saveBox(key, list){ try { localStorage.setItem(key, JSON.stringify(list.slice(-30))); } catch(e) {} }
+  function inbox(){ return box("ff.inbox", []); }
+  function seen(){ return box("ff.seenIds", []); }
+  function remember(item){
+    var have = inbox();
+    if (have.some(function(x){ return x.id === item.id; })) return false;
+    have.push(item);
+    saveBox("ff.inbox", have);
+    var got = seen();
+    if (got.indexOf(item.id) < 0) { got.push(item.id); saveBox("ff.seenIds", got); }
+    paintBell();
+    return true;
   }
-  function showNote(title, body){
+  function unread(){ return inbox().filter(function(x){ return !x.read; }).length; }
+  function ping(title, body){
     try {
-      if (window.Notification && Notification.permission === "granted") new Notification(title || "Fablefang", { body: body || "" });
+      if (!window.Notification || Notification.permission !== "granted") return;
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function(reg){
+          if (reg.showNotification) reg.showNotification(title || "Fablefang", { body: body || "", icon: "/icon-192.png", tag: "fablefang", renotify: true });
+        }).catch(function(){});
+        return;
+      }
+      new Notification(title || "Fablefang", { body: body || "" });
     } catch(e) {}
-    if (typeof panel === "function") {
-      panel("news", "<h2>" + (title || "Fablefang") + "</h2><p>" + String(body || "").replace(/</g,"") + "</p><button class=\"gold\" onclick=\"dlg.close()\">Sluiten</button>");
+  }
+  function paintBell(){
+    var bar = document.getElementById("ffBar");
+    if (!bar) return;
+    var b = document.getElementById("ffBell");
+    if (!b) {
+      b = document.createElement("button");
+      b.id = "ffBell";
+      b.type = "button";
+      b.style.cssText = "flex:none;width:40px;height:40px;min-height:40px;border-radius:14px;padding:0;margin:0;position:relative";
+      b.onclick = function(e){ e.stopPropagation(); openInbox(); };
+      bar.appendChild(b);
+    }
+    var n = unread();
+    b.textContent = n ? String(n) : "✉";
+    b.setAttribute("aria-label", n ? n + " ongelezen berichten" : "Berichten");
+  }
+  function openInbox(){
+    var list = inbox().slice().reverse();
+    var html = "<h2>Berichten</h2>";
+    if (!list.length) html += "<p>Nog niets. Een melding van de beheerder of een uitdaging van een vriend komt hier, ook als je telefoon uit stond.</p>";
+    list.forEach(function(item, i){
+      html += "<div class=\"strip\">" + (item.read ? "" : "<b>Nieuw · </b>") + item.title + "<br>" + item.body.replace(/#FFDARE.*/,"") + "</div>";
+      if (item.room) html += "<button data-join=\"" + i + "\">Meedoen · " + item.room + "</button>";
+    });
+    html += "<button class=\"gold\" id=\"ffInboxClear\">Gelezen</button><button onclick=\"dlg.close()\">Sluiten</button>";
+    if (typeof panel === "function") panel("inbox", html);
+    setTimeout(function(){
+      var clear = document.getElementById("ffInboxClear");
+      if (clear) clear.onclick = function(){
+        var next = inbox().map(function(x){ x.read = true; return x; });
+        saveBox("ff.inbox", next);
+        paintBell();
+        if (typeof dlg !== "undefined" && dlg.open) dlg.close();
+      };
+      document.querySelectorAll("[data-join]").forEach(function(btn){
+        btn.onclick = function(){
+          var item = inbox().slice().reverse()[+btn.getAttribute("data-join")];
+          if (item) { item.read = true; saveBox("ff.inbox", inbox()); }
+          paintBell();
+          if (item && item.room && typeof showP2PLobby === "function") showP2PLobby(item.room, "w");
+        };
+      });
+    }, 30);
+  }
+  window.ffOpenInbox = openInbox;
+  function take(item, quiet){
+    if (!remember(item)) return;
+    ping(item.title, item.body.replace(/#FFDARE.*/g, "").trim());
+    if (!quiet && !document.hidden && typeof panel === "function") {
+      panel("news", "<h2>" + item.title + "</h2><p>" + item.body.replace(/#FFDARE.*/g, "").replace(/</g, "") + "</p>" + (item.room ? "<button class=\"gold\" id=\"ffJoinNow\">Meedoen</button>" : "") + "<button onclick=\"dlg.close()\">Sluiten</button>");
+      setTimeout(function(){
+        var go = document.getElementById("ffJoinNow");
+        if (go) go.onclick = function(){ if (typeof showP2PLobby === "function") showP2PLobby(item.room, "w"); };
+      }, 30);
     }
   }
-  async function pull(){
-    try { if (localStorage.getItem("ff.notify") !== "1") return; } catch(e) { return; }
-    var last = seen();
-    var found = null;
+  function parseDare(text){
+    var m = /#FFDARE room=([A-Z0-9]{6}) from=([A-Z0-9]{4,6}) name=([^\n]+)/.exec(text || "");
+    if (!m) return null;
+    return { room: m[1], from: m[2], name: m[3].trim().slice(0, 16) };
+  }
+  async function pullTopic(path){
+    var found = [];
     for (var i = 0; i < bases.length; i++) {
       try {
-        var res = await fetch(bases[i] + "/json?poll=1&since=12h", { cache: "no-store" });
+        var res = await fetch(bases[i] + "/" + path + "/json?poll=1&since=12h", { cache: "no-store" });
         if (!res.ok) continue;
-        var lines = (await res.text()).split("\n");
-        for (var j = 0; j < lines.length; j++) {
-          if (!lines[j]) continue;
-          var row = JSON.parse(lines[j]);
-          if (row && row.event === "message" && row.id && row.id !== last) found = row;
-        }
-        if (found) break;
+        (await res.text()).split("\n").forEach(function(line){
+          if (!line) return;
+          try {
+            var row = JSON.parse(line);
+            if (row && row.event === "message" && row.id) found.push(row);
+          } catch(e) {}
+        });
+        if (found.length) break;
       } catch(e) {}
     }
-    if (!found) return;
-    mark(found.id);
-    showNote(found.title || "Fablefang", found.message || "");
+    return found;
+  }
+  async function pull(){
+    var newsOn = false;
+    try { newsOn = localStorage.getItem("ff.notify") === "1"; } catch(e) {}
+    if (newsOn) {
+      var rows = await pullTopic("fablefang-nieuws");
+      var known = seen();
+      rows.forEach(function(row){
+        if (known.indexOf(row.id) >= 0) return;
+        take({ id: row.id, title: row.title || "Fablefang", body: row.message || "", read: false }, false);
+      });
+    }
+    var code = "";
+    try { code = (localStorage.getItem("ff.me") || "").toLowerCase(); } catch(e) {}
+    if (code.length >= 4) {
+      var dares = await pullTopic("ffv-" + code);
+      var got = seen();
+      dares.forEach(function(row){
+        if (got.indexOf("d" + row.id) >= 0) return;
+        var dare = parseDare(row.message || "");
+        if (!dare) return;
+        if (dare.from.toLowerCase() === code) return;
+        take({ id: "d" + row.id, title: dare.name + " daagt je uit", body: "Kamer " + dare.room + ". Tik op meedoen.", room: dare.room, read: false }, false);
+      });
+    }
+    paintBell();
   }
   window.ffSendNews = async function(title, body){
     var ok = false;
     await Promise.all(bases.map(async function(base){
       try {
-        var res = await fetch(base, { method: "POST", body: body, headers: { "Content-Type": "text/plain", "Title": title } });
+        var res = await fetch(base + "/fablefang-nieuws", { method: "POST", body: body, headers: { "Content-Type": "text/plain", "Title": title, "Click": location.origin + location.pathname } });
         if (res.ok) ok = true;
       } catch(e) {}
     }));
     return ok;
+  };
+  window.ffDare = async function(friend){
+    var alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    var room = "";
+    for (var i = 0; i < 6; i++) room += alphabet[Math.random() * alphabet.length | 0];
+    var me = "", name = "Voss";
+    try { me = localStorage.getItem("ff.me") || ""; name = (localStorage.getItem("ff.myName") || "Voss").trim() || "Voss"; } catch(e) {}
+    var body = name + " daagt je uit voor een kasteelduel.\n#FFDARE room=" + room + " from=" + me + " name=" + name;
+    var topic = "ffv-" + String(friend.code || "").toLowerCase();
+    await Promise.all(bases.map(function(base){
+      return fetch(base + "/" + topic, { method: "POST", body: body, headers: { "Content-Type": "text/plain", "Title": "Fablefang · duel" } }).catch(function(){});
+    }));
+    return room;
   };
   window.ffToggleNews = function(redraw){
     var on = false;
@@ -9840,7 +9959,7 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
       try { localStorage.setItem("ff.notify", ok ? "1" : "0"); } catch(e) {}
       if (ok) pull();
       if (redraw) redraw();
-      if (!ok) alert("Dit toestel blokkeert meldingen. Zet ze aan in de browser of in iOS-instellingen.");
+      if (!ok) alert("Dit toestel blokkeert meldingen. Zet ze aan in de browser of in iOS-instellingen. Berichten blijven wel bij de bel staan als je het spel opent.");
     };
     if (!window.Notification) { finish(true); return; }
     if (Notification.permission === "granted") { finish(true); return; }
@@ -9852,12 +9971,13 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
       var day = new Date().toISOString().slice(0, 10);
       if (localStorage.getItem("ff.shopDay") === day) return;
       localStorage.setItem("ff.shopDay", day);
-      if (window.Notification && Notification.permission === "granted") new Notification("Fablefang", { body: "De winkel is vernieuwd. Er ligt een nieuwe aanbieding." });
+      take({ id: "shop-" + day, title: "Winkel", body: "De winkel is vernieuwd. Er ligt een nieuwe aanbieding.", read: false }, document.hidden);
     } catch(e) {}
   }
-  setTimeout(pull, 2500);
+  setTimeout(function(){ paintBell(); pull(); }, 1200);
   setTimeout(shopBell, 3200);
-  setInterval(pull, 45000);
+  setInterval(pull, 30000);
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) pull(); });
 })();
 </script>
 <script>
