@@ -2907,46 +2907,94 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
   function clanTopic(code){
     return 'fablefang-clan-' + String(code || '').toLowerCase()
   }
+  function clanFetch(url, opts){
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null
+    var timer = ctrl ? setTimeout(function(){ try{ ctrl.abort() }catch(e){} }, 8000) : null
+    return fetch(url, Object.assign({ signal: ctrl ? ctrl.signal : undefined }, opts || {})).finally(function(){ if (timer) clearTimeout(timer) })
+  }
+  function clanTotalsOf(events){
+    var donations = 0, stars = 0, gold = 0
+    ;(events || []).forEach(function (ev) {
+      if (ev.kind === 'gold') { donations++; gold += ev.n | 0 }
+      if (ev.kind === 'star') stars += ev.n | 0
+    })
+    return { d: donations, s: stars, g: gold }
+  }
+  function packClan(book){
+    var tot = book.tot || clanTotalsOf(book.events)
+    var ev = (book.events || []).map(function (e) { return { i: e.id, k: e.kind, n: e.n | 0, w: e.who || '' } })
+    function body(){
+      return JSON.stringify({ t: 'book', book: { w: book.week, e: Math.round(Number(book.epoch) || 0), n: book.name || '', ev: ev, tot: tot } })
+    }
+    var json = body()
+    while (json.length > 3200) {
+      var drop = -1
+      for (var i = 0; i < ev.length; i++) if (ev[i].k !== 'claim') { drop = i; break }
+      if (drop < 0) break
+      ev.splice(drop, 1)
+      json = body()
+    }
+    return json
+  }
   async function readClanBook(code){
     var week = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
     var lines = []
     var hits = 0
+    var failed = 0
     await Promise.all(clanRelays().map(async function (base) {
       try {
-        var res = await fetch(base + '/' + clanTopic(code) + '/json?poll=1&since=12h', { cache: 'no-store' })
-        if (!res.ok) return
+        var res = await clanFetch(base + '/' + clanTopic(code) + '/json?poll=1&since=12h', { cache: 'no-store' })
+        if (!res.ok) { failed++; return }
         hits++
         var text = await res.text()
         text.split('\n').forEach(function (line) {
           if (!line) return
           try { lines.push(JSON.parse(line)) } catch (e) {}
         })
-      } catch (e) {}
+      } catch (e) { failed++ }
     }))
     if (!hits) throw new Error('offline')
     var books = []
+    var at = 0
     lines.forEach(function (row) {
       if (!row || row.event !== 'message' || !row.message) return
+      if ((row.time | 0) > at) at = row.time | 0
       try {
         var msg = JSON.parse(row.message)
-        if (msg && msg.t === 'book' && msg.book) books.push(msg.book)
+        var b = msg && msg.t === 'book' ? msg.book : null
+        if (!b) return
+        var evs = (b.events || b.ev || []).map(function (ev) {
+          return { id: ev.id || ev.i, kind: ev.kind || ev.k, n: ev.n | 0, who: ev.who || ev.w || '' }
+        }).filter(function (ev) { return ev.id && ev.kind })
+        books.push({ week: b.week || b.w, epoch: Math.round(Number(b.epoch || b.e) || 0), name: b.name || b.n || '', events: evs, tot: b.tot || null })
       } catch (e) {}
     })
+    if (!books.length && failed) return { week: week, epoch: 0, name: '', events: [], tot: { d: 0, s: 0, g: 0 }, at: 0, unsure: true }
     var epoch = 0
-    books.forEach(function (b) { if (b.week === week && (b.epoch | 0) > epoch) epoch = b.epoch | 0 })
+    books.forEach(function (b) { if (b.week === week && b.epoch > epoch) epoch = b.epoch })
     var events = []
     var seen = {}
     var name = ''
+    var tot = { d: 0, s: 0, g: 0 }
     books.forEach(function (b) {
-      if (b.week !== week || (b.epoch | 0) !== epoch) return
+      if (b.week !== week || b.epoch !== epoch) return
       if (b.name) name = b.name
-      ;(b.events || []).forEach(function (ev) {
-        if (!ev || !ev.id || seen[ev.id]) return
+      if (b.tot) {
+        tot.d = Math.max(tot.d, b.tot.d | 0)
+        tot.s = Math.max(tot.s, b.tot.s | 0)
+        tot.g = Math.max(tot.g, b.tot.g | 0)
+      }
+      b.events.forEach(function (ev) {
+        if (seen[ev.id]) return
         seen[ev.id] = 1
         events.push(ev)
       })
     })
-    return { week: week, epoch: epoch, name: name, events: events, online: books.length > 0 || lines.length >= 0 }
+    var summed = clanTotalsOf(events)
+    tot.d = Math.max(tot.d, summed.d)
+    tot.s = Math.max(tot.s, summed.s)
+    tot.g = Math.max(tot.g, summed.g)
+    return { week: week, epoch: epoch, name: name, events: events, tot: tot, at: at }
   }
   function clanTotals(book, pid){
     var donations = 0, stars = 0, gold = 0, claimed = false
@@ -2955,14 +3003,19 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       if (ev.kind === 'star') stars += ev.n | 0
       if (ev.kind === 'claim' && ev.who === pid) claimed = true
     })
+    if (book.tot) {
+      donations = Math.max(donations, book.tot.d | 0)
+      stars = Math.max(stars, book.tot.s | 0)
+      gold = Math.max(gold, book.tot.g | 0)
+    }
     return { donations: donations, stars: stars, gold: gold, claimed: claimed }
   }
   async function writeClanBook(code, book){
-    var body = JSON.stringify({ t: 'book', book: book })
+    var body = packClan(book)
     var ok = false
     await Promise.all(clanRelays().map(async function (base) {
       try {
-        var res = await fetch(base + '/' + clanTopic(code), { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain' } })
+        var res = await clanFetch(base + '/' + clanTopic(code), { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain' } })
         if (res.ok) ok = true
       } catch (e) {}
     }))
@@ -2976,6 +3029,10 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     var sent = null
     for (var attempt = 0; attempt < 4; attempt++) {
       var book = await readClanBook(code)
+      if (book.unsure && !book.epoch) {
+        await new Promise(function (r) { setTimeout(r, 700) })
+        continue
+      }
       var epoch = book.epoch || (sent && sent.epoch) || Date.now()
       var seen = {}
       var events = []
@@ -2984,13 +3041,15 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         seen[item.id] = 1
         events.push(item)
       })
-      sent = { week: book.week, epoch: epoch, name: name || book.name || (sent && sent.name) || '', events: events }
+      var summed = clanTotalsOf(events)
+      sent = { week: book.week, epoch: epoch, name: name || book.name || (sent && sent.name) || '', events: events, tot: { d: Math.max(summed.d, book.tot ? book.tot.d | 0 : 0), s: Math.max(summed.s, book.tot ? book.tot.s | 0 : 0), g: Math.max(summed.g, book.tot ? book.tot.g | 0 : 0) } }
       var ok = await writeClanBook(code, sent)
       if (!ok) throw new Error('offline')
       await new Promise(function (r) { setTimeout(r, 700) })
       last = await readClanBook(code)
       if ((last.events || []).some(function (e) { return e.id === ev.id })) return last
     }
+    if (!sent) throw new Error('offline')
     return sent
   }
   function createClan(name){
@@ -3034,7 +3093,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     if (!m.clanId) {
       panel(
         'meta-clan',
-        '<h2>Clan</h2><p>Een clan is een gedeelde week, geen naam op je telefoon. Donaties en sterren staan in een openbaar geheugen. Iedereen met de code ziet dezelfde telling. Het geheugen gaat 12 uur mee en wordt ververst zodra iemand de clan opent.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><p><input id="clanCode" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;letter-spacing:.2em;text-align:center;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button id="joinClanBtn">Deelnemen met code</button><button onclick="Meta.hub()">Terug</button>'
+        '<h2>Clan</h2><p>Een clan is een gedeelde week, geen naam op je telefoon. Donaties en sterren staan op twee openbare prikborden, zodat het wereldwijd werkt als één bord uitvalt. Iedereen met de code ziet dezelfde telling. Het geheugen gaat 12 uur mee en wordt ververst als iemand de clan opent terwijl het bericht ouder is dan 6 uur.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><p><input id="clanCode" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;letter-spacing:.2em;text-align:center;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button id="joinClanBtn">Deelnemen met code</button><button onclick="Meta.hub()">Terug</button>'
       )
       var make = document.getElementById('makeClan')
       if (make) make.onclick = function () {
@@ -3061,7 +3120,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       var ready = !t.claimed && (t.stars >= 1 || t.donations >= 2)
       panel(
         'meta-clan',
-        '<h2>' + (book.name || m.clanName) + '</h2><div class="strip">Code ' + m.clanId + ' · ' + (m.clanRole === 'leader' ? 'Leider' : 'Lid') + '<br>Week ' + book.week + '</div><p>De telling staat niet op je telefoon. Ze staat in een gedeeld geheugen van 12 uur. Zodra iemand de clan opent, wordt de hele week opnieuw geplaatst. Blijft iedereen langer weg, dan begint de telling opnieuw.</p><p>Donaties: <strong>' + t.donations + '</strong><br>Oorlogssterren: <strong>' + t.stars + '</strong><br>Clankist: <strong>' + t.gold + '</strong> goud</p><button class="gold" id="donateClan">Doneer 40 goud</button><button id="warClan">Oorlogsaanval</button>' + (ready ? '<button class="gold" id="claimClan">Haal de weekbeloning</button>' : '<p>' + (t.claimed ? 'Jij hebt de weekbeloning al gehaald.' : 'Eén ster of twee donaties in het gedeelde geheugen opent de beloning.') + '</p>') + '<button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
+        '<h2>' + (book.name || m.clanName) + '</h2><div class="strip">Code ' + m.clanId + ' · ' + (m.clanRole === 'leader' ? 'Leider' : 'Lid') + '<br>Week ' + book.week + '</div><p>De telling staat niet op je telefoon. Twee prikborden houden haar wereldwijd gelijk. Een bericht leeft 12 uur en wordt alleen opnieuw geplaatst als het ouder is dan 6 uur.</p>' + (book.unsure ? '<p>Eén bord antwoordt nu niet. Er wordt niets nieuws weggeschreven tot de telling klopt.</p>' : '') + '<p>Donaties: <strong>' + t.donations + '</strong><br>Oorlogssterren: <strong>' + t.stars + '</strong><br>Clankist: <strong>' + t.gold + '</strong> goud</p><button class="gold" id="donateClan">Doneer 40 goud</button><button id="warClan">Oorlogsaanval</button>' + (ready ? '<button class="gold" id="claimClan">Haal de weekbeloning</button>' : '<p>' + (t.claimed ? 'Jij hebt de weekbeloning al gehaald.' : 'Eén ster of twee donaties in het gedeelde geheugen opent de beloning.') + '</p>') + '<button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
       )
       var d = document.getElementById('donateClan')
       if (d) d.onclick = function () {
@@ -3096,7 +3155,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       }
       var b = document.getElementById('leaveClan')
       if (b) b.onclick = function () { leaveClan(); clanPanel() }
-      if (book.epoch) writeClanBook(m.clanId, { week: book.week, epoch: book.epoch, name: book.name || m.clanName, events: book.events }).catch(function () {})
+      if (book.epoch && book.at && (Date.now() / 1000 - book.at) > 6 * 3600) writeClanBook(m.clanId, { week: book.week, epoch: book.epoch, name: book.name || m.clanName, events: book.events, tot: book.tot }).catch(function () {})
   }
   window.ffPostClanStar = function () {
     var m = ensureMeta()
