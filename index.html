@@ -436,7 +436,7 @@ const games=[
  ['champion','Kampioensproef',18,'180 kasteelleven tegen een eliteleger. Eerst alle kristallen, daarna de toren.'],
 ]
 function prize(r){
- const namesAt=['Startteam · 8 helden','Volt op de markt · Keuzeduel','Nyx cadeau · Manastorm','IJsdal · Atlas op de markt','Belegering · 80 goud','Solara cadeau','Lavakloof · Kitsu op de markt','Spreukenstrijd · 80 goud','Leonis cadeau','Maantempel · Aqua op de markt','Gouden treffer · 80 goud','Shade cadeau','Zonnerijk · Suri op de markt','Legioen · 80 goud','120 goud','Sterrenhof · Aster op de markt','150 goud','Kampioensproef · 200 goud']
+ const namesAt=['Startteam · 8 helden','Volt op de markt · weekuitdaging Keuzeduel','Nyx cadeau · weekuitdaging Manastorm','IJsdal · Atlas op de markt','Weekuitdaging Belegering · 80 goud','Solara cadeau','Lavakloof · Kitsu op de markt','Weekuitdaging Spreukenstrijd · 80 goud','Leonis cadeau','Maantempel · Aqua op de markt','Weekuitdaging Gouden treffer · 80 goud','Shade cadeau','Zonnerijk · Suri op de markt','Weekuitdaging Legioen · 80 goud','120 goud','Sterrenhof · Aster op de markt','150 goud','Weekuitdaging Kampioensproef · 200 goud']
  if(r>18&&r<=36)return 'Boek II · '+echoNames[worldAt(r-1)]+' · 50 goud';return namesAt[r-1]||'Meesterniveau · 50 goud'
 }
 function giveGifts(){
@@ -704,12 +704,12 @@ const timeGoal=i=>[9,7,10,8,11,9][worldAt(i)]
 function lostGoal(i){
  const w=worldAt(i)
  if(i%3===2)return 'Versla de echo van '+bosses[w]+' op pad 2.'
- if(i%3===0)return 'Houd kristal '+(w%3+1)+' vast en vernietig daarna het rode kasteel.'
- return w%2?'Verover beide buitenste kristallen en vernietig daarna het rode kasteel.':'Houd twee kristallen tegelijk vast en vernietig daarna het rode kasteel.'
+ if(i%3===0)return 'Verover kristal '+(w%3+1)+' en vernietig daarna het rode kasteel.'
+ return w%2?'Verover beide buitenste kristallen en vernietig daarna het rode kasteel.':'Verover twee kristallen en vernietig daarna het rode kasteel.'
 }
 function objective(i){
  if(i>=18)return lostGoal(i)
- return ['Houd minstens één kristal vast en vernietig daarna het rode kasteel.','Pak alle drie de kristallen en vernietig daarna het rode kasteel.','Versla '+bosses[Math.floor(i/3)]+' op het middelste pad.'][i%3]
+ return ['Verover minstens één kristal en vernietig daarna het rode kasteel.','Pak alle drie de kristallen en vernietig daarna het rode kasteel.','Versla '+bosses[Math.floor(i/3)]+' op het middelste pad.'][i%3]
 }
 function startStage(){
  helpersSent=0;level=worldAt(stage);stageMeter=0;bossUnit=null
@@ -745,7 +745,7 @@ const lessons=[
  ['De eindbaas','Welk pad gebruikt de eindbaas van elk gebied?',['Boven','In het midden'],1,'Zet een wachter vooraan en een schutter erachter. Versla de eindbaas voordat je kasteel valt.'],
  ['De levelroute','Je hebt 99 XP. Wat brengt je naar level 2?',['Tik op de kaart','Verdien nog 1 XP'],1,'Elke 100 XP ga je vanzelf verder. De route laat je alleen zien waar je staat.'],
  ['Een held cadeau','Wat gebeurt er op level 3?',['Nyx sluit gratis aan','Je moet Nyx kopen'],0,'Nyx, Solara, Leonis en Shade sluiten aan op level 3, 6, 9 en 12. Zet ze daarna zelf in je team.'],
- ['Manastorm','Hoe snel vult je mana in Manastorm?',['Drie keer zo snel','Even snel'],0,'Vanaf level 3 speel je Manastorm. In 60 seconden krijgen beide spelers driemaal zoveel mana.'],
+ ['Manastorm','Wat doet de weekuitdaging Manastorm met je mana?',['Drie keer zo snel, 60 seconden','De wedstrijd wordt een andere ladder'],0,'Manastorm is geen eigen spel. Het is de twist van die week: dezelfde kristalpoort, meer mana, kortere tijd. Hij opent zodra je level 3 bent.'],
  ['Het Sterrenhof','Wanneer bereik je de zesde wereld?',['Op level 13','Op level 16'],1,'Op level 13 opent het Zonnerijk. Vanaf 16 speel je in het Sterrenhof en kun je Aster kopen.']
 ]
 let lessonNo=0,lessonStart=0,correct=false
@@ -1543,7 +1543,7 @@ function hud(){powers();
  Array.from($('#marks').children).forEach((e,i)=>e.style.background=colors[owners[i]])
  Array.from($('#hand').children).forEach((e,i)=>{let next='card'+(empowered(deck[i])?' enhanced':'')+(i===selected?' on':'')+(stats[deck[i]][1]>mana[0]?' dim':'');if(e.className!==next)e.className=next})
  let s=stats[deck[selected]],leader=hold[0]?0:1
- $('#hint').textContent=aim?(notice&&elapsed<expiry?notice:'Kies een vijandelijk pad') : frozen?'Tijd stil · plaats je helden':stage>=0&&!(notice&&elapsed<expiry)?stage>=18?lostGoal(stage):(stage%3===0?'Houd een kristal vast, breek daarna het kasteel':stage%3===1?'Pak alle drie, breek daarna het kasteel':'Versla '+bosses[level]+' op pad 2'):!sprint&&owners.every(o=>o===0)?'Alle kristallen van jou · breek de toren':!sprint&&owners.every(o=>o===1)?'Rood heeft alle kristallen · je toren is open':notice&&elapsed<expiry?notice:sprint?(!active?'Kies een pad · bezet er twee om te scoren':owners.filter(o=>o===0).length===3?'Alle paden · +20 pt/s':owners.filter(o=>o===0).length===2?'Twee paden · +10 pt/s':'Verover twee kristallen') :!active&&mode!=='normal'&&!sandbox?games.find(g=>g[0]===mode)?.[3]:!active?'Tik op een pad om '+s[0]+' in te zetten':s[0]+(empowered(deck[selected])?' ★ +35% leven':'')+'  ·  '+['Sterk tegen schutters','Sterk tegen wachters','Sterk tegen snelle helden'][s[6]]+'  ·  Kies een pad'
+ $('#hint').textContent=aim?(notice&&elapsed<expiry?notice:'Kies een vijandelijk pad') : frozen?'Tijd stil · plaats je helden':stage>=0&&!(notice&&elapsed<expiry)?stage>=18?lostGoal(stage):(stage%3===0?'Verover een kristal, breek daarna het kasteel':stage%3===1?'Pak alle drie, breek daarna het kasteel':'Versla '+bosses[level]+' op pad 2'):!sprint&&owners.every(o=>o===0)?'Alle kristallen van jou · breek de toren':!sprint&&owners.every(o=>o===1)?'Rood heeft alle kristallen · je toren is open':notice&&elapsed<expiry?notice:sprint?(!active?'Kies een pad · bezet er twee om te scoren':owners.filter(o=>o===0).length===3?'Alle paden · +20 pt/s':owners.filter(o=>o===0).length===2?'Twee paden · +10 pt/s':'Verover twee kristallen') :!active&&mode!=='normal'&&!sandbox?games.find(g=>g[0]===mode)?.[3]:!active?'Tik op een pad om '+s[0]+' in te zetten':s[0]+(empowered(deck[selected])?' ★ +35% leven':'')+'  ·  '+['Sterk tegen schutters','Sterk tegen wachters','Sterk tegen snelle helden'][s[6]]+'  ·  Kies een pad'
 }
 function spawn(side,id,l){
  let s=stats[id];if(!sandbox||side)mana[side]-=s[1];let power=side?(stage>=0?.8+Math.min(stage,17)*.032+Math.max(0,stage-17)*.008:mode==='champion'?1.26:1):levels[id],max=Math.round(s[2]*power)
@@ -1831,7 +1831,7 @@ document.querySelectorAll('.route').forEach((el,i)=>el.onclick=()=>{
  cv.onpointerdown({clientY:r.top+r.height*(.5+(ys[i]-482)/vh)})
 })
 $('#pause').onclick=()=>popup('Pauze','De arena wacht op je.')
-$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). Keuzeduel gebruikt twee geleende teams op level 1 zonder die bonus. Je bent blauw. Sleep een kaart op een pad of tik op de kaart en daarna op het pad. De laatste 30 seconden van het kasteelduel krijg je dubbele mana. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. Heldenkaarten lopen tot level 15. Een hoge kaart is iets sterker, maar de klasse telt zwaarder, dus een lage kaart kan nog winnen. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.')
+$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). De weekuitdaging Keuzeduel zet beide teams op level 1, zonder die ster. Je bent blauw. Sleep een kaart op een pad of tik op de kaart en daarna op het pad. De laatste 30 seconden van het kasteelduel krijg je dubbele mana. Loopt je kasteel in de laatste 20 seconden achter, dan komt daar extra mana bij. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. In het verhaal geldt hetzelfde: de kristallen van dat hoofdstuk openen de toren, een baas versla je op het middenpad. Heldenkaarten lopen tot level 15. Tot level 5 is elke stap groter, daarna klein. Vanaf level 10 doet de tweede treffer een kleine tweede stem: sprinter vertraagt, schutter doet 4 extra, wachter zet een schild van 8. Geen evolutie en geen kampioen. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden. Die klasse weegt zwaarder dan level.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.<br><br><strong>Eén ladder</strong><br>Keuzeduel, Manastorm en de andere namen zijn de uitdaging van de week, geen tweede spel. 2v2 deelt het blauwe kasteel. Een clan deelt donaties en oorlogssterren, niet alleen een naam.')
 $('#map').onclick=()=>{if(stage>=0)popup(stages[stage],objective(stage)+xpLine());else journey()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!frozen&&!dlg.open)$('#pause').click()})
 async function start(){
@@ -3751,11 +3751,9 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
   function practicePanel() {
     panel(
       'meta-practice',
-      '<h2>Oefenregels</h2><p>Fablefang-varianten zonder rank-verlies — ideaal om trio-combo of kristalroutes te trainen.</p><div class="modeGrid" style="grid-template-columns:1fr 1fr">' +
-        '<button onclick="MetaPlus.practice(\'normal\')"><strong>Standaard</strong><small>Kasteelduel</small></button>' +
-        '<button onclick="MetaPlus.practice(\'rush\')"><strong>Sprint-drill</strong><small>30 sec kristallen</small></button>' +
-        '<button onclick="MetaPlus.practice(\'storm\')"><strong>Manastorm</strong><small>Veel mana</small></button>' +
-        '<button onclick="MetaPlus.practice(\'sudden\')"><strong>Eerste treffer</strong><small>Gouden treffer</small></button>' +
+      '<h2>Oefenen</h2><p>Alleen de ladder, zonder trofeeënsverlies. De weektwist zit onder Uitdaging op het hoofdmenu en houdt dezelfde kristalpoort.</p><div class="modeGrid" style="grid-template-columns:1fr 1fr">' +
+        '<button onclick="MetaPlus.practiceLaunch(\'normal\')"><strong>Kasteelduel</strong><small>Eerst kristallen, dan toren</small></button>' +
+        '<button onclick="MetaPlus.practiceLaunch(\'rush\')"><strong>Kristalsprint</strong><small>30 seconden</small></button>' +
         '</div><button onclick="Meta.hub()">Terug</button>'
     )
   }
@@ -3811,7 +3809,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         '<button onclick="MetaPlus.collection()"><strong>Verzameling</strong><small>Zeldzaamheid · scherven</small></button>' +
         '<button onclick="MetaPlus.weekly()"><strong>Weekopdrachten</strong><small>Sprint · trio · kristal</small></button>' +
         '<button onclick="MetaPlus.road()"><strong>Trofeeënroute</strong><small>Mijlpalen</small></button>' +
-        '<button onclick="MetaPlus.challenge()"><strong>Uitdaging</strong><small>7-wins beker</small></button>' +
+        '<button onclick="MetaPlus.challenge()"><strong>Bekerreeks</strong><small>Zeven duels, dezelfde regels</small></button>' +
         '<button onclick="Meta.clan()"><strong>Clan</strong><small>' +
         (profile.meta.clanName || 'Geen') +
         '</small></button>' +
@@ -3903,7 +3901,6 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     toggleEmote,
     practice: practicePanel,
     practiceLaunch: practice,
-    practice,
     stats: statsPanel,
     ensurePlus,
     trackWeekly,
