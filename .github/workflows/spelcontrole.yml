@@ -1,0 +1,71 @@
+name: Mobiele spelcontrole
+on:
+  push:
+    branches: [spelcontrole-dec-2026]
+    paths: ['index.html', '.github/workflows/spelcontrole.yml']
+permissions:
+  contents: read
+jobs:
+  mobiel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/qa/node_modules"
+          node <<'JS'
+          const {chromium}=require('playwright')
+          const assert=require('node:assert/strict')
+          ;(async()=>{
+            const browser=await chromium.launch({channel:'chrome'})
+            try {
+              for (const [width,height] of [[390,844],[320,568]]) {
+                const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true})
+                const errors=[]
+                p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
+                p.setDefaultTimeout(15000)
+                await p.route('**/*',r=>r.request().url()==='http://localhost/' ? r.fulfill({path:'index.html',contentType:'text/html'}) : r.abort())
+                await p.goto('http://localhost/')
+                await p.waitForSelector('#loading',{state:'hidden'})
+                const shot=async label=>{await p.waitForTimeout(500);await p.screenshot({path:label+'-'+width+'.png'})}
+                await p.tap('#ffChestBox')
+                await p.tap('#ffToHeroes')
+                await shot('keuze')
+                await p.tap('#ffChoose')
+                await p.waitForTimeout(2600)
+                await shot('oefenen')
+                for(const lane of [2,1,3]){
+                  await p.tap('#hand .ffAim')
+                  await p.tap('.route.ffAim:nth-child('+lane+')')
+                }
+                await p.waitForFunction(()=>view==='graduated',null,{timeout:40000})
+                assert.equal(await p.evaluate(()=>current()),0)
+                await p.evaluate(()=>{profile.xp=2000;window.showProgressMap()})
+                await shot('kaart')
+                assert.equal(await p.locator('.ffSecret').count(),6)
+                assert.equal(await p.locator('.ffNode:not(.locked)').count(),1)
+                await p.evaluate(()=>{realm.stars.fill(3,0,18);window.showProgressMap()})
+                await shot('boek2')
+                await p.tap('#ffSwitchBook')
+                await p.tap('.ffSecret.found >> nth=0')
+                await shot('spoor')
+                assert.equal(await p.evaluate(()=>view),'secret')
+                await p.evaluate(()=>cardSheet(0))
+                await shot('held')
+                await p.evaluate(()=>treasure())
+                await shot('schatkamer')
+                assert.deepEqual(errors,[])
+                await p.close()
+              }
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1})
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobiele-schermen
+          path: './*-*.png'
+          retention-days: 3
