@@ -5632,6 +5632,13 @@ update=function(dt){
  if(!low[0]&&hp[0]<100){low[0]=true;talk(false,'Het kasteel wankelt. Samen volhouden!')}
  if(!low[1]&&hp[1]<100){low[1]=true;talk(false,'Nog één stoot, voor de Sterfang!')}
 }
+const _talk0=talk
+talk=function(enemy,text){
+ if(window.ffTalkVoice) return window.ffTalkVoice(_talk0, enemy, text, level)
+ return _talk0(enemy, text)
+}
+window.ffMuted=function(){ return mode2>1 }
+window.FF_TALES={STORY:STORY,CAST:CAST,MORE:MORE,TALE:TALE,bosses:bosses}
 })()
 
 </script>
@@ -7900,9 +7907,12 @@ function resolve(file){
 }
 function candidates(text){
  var man=window.FF_VOICE_MANIFEST||{};
+ var alias=window.FF_VOICE_ALIAS||{};
  var list=[];
+ if(alias[text]) list.push(alias[text]);
  if(man[text]) list.push(man[text]);
  var s=slug(text);
+ if(alias[s]) list.push(alias[s]);
  if(man[s]) list.push(man[s]);
  list.push(s+".mp3");
  var seen={};
@@ -10153,6 +10163,154 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
   bind();
   setInterval(bind, 1500);
   setTimeout(function(){ if(typeof grantArrivals==='function') grantArrivals(); }, 600);
+})();
+</script>
+<script>
+/* Uitgeschreven verhalen, uitgesproken met de stemmen die al opgenomen zijn. */
+(function(){
+"use strict";
+try{
+window.FF_VOICE_ALIAS={
+ "Voss draait zich om. In de spiegel staan zijn vrienden naast hem. Tot aan de horizon verschijnen nieuwe gezichten.":"voss-draait-zich-om-naar-zijn-vrienden-in-de-spiegel-verschijnen-er-zeventien-naast-hem.mp3",
+ "Suri: Zes rijken, één ritme. Luister, de sterren tellen mee!":"suri-zeventien-harten-en-n-ritme-luister-de-sterren-tellen-mee.mp3",
+ "Orion: De oude Voss schreef een waarschuwing. Wie de Sterfang smeedt, moet hem antwoord geven.":"orion-wie-de-sterfang-smeedt-moet-ook-de-brief-schrijven-anders-begint-niets.mp3",
+ "Inferna smeedt de zes splinters op het ritme van iedere stem die al antwoordde. Cinders ei komt uit. Mika rent naar Yuna. Achter op de brief schrijft Voss: “Je hebt ons op tijd bereikt.”":"zes-splinters-worden-n-de-tijd-stroomt-het-ei-van-cinder-breekt-de-zus-van-yuna-komt-thuis.mp3",
+ "Verover minstens één kristal en vernietig daarna het rode kasteel.":"verover-kristal-1-en-vernietig-daarna-het-rode-kasteel.mp3"
+};
+var chain=0, bossCursor={};
+var BARK={
+ "Het kasteel wankelt. Samen volhouden!":"Voss: Niet alleen. Samen.",
+ "Nog één stoot, voor de Sterfang!":"Voss: We vechten voor elke dag die nog moet komen.",
+ "De klok loopt terug…":"De maantoren telt af, maar de wijzers komen nooit bij twaalf."
+};
+function muted(){ try{ return window.ffMuted ? window.ffMuted() : false; }catch(e){ return false; } }
+function known(text){
+ if(!text) return false;
+ if(window.FF_VOICE_ALIAS && window.FF_VOICE_ALIAS[text]) return true;
+ var man=window.FF_VOICE_MANIFEST;
+ if(man && Object.keys(man).length) return !!man[text];
+ return !/^(Verover |Pak alle |Versla )/.test(text);
+}
+function uniq(list){
+ var seen={}, out=[];
+ (list||[]).forEach(function(t){
+  t=String(t||"").replace(/\s+/g," ").trim();
+  if(!t||seen[t]||!known(t)) return;
+  seen[t]=1; out.push(t);
+ });
+ return out;
+}
+function caption(line){
+ var dlg=document.getElementById("dlg");
+ if(!dlg||!dlg.open) return;
+ var cap=document.getElementById("ffHeard");
+ if(!cap){
+  cap=document.createElement("p");
+  cap.id="ffHeard";
+  cap.style.cssText="font:italic 15px/1.35 Georgia,serif;color:#ffe7a8;margin:8px 4px 0;min-height:2.4em";
+  dlg.appendChild(cap);
+ }
+ cap.textContent=line||"";
+}
+function playList(list){
+ if(muted()||typeof window.ffSpeak!=="function") return;
+ list=uniq(list);
+ if(!list.length) return;
+ var mine=++chain, i=0;
+ (function step(){
+  if(mine!==chain||i>=list.length) return;
+  var line=list[i++];
+  caption(line);
+  window.ffSpeak(line, step);
+ })();
+}
+function tales(){ return window.FF_TALES||{}; }
+function heroLines(i){
+ var bag=tales(), list=[];
+ if(bag.STORY && bag.STORY[i]) list.push(bag.STORY[i][0], bag.STORY[i][1], bag.STORY[i][3]);
+ if(bag.TALE && bag.TALE[i-18]) list.push(bag.TALE[i-18][0]);
+ if(bag.CAST) bag.CAST.forEach(function(r){ if(r[0]===i) list.push(r[2]); });
+ if(bag.MORE && bag.MORE[i] && bag.MORE[i][2]) list.push(bag.MORE[i][2]);
+ return uniq(list).slice(0,4);
+}
+function bossLines(name){
+ var bag=tales(), list=[];
+ if(bag.STORY) bag.STORY.forEach(function(row){
+  for(var n=0;n<4;n++) if(typeof row[n]==="string" && row[n].indexOf(name+":")===0) list.push(row[n]);
+ });
+ if(bag.CAST) bag.CAST.forEach(function(r){ if(String(r[2]).indexOf(name+":")===0) list.push(r[2]); });
+ return uniq(list);
+}
+window.ffHeroLines=heroLines;
+window.ffTalkVoice=function(orig, enemy, text, stageLevel){
+ var spoken=BARK[text]||text;
+ var names=(tales().bosses)||(typeof bosses!=="undefined"?bosses:null);
+ if(enemy && names && stageLevel!=null){
+  var lines=bossLines(names[stageLevel]);
+  if(lines.length){
+   var n=bossCursor[stageLevel]||0;
+   bossCursor[stageLevel]=n+1;
+   spoken=lines[n%lines.length];
+  }
+ }
+ var r=orig(enemy, spoken);
+ playList([spoken]);
+ return r;
+};
+if(typeof detail==="function"){
+ var _detail=detail;
+ detail=function(i){
+  var r=_detail.apply(this, arguments);
+  playList(heroLines(i));
+  var box=document.querySelector("#dlg details");
+  if(box && !box._ffVoice){
+   box._ffVoice=1;
+   box.addEventListener("toggle", function(){
+    if(!box.open) return;
+    var bag=tales();
+    var more=[];
+    if(bag.STORY && bag.STORY[i]) more.push(bag.STORY[i][2], bag.STORY[i][3]);
+    if(bag.MORE && bag.MORE[i]) more.push(bag.MORE[i][0], bag.MORE[i][2]);
+    playList(more);
+   });
+  }
+  return r;
+ };
+}
+if(typeof talk==="function" && !window.ffTalkVoice){
+ var _talk=talk;
+ talk=function(enemy, text){
+  return window.ffTalkVoice(_talk, enemy, text);
+ };
+}
+if(typeof campaign==="function"){
+ var _campaign=campaign;
+ campaign=function(){
+  var r=_campaign.apply(this, arguments);
+  try{
+   var i=current();
+   var bag=tales();
+   var list=[];
+   if(bag.STORY && bag.STORY[i]) list.push(bag.STORY[i][0], bag.STORY[i][1]);
+   if(i%3===2){
+    var names=bag.bosses||(typeof bosses!=="undefined"?bosses:[]);
+    var bl=bossLines(names[Math.floor(i/3)%6]);
+    if(bl[0]) list.push(bl[0]);
+   }
+   playList(list.slice(0,3));
+  }catch(e){}
+  return r;
+ };
+}
+var dlg=document.getElementById("dlg");
+if(dlg) dlg.addEventListener("close", function(){
+ chain++;
+ var cap=document.getElementById("ffHeard");
+ if(cap) cap.textContent="";
+ if(window.ffStopVoice) window.ffStopVoice();
+});
+console.log("[Fablefang] verhalen spreken met opgenomen stemmen");
+}catch(e){ console.error(e); }
 })();
 </script>
 </html>
