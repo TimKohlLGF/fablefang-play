@@ -10522,6 +10522,7 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
     const settingsItems=[['Instellingen',press('prefs')],['Berichten',press('ffBell'),$('#ffBell')?.getAttribute('aria-label')]]
     if($('#ffSoundBtn'))settingsItems.push(['Geluid',()=>{$('#ffSoundBtn').click();render()},$('#ffSoundBtn').title])
     if($('#ffAdminGear'))settingsItems.push(['Beheer',press('ffAdminGear')])
+    if(window.ffTestServer)settingsItems.push(['Testserver',window.ffTestServer])
     group('Spel',settingsItems)
    }
   }
@@ -10533,5 +10534,140 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
  if(art)render()
  setInterval(()=>{if(!home.hidden&&!dlg.open&&art)render()},1500)
 })()
+</script>
+<script>
+// Fablefang test client. No credentials in URLs or local storage.
+function ffClient(origin){
+ const encode=bytes=>btoa(Array.from(new Uint8Array(bytes),x=>String.fromCharCode(x)).join(''))
+ const decode=str=>Uint8Array.from(atob(str),x=>x.charCodeAt(0))
+ let token='',key
+ async function request(path,method='GET',data){
+  const headers={}
+  if(token)headers.Authorization='Bearer '+token
+  if(data)headers['Content-Type']='application/json'
+  const res=await fetch(origin+'/v1/'+path,{method,headers,body:JSON.stringify(data),redirect:'error',cache:'no-store'})
+  const result=await res.json()
+  if(!res.ok)throw Error(result.error||'Server niet bereikbaar.')
+  return result
+ }
+ async function login(code){
+  const [t,k]=code.trim().split(':')
+  if(!/^[a-f0-9-]{72}$/.test(t)||!k)throw Error('Controleer je herstelcode.')
+  const secret=await crypto.subtle.importKey('raw',decode(k),'AES-GCM',false,['encrypt','decrypt'])
+  token=t;key=secret
+ }
+ async function create(){
+  const k=encode(crypto.getRandomValues(new Uint8Array(32)))
+  const result=await request('players','POST')
+  const code=result.token+':'+k
+  await login(code)
+  return code
+ }
+ async function upload(version,profile){
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const bytes=new TextEncoder().encode(JSON.stringify(profile))
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes)
+  return request('save','PUT',{version,backup:'v1.'+encode(iv)+'.'+encode(cipher)})
+ }
+ async function read(){
+  const {backup,version}=await request('save')
+  if(!backup)return {version}
+  const [,iv,data]=backup.split('.')
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv)},key,decode(data))
+  return {version,profile:JSON.parse(new TextDecoder().decode(plain))}
+ }
+ return {request,login,create,upload,read,clear(){token='';key=null}}
+}
+
+(()=>{
+ const origin='' // Set only after the staging endpoint has passed its smoke test.
+ if(!origin||!window.crypto?.subtle)return
+ const client=ffClient(origin),heroes=['Voss','Quill','Granite','Luma','Raja','Boreas','Cinder','Fern'],cost=[2,3,4,4,3,4,5,2]
+ let active=false,code='',busy=false
+ function screen(title,info){
+  panel('cloud','<h2></h2><p></p><div id="ffCloud" style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-bottom:12px"></div>')
+  dlg.querySelector('h2').textContent=title
+  dlg.querySelector('p').textContent=info
+ }
+ function add(label,fn){
+  const button=document.createElement('button')
+  button.textContent=label
+  button.style.cssText='white-space:normal;height:auto;min-height:44px;overflow-wrap:anywhere;width:100%'
+  button.onclick=async()=>{
+   if(busy)return
+   busy=button.disabled=true
+   try{await fn()}catch(err){
+    screen('Actie niet bevestigd',err.message)
+    add('Terug',openCloud)
+   }finally{busy=button.disabled=false}
+  }
+  dlg.querySelector('#ffCloud').appendChild(button)
+ }
+ function field(value){
+  const el=document.createElement('textarea')
+  el.autocomplete='off';el.spellcheck=false;el.value=value;el.readOnly=!!value
+  el.placeholder='Plak je herstelcode'
+  el.style.cssText='width:100%;box-sizing:border-box;min-height:90px;font-size:16px;overflow-wrap:anywhere'
+  dlg.querySelector('#ffCloud').appendChild(el)
+  return el
+ }
+ function openCloud(){
+  screen('Testserver','Alleen voor testers. Bewaar je code privé. Wie de code heeft, kan je testprofiel openen en verwijderen. Je lokale spel blijft apart.')
+  if(active){add('Mijn testprofiel',account);add('Testduel',duel);add('Afmelden',logout);return}
+  const input=field('')
+  add('Aanmelden met code',async()=>{
+   await client.login(input.value)
+   await client.request('me')
+   code=input.value.trim();active=true;openCloud()
+  })
+  add('Nieuw testprofiel',async()=>{
+   code=await client.create();active=true;showCode()
+  })
+ }
+ function showCode(){
+  screen('Herstelcode','Bewaar deze code in je wachtwoordmanager. Na het sluiten van het spel heb je hem opnieuw nodig.')
+  field(code);add('Terug',openCloud)
+ }
+ function logout(){active=false;code='';client.clear();openCloud()}
+ async function account(){
+  const p=await client.request('me')
+  screen('Testprofiel',p.wins+' gewonnen van '+p.games+' duels. '+(p.version?'Kopie '+p.version+' · '+new Date(p.updated).toLocaleString('nl-NL'):'Nog geen kopie.'))
+  add('Herstelcode bekijken',showCode)
+  add('Reservekopie beheren',async()=>{
+   const saved=await client.read()
+   if(saved.profile&&!validProgress(saved.profile))throw Error('Onbekende spelstand.')
+   screen('Versleutelde kopie',(saved.profile?'Op de server staat '+saved.profile.xp+' XP. ':'')+'Je huidige spelstand met '+profile.xp+' XP wordt versleuteld verstuurd. Dit vervangt de serverkopie. Terugzetten is in deze test nog uitgeschakeld.')
+   add('Huidige spelstand opslaan',async()=>{await client.upload(saved.version,profile);await account()})
+   add('Annuleren',account)
+  })
+  add('Testprofiel verwijderen',()=>{
+   screen('Definitief verwijderen?','Je online uitslagen en reservekopie worden verwijderd. Je lokale spelstand blijft behouden.')
+   add('Annuleren',account)
+   add('Ja, definitief verwijderen',async()=>{await client.request('me','DELETE');logout()})
+  })
+  add('Terug',openCloud)
+ }
+ async function duel(state){
+  const g=state||await client.request('duel')
+  if(g.state==='idle'||g.state==='finished'){
+   screen('Testduel',g.state==='finished'?(g.hp===g.enemy?'Gelijkspel':g.hp>g.enemy?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'Kies tegelijk een held en baan. Op dezelfde baan telt alleen het verschil in kracht. Na tien beurten wint het sterkste kasteel. Geen lokale beloningen.')
+   add('Zoek tegenstander',async()=>duel(await client.request('queue','POST')))
+   add('Terug',openCloud);return
+  }
+  const mana=Math.min(5,g.turn+1)
+  screen(g.state==='waiting'?'Zoeken…':'Beurt '+g.turn+' · '+g.hp+' tegen '+g.enemy,(g.state==='waiting'?'Wacht op een speler.':g.submitted?'Zet verstuurd. Wacht op je tegenstander.':'Kies een held · '+mana+' mana.')+' Nog '+Math.max(0,Math.ceil((g.until-Date.now())/1000))+' s bij verversen.')
+  if(g.state==='playing'&&!g.submitted)heroes.forEach((name,hero)=>{
+   if(cost[hero]<=mana)add(name+' · '+[20,18,19,25,22,24,26,15][hero]+' kracht',()=>{
+    screen(name,'Kies je baan.')
+    ;['Links','Midden','Rechts'].forEach((label,lane)=>add(label,async()=>duel(await client.request('move','POST',{match:g.match,turn:g.turn,hero,lane}))))
+    add('Terug',()=>duel())
+   })
+  })
+  add('Verversen',()=>duel())
+  add(g.state==='waiting'?'Zoeken stoppen':'Opgeven',async()=>duel(await client.request('queue','DELETE')))
+ }
+ window.ffTestServer=openCloud
+})()
+
 </script>
 </html>

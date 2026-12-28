@@ -1,0 +1,10 @@
+{
+  "name": "fablefang-test",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "d1_databases": [{"binding":"DB","database_name":"fablefang-test-data"}],
+  "durable_objects": {"bindings":[{"name":"ARENA","class_name":"Arena"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["Arena"]}],
+  "ratelimits": [{"name":"LIMIT","namespace_id":"1021","simple":{"limit":60,"period":60}}]
+}
