@@ -585,10 +585,12 @@ function watchClanWar(){
   if(typeof over==='undefined'||!over||typeof hp==='undefined') return
   window.ffWar=false
   clearInterval(timer)
-  var m=profile.meta; if(!m) return
-  if(m.warWeek!==ffWeekKey()){m.warWeek=ffWeekKey(); m.warStars=0; m.donations=0; m.clanGold=0; m.warClaimed=''}
+  var m=profile.meta; if(!m||!m.clanId) return
   var won=hp[1]<=0||hp[0]>hp[1]
-  if(won){m.warStars=(m.warStars|0)+1; profile.coins=(profile.coins|0)+40}
+  if(won){
+    profile.coins=(profile.coins|0)+40
+    if(typeof ffPostClanStar==='function') ffPostClanStar()
+  }
   if(typeof save==='function') save()
  },400)
 }
@@ -2890,6 +2892,107 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     panel('meta-season', html)
   }
 
+  function clanPid(){
+    const m = ensureMeta()
+    if (!m) return 'speler'
+    if (!m.pid) {
+      m.pid = Math.random().toString(36).slice(2, 10)
+      if (typeof save === 'function') save()
+    }
+    return m.pid
+  }
+  function clanRelays(){
+    return (typeof RELAYS !== 'undefined' && RELAYS.length) ? RELAYS : ['https://ntfy.sh', 'https://ntfy.envs.net']
+  }
+  function clanTopic(code){
+    return 'fablefang-clan-' + String(code || '').toLowerCase()
+  }
+  async function readClanBook(code){
+    var week = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
+    var lines = []
+    var hits = 0
+    await Promise.all(clanRelays().map(async function (base) {
+      try {
+        var res = await fetch(base + '/' + clanTopic(code) + '/json?poll=1&since=12h', { cache: 'no-store' })
+        if (!res.ok) return
+        hits++
+        var text = await res.text()
+        text.split('\n').forEach(function (line) {
+          if (!line) return
+          try { lines.push(JSON.parse(line)) } catch (e) {}
+        })
+      } catch (e) {}
+    }))
+    if (!hits) throw new Error('offline')
+    var books = []
+    lines.forEach(function (row) {
+      if (!row || row.event !== 'message' || !row.message) return
+      try {
+        var msg = JSON.parse(row.message)
+        if (msg && msg.t === 'book' && msg.book) books.push(msg.book)
+      } catch (e) {}
+    })
+    var epoch = 0
+    books.forEach(function (b) { if (b.week === week && (b.epoch | 0) > epoch) epoch = b.epoch | 0 })
+    var events = []
+    var seen = {}
+    var name = ''
+    books.forEach(function (b) {
+      if (b.week !== week || (b.epoch | 0) !== epoch) return
+      if (b.name) name = b.name
+      ;(b.events || []).forEach(function (ev) {
+        if (!ev || !ev.id || seen[ev.id]) return
+        seen[ev.id] = 1
+        events.push(ev)
+      })
+    })
+    return { week: week, epoch: epoch, name: name, events: events, online: books.length > 0 || lines.length >= 0 }
+  }
+  function clanTotals(book, pid){
+    var donations = 0, stars = 0, gold = 0, claimed = false
+    ;(book.events || []).forEach(function (ev) {
+      if (ev.kind === 'gold') { donations++; gold += ev.n | 0 }
+      if (ev.kind === 'star') stars += ev.n | 0
+      if (ev.kind === 'claim' && ev.who === pid) claimed = true
+    })
+    return { donations: donations, stars: stars, gold: gold, claimed: claimed }
+  }
+  async function writeClanBook(code, book){
+    var body = JSON.stringify({ t: 'book', book: book })
+    var ok = false
+    await Promise.all(clanRelays().map(async function (base) {
+      try {
+        var res = await fetch(base + '/' + clanTopic(code), { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain' } })
+        if (res.ok) ok = true
+      } catch (e) {}
+    }))
+    return ok
+  }
+  async function addClanEvent(code, ev, name){
+    ev.id = ev.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))
+    ev.who = ev.who || clanPid()
+    ev.ts = Date.now()
+    var last = null
+    var sent = null
+    for (var attempt = 0; attempt < 4; attempt++) {
+      var book = await readClanBook(code)
+      var epoch = book.epoch || (sent && sent.epoch) || Date.now()
+      var seen = {}
+      var events = []
+      ;(book.events || []).concat(sent ? sent.events : []).concat([ev]).forEach(function (item) {
+        if (!item || !item.id || seen[item.id]) return
+        seen[item.id] = 1
+        events.push(item)
+      })
+      sent = { week: book.week, epoch: epoch, name: name || book.name || (sent && sent.name) || '', events: events }
+      var ok = await writeClanBook(code, sent)
+      if (!ok) throw new Error('offline')
+      await new Promise(function (r) { setTimeout(r, 700) })
+      last = await readClanBook(code)
+      if ((last.events || []).some(function (e) { return e.id === ev.id })) return last
+    }
+    return sent
+  }
   function createClan(name){
     name = String(name || '').trim().slice(0, 20)
     if (name.length < 3) return false
@@ -2900,12 +3003,9 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     m.clanName = name
     m.clanId = id
     m.clanRole = 'leader'
-    m.donations = 0
-    m.warStars = 0
-    m.clanGold = 0
-    m.warWeek = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
-    m.warClaimed = ''
+    clanPid()
     if (typeof save === 'function') save()
+    writeClanBook(id, { week: ffWeekKey(), epoch: Date.now(), name: name, events: [] }).catch(function () {})
     return true
   }
   function joinClan(code){
@@ -2916,7 +3016,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     m.clanId = code
     m.clanName = 'Clan ' + code
     m.clanRole = 'member'
-    m.warWeek = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
+    clanPid()
     if (typeof save === 'function') save()
     return true
   }
@@ -2926,40 +3026,56 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     m.clanName = ''
     m.clanId = ''
     m.clanRole = ''
-    m.donations = 0
-    m.warStars = 0
-    m.clanGold = 0
     if (typeof save === 'function') save()
-  }
-  function rollClanWeek(m){
-    var w = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
-    if (m.warWeek !== w) {
-      m.warWeek = w
-      m.donations = 0
-      m.warStars = 0
-      m.clanGold = 0
-      m.warClaimed = ''
-    }
   }
   function clanPanel() {
     const m = ensureMeta()
     if (!m) return
-    rollClanWeek(m)
-    if (m.clanName) {
-      var claimed = m.warClaimed === m.warWeek
-      var ready = !claimed && ((m.warStars | 0) >= 1 || (m.donations | 0) >= 2)
+    if (!m.clanId) {
       panel(
         'meta-clan',
-        '<h2>' + m.clanName + '</h2><div class="strip">Code ' + m.clanId + ' · ' + (m.clanRole === 'leader' ? 'Leider' : 'Lid') + '<br>Week ' + (m.warWeek || '') + '</div><p>Dit is de reden om deze week online te zijn. Doneer goud of win een oorlogsaanval. Dezelfde kasteelregels.</p><p>Donaties: <strong>' + (m.donations | 0) + '</strong><br>Oorlogssterren: <strong>' + (m.warStars | 0) + '</strong><br>Clankist: <strong>' + (m.clanGold | 0) + '</strong> goud</p><button class="gold" id="donateClan">Doneer 40 goud</button><button id="warClan">Oorlogsaanval</button>' + (ready ? '<button class="gold" id="claimClan">Haal de weekbeloning</button>' : '<p>' + (claimed ? 'Weekbeloning al gehaald.' : 'Win 1 oorlog of doneer 2 keer voor de weekbeloning.') + '</p>') + '<button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
+        '<h2>Clan</h2><p>Een clan is een gedeelde week, geen naam op je telefoon. Donaties en sterren staan in een openbaar geheugen. Iedereen met de code ziet dezelfde telling. Het geheugen gaat 12 uur mee en wordt ververst zodra iemand de clan opent.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><p><input id="clanCode" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;letter-spacing:.2em;text-align:center;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button id="joinClanBtn">Deelnemen met code</button><button onclick="Meta.hub()">Terug</button>'
+      )
+      var make = document.getElementById('makeClan')
+      if (make) make.onclick = function () {
+        if (createClan(document.getElementById('clanName')?.value || '')) clanPanel()
+      }
+      var join = document.getElementById('joinClanBtn')
+      if (join) join.onclick = function () {
+        if (joinClan(document.getElementById('clanCode')?.value || '')) clanPanel()
+      }
+      return
+    }
+    panel('meta-clan', '<h2>' + m.clanName + '</h2><p>Gedeeld geheugen ophalen…</p>')
+    readClanBook(m.clanId).then(function (book) { paintClan(m, book) }).catch(function () {
+      panel('meta-clan', '<h2>' + m.clanName + '</h2><p>Het gedeelde geheugen is even niet bereikbaar. Er is niets op dit apparaat bewaard.</p><button onclick="Meta.clan()">Opnieuw</button><button onclick="Meta.hub()">Terug</button>')
+    })
+  }
+  function paintClan(m, book) {
+      if (book.name && book.name !== m.clanName && m.clanRole !== 'leader') {
+        m.clanName = book.name
+        if (typeof save === 'function') save()
+      }
+      var pid = clanPid()
+      var t = clanTotals(book, pid)
+      var ready = !t.claimed && (t.stars >= 1 || t.donations >= 2)
+      panel(
+        'meta-clan',
+        '<h2>' + (book.name || m.clanName) + '</h2><div class="strip">Code ' + m.clanId + ' · ' + (m.clanRole === 'leader' ? 'Leider' : 'Lid') + '<br>Week ' + book.week + '</div><p>De telling staat niet op je telefoon. Ze staat in een gedeeld geheugen van 12 uur. Zodra iemand de clan opent, wordt de hele week opnieuw geplaatst. Blijft iedereen langer weg, dan begint de telling opnieuw.</p><p>Donaties: <strong>' + t.donations + '</strong><br>Oorlogssterren: <strong>' + t.stars + '</strong><br>Clankist: <strong>' + t.gold + '</strong> goud</p><button class="gold" id="donateClan">Doneer 40 goud</button><button id="warClan">Oorlogsaanval</button>' + (ready ? '<button class="gold" id="claimClan">Haal de weekbeloning</button>' : '<p>' + (t.claimed ? 'Jij hebt de weekbeloning al gehaald.' : 'Eén ster of twee donaties in het gedeelde geheugen opent de beloning.') + '</p>') + '<button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
       )
       var d = document.getElementById('donateClan')
       if (d) d.onclick = function () {
         if ((profile.coins | 0) < 40) { d.textContent = 'Te weinig goud'; return }
-        profile.coins -= 40
-        m.donations = (m.donations | 0) + 1
-        m.clanGold = (m.clanGold | 0) + 40
-        if (typeof save === 'function') save()
-        clanPanel()
+        d.disabled = true
+        d.textContent = 'Delen…'
+        addClanEvent(m.clanId, { kind: 'gold', n: 40 }, m.clanName).then(function (next) {
+          profile.coins -= 40
+          if (typeof save === 'function') save()
+          paintClan(m, next)
+        }).catch(function () {
+          d.disabled = false
+          d.textContent = 'Geheugen niet bereikbaar'
+        })
       }
       var w = document.getElementById('warClan')
       if (w) w.onclick = function () {
@@ -2970,28 +3086,27 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       }
       var c = document.getElementById('claimClan')
       if (c) c.onclick = function () {
-        m.warClaimed = m.warWeek
-        profile.coins = (profile.coins | 0) + 80
-        if (typeof realm !== 'undefined') realm.gems = (realm.gems | 0) + 5
-        if (typeof save === 'function') save()
-        clanPanel()
+        c.disabled = true
+        addClanEvent(m.clanId, { kind: 'claim', n: 1 }, m.clanName).then(function (next) {
+          profile.coins = (profile.coins | 0) + 80
+          if (typeof realm !== 'undefined') realm.gems = (realm.gems | 0) + 5
+          if (typeof save === 'function') save()
+          paintClan(m, next)
+        }).catch(function () { c.textContent = 'Geheugen niet bereikbaar' })
       }
       var b = document.getElementById('leaveClan')
       if (b) b.onclick = function () { leaveClan(); clanPanel() }
-    } else {
-      panel(
-        'meta-clan',
-        '<h2>Clan</h2><p>Een clan is een weekoorlog en donaties, niet alleen een naam. Vrienden typen dezelfde code.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><p><input id="clanCode" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;letter-spacing:.2em;text-align:center;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button id="joinClanBtn">Deelnemen met code</button><button onclick="Meta.hub()">Terug</button>'
-      )
-      var make = document.getElementById('makeClan')
-      if (make) make.onclick = function () {
-        if (createClan(document.getElementById('clanName')?.value || '')) clanPanel()
-      }
-      var join = document.getElementById('joinClanBtn')
-      if (join) join.onclick = function () {
-        if (joinClan(document.getElementById('clanCode')?.value || '')) clanPanel()
-      }
-    }
+      if (book.epoch) writeClanBook(m.clanId, { week: book.week, epoch: book.epoch, name: book.name || m.clanName, events: book.events }).catch(function () {})
+  }
+  window.ffPostClanStar = function () {
+    var m = ensureMeta()
+    if (!m || !m.clanId) return Promise.resolve()
+    return addClanEvent(m.clanId, { kind: 'star', n: 1 }, m.clanName)
+  }
+  window.ffResetClanBook = function () {
+    var m = ensureMeta()
+    if (!m || !m.clanId) return Promise.resolve(false)
+    return writeClanBook(m.clanId, { week: ffWeekKey(), epoch: Date.now(), name: m.clanName, events: [] })
   }
 
   function shopPanel() {
@@ -6594,12 +6709,8 @@ window.showAdminPanel=function(){
     var clanReset=document.getElementById("ffClanReset");
     if(clanReset) clanReset.onclick=function(e){
       e.stopPropagation();
-      var m=profile && profile.meta;
-      if(!m){ alert("Nog geen clanweek."); return; }
-      m.donations=0; m.warStars=0; m.clanGold=0; m.warClaimed="";
-      if(typeof ffWeekKey==="function") m.warWeek=ffWeekKey();
-      if(typeof save==="function") save();
-      alert("Clanweek geleegd op dit apparaat.");
+      if(typeof ffResetClanBook!=="function"){ alert("Open eerst een clan."); return; }
+      ffResetClanBook().then(function(ok){ alert(ok?"Gedeelde clanweek geleegd.":"Geheugen niet bereikbaar."); });
     };
     document.getElementById("ffHeroSet").onclick=function(e){
       e.stopPropagation();
