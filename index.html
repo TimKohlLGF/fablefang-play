@@ -476,9 +476,18 @@ function ffWeekNum(){
  return Math.ceil((((t-y0)/86400000)+1)/7)
 }
 function ffWeekKey(){return new Date().getUTCFullYear()+'-W'+ffWeekNum()}
+function ffChallengePick(){
+ try{
+  var s=localStorage.getItem("ff.challenge")
+  if(s!==null && s!=="" && s!=="auto") return ((+s)%7+7)%7
+ }catch(e){}
+ return ffWeekNum()%7
+}
 function modes(){
- var list=[2,3,4,5,6,7,8], k=list[ffWeekNum()%list.length], g=games[k], locked=rank()<g[2]
- panel('modes','<h2>Uitdaging van de week</h2><p>De ladder is altijd het kasteelduel: eerst de kristallen, daarna de toren. Er is geen tweede regelsysteem. Deze week komt er één twist bij. Volgende week wisselt die.</p><div class="strip"><strong>'+g[1]+'</strong><br>'+g[3]+'</div>'+(locked?'<p>Deze uitdaging opent op level '+g[2]+'.</p>':'<button class="gold" onclick="startMode('+k+')">Speel de uitdaging</button>')+'<button onclick="dlg.close()">Terug</button>')
+ var list=[2,3,4,5,6,7,8], k=list[ffChallengePick()], g=games[k], locked=rank()<g[2]
+ var forced=""
+ try{ if(localStorage.getItem("ff.challenge") && localStorage.getItem("ff.challenge")!=="auto") forced="<p>Admin heeft deze uitdaging op dit apparaat vastgezet.</p>" }catch(e){}
+ panel('modes','<h2>Uitdaging van de week</h2><p>De ladder is altijd het kasteelduel: eerst de kristallen, daarna de toren. Er is geen tweede regelsysteem. Deze week komt er één twist bij. Volgende week wisselt die.</p>'+forced+'<div class="strip"><strong>'+g[1]+'</strong><br>'+g[3]+'</div>'+(locked?'<p>Deze uitdaging opent op level '+g[2]+'.</p>':'<button class="gold" onclick="startMode('+k+')">Speel de uitdaging</button>')+'<button onclick="dlg.close()">Terug</button>')
 }
 var ffAlly={on:false,code:'',me:'',host:false,es:null,mate:'',mana:6,sent:false,timer:null}
 function stopAlly(){
@@ -1690,6 +1699,7 @@ function specialHit(u,v,foes,d){
 }
 
 function towerOpen(side){
+ try{ if(localStorage.getItem("ff.crystalGate")==="0") return true }catch(e){}
  if(typeof stage==='undefined'||stage<0||stage%3===2) return owners.every(o=>o===side)
  if(stage<18) return stage%3===0?owners.includes(side):owners.every(o=>o===side)
  const w=worldAt(stage)
@@ -2829,7 +2839,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     if ((profile.coins | 0) < d.cost) return false
     profile.coins -= d.cost
     m.shopBought.push(index)
-    if (d.kind === 'boost' && profile.lv[d.id] > 0 && profile.lv[d.id] < 5) {
+    if (d.kind === 'boost' && profile.lv[d.id] > 0 && profile.lv[d.id] < 15) {
       profile.lv[d.id]++
     } else if (d.kind === 'chest') {
       grantChestLoot(CHESTS.silver)
@@ -4533,7 +4543,9 @@ const LANG=sys==='nl'||L6.includes(sys)?sys:'en'
 const DICT=`Speel verder|Continue|继续游戏|खेल जारी रखें|Continuar|Continuer|متابعة
 Kasteelduel|Castle duel|城堡对决|महल युद्ध|Duelo de castillos|Duel de châteaux|مبارزة القلاع
 Kristalsprint|Crystal sprint|水晶冲刺|क्रिस्टल दौड़|Carrera de cristales|Sprint de cristaux|سباق البلورات
-Spelmodi|Game modes|游戏模式|खेल मोड|Modos de juego|Modes de jeu|أنماط اللعب
+Spelmodi|Weekly challenge|每周挑战|साप्ताहिक चुनौती|Desafío semanal|Défi de la semaine|تحدي الأسبوع
+Uitdaging|Challenge|挑战|चुनौती|Desafío|Défi|تحدي
+2v2|2v2|2v2|2v2|2v2|2v2|2v2
 Online arena|Online arena|在线竞技场|ऑनलाइन अखाड़ा|Arena en línea|Arène en ligne|ساحة أونلاين
 Helden|Heroes|英雄|नायक|Héroes|Héros|الأبطال
 Markt|Market|市场|बाज़ार|Mercado|Marché|السوق
@@ -6508,7 +6520,26 @@ window.showAdminPanel=function(){
   }
   var cfg=loadCfg();
   var html='<h2>⚙ Admin · Seizoen</h2>';
-  html+='<p style="font-size:12px;color:#9bb4d0">Balans & aankondigingen. Planning op datum. Lokaal opgeslagen; exporteer om te delen met alle spelers via nieuwe build.</p>';
+  html+='<p style="font-size:12px;color:#9bb4d0">Balans en aankondigingen. De knoppen hieronder gelden alleen op dit apparaat.</p>';
+  html+='<div style="text-align:left;font-size:13px;border:1px solid #3a5a80;border-radius:12px;padding:8px;margin:8px 0">';
+  html+='<b style="color:#ffe08a">Spel zoals het nu is</b><br>';
+  html+='<small style="color:#9bb4d0">Eén ladder: eerst de kristallen, daarna de toren. Kaarten 1–15, de klasse weegt zwaarder. Eén weekuitdaging. 2v2 deelt het blauwe kasteel. De clanweek reset met de kalenderweek.</small><br><br>';
+  var chalNow="auto";
+  try{ chalNow=localStorage.getItem("ff.challenge")||"auto"; }catch(e){}
+  html+='<label>Weekuitdaging<br><select id="ffChal" style="width:100%;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff">';
+  html+='<option value="auto"'+(chalNow==="auto"?" selected":"")+'>Automatisch, volgens de week</option>';
+  [2,3,4,5,6,7,8].forEach(function(i,n){
+    var name=(typeof games!=="undefined"&&games[i])?games[i][1]:("Twist "+n);
+    html+='<option value="'+n+'"'+(String(chalNow)===String(n)?" selected":"")+'>'+name+'</option>';
+  });
+  html+='</select></label><br><br>';
+  html+='<label>Alle kaartlevels <input id="ffCardLv" type="number" min="1" max="15" value="15" style="width:64px;padding:4px;border-radius:6px;background:#0a1528;color:#fff;border:1px solid #3a5a80"></label> ';
+  html+='<button type="button" id="ffCardSet">Zet kaarten</button><br><br>';
+  var gateOn=true;
+  try{ gateOn=localStorage.getItem("ff.crystalGate")!=="0"; }catch(e){}
+  html+='<label><input id="ffGate" type="checkbox" '+(gateOn?"checked":"")+'> Kristalpoort aan. Uit = toren is altijd open, alleen om te testen.</label><br><br>';
+  html+='<button type="button" id="ffClanReset">Clanweek legen</button>';
+  html+='</div>';
   html+='<div style="text-align:left;font-size:13px">';
   html+='<label>Seizoensnaam<br><input id="ffSeName" value="'+escapeHtml(cfg.seasonName||"")+'" style="width:100%;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff"></label><br><br>';
   html+='<label>Actief vanaf<br><input id="ffSeFrom" type="datetime-local" value="'+toLocalInput(cfg.seasonFrom)+'" style="width:100%;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff"></label><br><br>';
@@ -6542,6 +6573,34 @@ window.showAdminPanel=function(){
   setTimeout(function(){
     renderAnnList();
     renderHeroList();
+    var chal=document.getElementById("ffChal");
+    if(chal) chal.onchange=function(){
+      try{ localStorage.setItem("ff.challenge", chal.value); }catch(e){}
+    };
+    var cardSet=document.getElementById("ffCardSet");
+    if(cardSet) cardSet.onclick=function(e){
+      e.stopPropagation();
+      var n=Math.max(1, Math.min(15, +document.getElementById("ffCardLv").value||1));
+      if(typeof profile!=="undefined" && profile.lv){
+        for(var i=0;i<Math.min(18, profile.lv.length);i++) profile.lv[i]=n;
+        if(typeof save==="function") save();
+      }
+      alert("Kaarten van de achttien basishelden staan op level "+n+".");
+    };
+    var gate=document.getElementById("ffGate");
+    if(gate) gate.onchange=function(){
+      try{ localStorage.setItem("ff.crystalGate", gate.checked?"1":"0"); }catch(e){}
+    };
+    var clanReset=document.getElementById("ffClanReset");
+    if(clanReset) clanReset.onclick=function(e){
+      e.stopPropagation();
+      var m=profile && profile.meta;
+      if(!m){ alert("Nog geen clanweek."); return; }
+      m.donations=0; m.warStars=0; m.clanGold=0; m.warClaimed="";
+      if(typeof ffWeekKey==="function") m.warWeek=ffWeekKey();
+      if(typeof save==="function") save();
+      alert("Clanweek geleegd op dit apparaat.");
+    };
     document.getElementById("ffHeroSet").onclick=function(e){
       e.stopPropagation();
       var id=+document.getElementById("ffHeroId").value;
