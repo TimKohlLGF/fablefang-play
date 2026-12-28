@@ -43,6 +43,18 @@ jobs:
                 }
                 await p.waitForFunction(()=>view==='graduated',null,{timeout:40000})
                 assert.equal(await p.evaluate(()=>current()),0)
+                await p.evaluate(()=>{dlg.close();profile.coins=999999999;realm.gems=9999999;profile.xp=200000;homeData()})
+                for(const w of [280,320,360,375,390,430,768]){
+                  await p.setViewportSize({width:w,height:Math.round(w*1.78)})
+                  for (const section of ['Start','Strijd','Meer']) {
+                    if(section!=='Start')await p.getByRole('button',{name:section,exact:true}).tap()
+                    await p.waitForTimeout(300)
+                    assert.ok(await p.evaluate(()=>ffMenuFits()),section+' overflow at '+w)
+                    if(w===320||w===390)await shot(section+w)
+                    if(section!=='Start')await p.getByRole('button',{name:'‹ Hoofdmenu'}).tap()
+                  }
+                }
+                await p.setViewportSize({width,height})
                 await p.evaluate(()=>{profile.xp=2000;window.showProgressMap()})
                 await shot('kaart')
                 assert.equal(await p.locator('.ffSecret').count(),6)

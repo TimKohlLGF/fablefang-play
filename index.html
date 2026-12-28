@@ -492,7 +492,7 @@ function ffWeekNum(){
  var y0=new Date(Date.UTC(t.getUTCFullYear(),0,1))
  return Math.ceil((((t-y0)/86400000)+1)/7)
 }
-function ffWeekKey(){return new Date().getUTCFullYear()+'-W'+ffWeekNum()}
+function ffWeekKey(){const d=new Date();d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));return d.getUTCFullYear()+'-W'+ffWeekNum()}
 function ffChallengePick(){
  try{
   var s=localStorage.getItem("ff.challenge")
@@ -596,21 +596,52 @@ function openAlly(){
  document.getElementById('ffAllyHost').onclick=function(){startAlly(code,true)}
  document.getElementById('ffAllyJoin').onclick=function(){startAlly(document.getElementById('ffAllyIn').value,false)}
 }
-function watchClanWar(){
- var timer=setInterval(function(){
-  if(!window.ffWar){clearInterval(timer);return}
-  if(typeof over==='undefined'||!over||typeof hp==='undefined') return
-  window.ffWar=false
-  clearInterval(timer)
-  var m=profile.meta; if(!m||!m.clanId) return
-  var won=hp[1]<=0||hp[0]>hp[1]
-  if(won){
-    credit({gold:40})
-    if(typeof ffPostClanStar==='function') ffPostClanStar()
-  }
-  if(typeof save==='function') save()
- },400)
+// Daily events reset at midnight UTC and use the same settlement as regular matches.
+let clanRun=null
+const festivals=[
+ ['De kristaljacht','Verover vijf kristallen in gevechten.',5,()=>duelLog[2]],
+ ['De koeriersrace','Behaal 100 punten in één Kristalsprint.',100,()=>sprint?score:0],
+ ['Vuur bij de poort','Win twee gevechten.',2,win=>+win],
+ ['De grote optocht','Zet twaalf helden in.',12,()=>duelLog[0]],
+ ['De verloren brief','Win een verhaalhoofdstuk. Opnieuw spelen telt ook.',1,win=>+(win&&stage>=0)],
+ ['Drie runen','Gebruik drie spreuken.',3,()=>duelLog[1]],
+ ['De zilveren wacht','Speel drie gevechten uit.',3,()=>1]
+]
+function eventState(){
+ const meta=Meta.ensureMeta(),date=day(),index=Math.floor(Date.parse(date)/86400000)%festivals.length
+ const [title,rule,goal,gain]=festivals[index]
+ if(meta.festival?.day!==date)meta.festival={day:date,count:0,claimed:false}
+ const state=meta.festival
+ return {day:date,title,rule,goal,gain,state,count:Math.min(goal,num(state.count)),claimed:!!state.claimed}
 }
+function advanceEvent(win){
+ if(sandbox||window.__practice||clanRun||expedition>=0||today!==day())return ''
+ const e=eventState()
+ if(e.claimed||e.count>=e.goal)return ''
+ const n=num(e.gain(win))
+ if(!n)return ''
+ e.state.count=Math.min(e.goal,e.title===festivals[1][0]?Math.max(e.count,n):e.count+n)
+ return '<br>'+e.title+' · '+e.state.count+' / '+e.goal+(e.state.count===e.goal?' · Dagprijs klaar!':'')
+}
+function claimFestival(date){
+ const e=eventState()
+ if(e.day!==date||e.claimed||e.count<e.goal)return false
+ if(!credit({gold:50,gems:5}))return false
+ e.state.claimed=true;save();buzz('win');return true
+}
+function eventsPanel(){
+ const e=eventState()
+ panel('events','<small>DAGEVENEMENT · '+e.day+'</small><h2>'+e.title+'</h2><p>'+e.rule+'</p><div class="strip">'+e.count+' / '+e.goal+meter(e.count,e.goal)+'</div><p>50 goud · 5 kristallen</p>'+
+ (e.claimed?'<p>Dagprijs ontvangen</p>':e.count>=e.goal?'<button class="gold" id="ffCollectDay">Dagprijs ophalen</button>':'<button class="gold" id="ffEventGo">Speel nu</button>')+
+ '<p>Elke dag om 00.00 UTC wisselt de opdracht. Speel de wedstrijd uit. Training en clanbazen tellen apart.</p><button onclick="missions()">Dagmissies</button><button onclick="Meta.raid()">Gezamenlijke eindbaas</button>')
+ const claim=$('#ffCollectDay'),play=$('#ffEventGo')
+ if(claim)claim.onclick=()=>{claimFestival(e.day);eventsPanel()}
+ if(play)play.onclick=()=>{if(day()!==e.day)return eventsPanel();if(e.gain===festivals[4][3])campaign();else launch(e.gain===festivals[1][3]?'rush':'normal')}
+}
+function safeClanName(value){
+ return String(value||'').replace(/[<>&"'\u0000-\u001f]/g,'').trim().slice(0,20)
+}
+
 function startMode(i){
  let g=games[i];if(!g||rank()<g[2])return
  if(g[0]==='draft')enterDraft();else launch(g[0])
@@ -752,11 +783,19 @@ function startStage(){
  bossUnit=units[0];bossUnit.boss=true;bossUnit.h=bossUnit.max=stage<18?245+level*45:380+level*35;bossUnit.x=1180;bossUnit.power=1.1+level*.12+(stage>=18?.14:0)
  bossUnit.nextWave=expedition>=0?5:9
  if(expedition>=0){bossUnit.h=bossUnit.max=Math.round(bossUnit.max*1.12);bossUnit.power*=1.08}
+ if(clanRun){
+   matchDuration=45;bossUnit.max=bossUnit.h=clanRun.limit
+   bossUnit.nextWave=6;bossUnit.power=1.15
+ }
  }
 }
 function checkStage(dt){
  const k=stage%3,team=escort(stage)
  if(k===2)bossWave()
+ if(clanRun){
+   if(bossUnit.h<=0||hp[0]<=0||elapsed>=matchDuration)Meta.endRaid()
+   return
+ }
  if(helpersSent<team.length&&elapsed>=3+6*helpersSent){
  const j=helpersSent++,id=team[j],l=escortLine(stage,j),m=mana[0],counter=deployed[id]||0
  spawn(0,id,l);mana[0]=m;deployed[id]=counter;duelLog[0]--
@@ -955,7 +994,11 @@ function settleBattle(d,xp,gold,gems){
   if(trophyWin){profile.cups+=10;profile.seals++}
   profile.xp+=xp
   credit({gold})
-  const note=rewards(won,gems,xp)
+  const note=rewards(won,gems,xp)+advanceEvent(won)
+  if(window.ffWar){
+   window.ffWar=false
+   if(won&&m.clanId){credit({gold:40});window.ffPostClanStar().catch(()=>{if(typeof luxuryToast==='function')luxuryToast('Clanster niet gedeeld. Controleer je verbinding.')})}
+  }
   grantArrivals()
   if(d!==0&&(!sprint||won))window.ffNoteBattle(won)
   if(!sprint)shareShards(won?2:1)
@@ -1463,6 +1506,7 @@ function homeData(){
  let best=profile.stamp===day()?Number(profile.best)||0:0
  $('#daily').innerHTML='<b>Volgende beloning · Lv '+(rank()+1)+'</b><br>'+prize(rank()+1)+' · ◆ 10'
  if (typeof window.ffPaintChests === 'function') window.ffPaintChests()
+ window.ffRefreshLanding?.()
 }
 function setMode(m){mode=m}
 function launch(mode,chapter=current()){
@@ -1473,6 +1517,7 @@ function launch(mode,chapter=current()){
  reset();buzz('tap')
 }
 function goHome(){
+ clanRun=null;window.ffWar=false
  drill=null;expedition=-1;document.body.classList.remove('ffDrill');$('#ffCall').hidden=true
  window.ffLan=false; window.__practice=window.__challenge=window.__tourney=false;
  if(dlg.open)dlg.close()
@@ -1798,13 +1843,13 @@ function background(w,h){
  }
 }
 
-function reset(){window.__ffAddon='';window.__ffBattleNoted=false;window.ffComeback=false;duelLog=[0,0,0];stageMeter=0;lastSiege=[-1,-1];clearDrag();enemyTurn=0;deployed=Array(stats.length).fill(0);matchRank=rank();if(stage>=0&&!canPlayChapter(stage))stage=current();level=worldAt(stage>=0?stage:current());sessionWon=false;settled=null;window.__ffLastChest=null;matchDuration=sprint?30:mode==='storm'?60:90;warClock=12;today=day();score=0;combo=[];sparks=[];
+function reset(){window.__ffAddon='';window.__ffBattleNoted=false;window.ffComeback=false;duelLog=[0,0,0];stageMeter=0;lastSiege=[-1,-1];clearDrag();enemyTurn=0;deployed=Array(stats.length).fill(0);matchRank=rank();if(!clanRun&&stage>=0&&!canPlayChapter(stage))stage=current();level=worldAt(stage>=0?stage:current());sessionWon=false;settled=null;window.__ffLastChest=null;matchDuration=sprint?30:mode==='storm'?60:90;warClock=12;today=day();score=0;combo=[];sparks=[];
  units=[];mana=[sandbox?10:7,7];hp=[300,300].map(v=>Math.round(v*(window.ffTowerHp||1)));owners=[2,2,2];hold=[0,0];elapsed=0;bot=1.5;active=over=false;fx=[];levels=stats.map((_,i)=>sandbox?1:bonus(i));deck=sandbox?profile.order.slice():team();charge=sandbox?100:70;casts=[];aim=frozen=false;selected=0;notice='';step=0
  if(drafting){deck=picks.slice();levels=stats.map(()=>1)}
  if(sprint){deck=dailyDeck();levels=stats.map(()=>1);mana=[10,8];charge=100}
  if(mode==='wizard')charge=100
  if(mode==='champion')hp[0]=Math.round(180*(window.ffTowerHp||1))
- if(expedition<0&&window.ffConsumeAddon && $('#home').hidden && !sandbox && !window.__practice)window.ffConsumeAddon()
+ if(!clanRun&&expedition<0&&window.ffConsumeAddon && $('#home').hidden && !sandbox && !window.__practice)window.ffConsumeAddon()
  if(stage>=0)startStage()
  callUntil=0;$('#ffCall').hidden=true
  if(drill)setupDrill()
@@ -1844,6 +1889,10 @@ function hud(){powers();
  $('#hint').textContent=aim?(notice&&elapsed<expiry?notice:'Kies een vijandelijk pad') : frozen?'Tijd stil · plaats je helden':stage>=0&&!(notice&&elapsed<expiry)?stage>=18?lostGoal(stage):(stage%3===0?'Verover een kristal, breek daarna het kasteel':stage%3===1?'Pak alle drie, breek daarna het kasteel':'Versla '+bosses[level]+' op pad 2'):!sprint&&owners.every(o=>o===0)?'Alle kristallen van jou · breek de toren':!sprint&&owners.every(o=>o===1)?'Rood heeft alle kristallen · je toren is open':notice&&elapsed<expiry?notice:sprint?(!active?'Kies een pad · bezet er twee om te scoren':owners.filter(o=>o===0).length===3?'Alle paden · +20 pt/s':owners.filter(o=>o===0).length===2?'Twee paden · +10 pt/s':'Verover twee kristallen') :!active&&mode!=='normal'&&!sandbox?games.find(g=>g[0]===mode)?.[3]:!active?'Tik op een pad om '+s[0]+' in te zetten':s[0]+(empowered(deck[selected])?' ★ +35% leven':'')+'  ·  '+['Sterk tegen schutters','Sterk tegen wachters','Sterk tegen snelle helden'][s[6]]+'  ·  Kies een pad'
  if(drill)guideDrill()
  if(expedition>=0){$('#place').textContent='Geheim';$('#points').textContent=bossName(expedition)}
+ if(clanRun){
+  $('#points').textContent='Baas · '+Math.max(0,Math.ceil(bossUnit.h))+' ♥'
+  if(!(notice&&elapsed<expiry))$('#hint').textContent='Clanbaas · Val aan op pad 2'
+ }
  if(elapsed>=callUntil)$('#ffCall').hidden=true
 }
 function spawn(side,id,l){
@@ -3414,6 +3463,114 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     panel('meta-season', html)
   }
 
+  // A raid contribution is a cumulative personal best for one clan and UTC date.
+  // Max per player makes repeated uploads and responses from both relays idempotent.
+  const raidTarget=900,personalLimit=450
+  function raidState(){
+    const m=ensureMeta(),code=m.clanId
+    if(!/^[A-Z0-9]{4,6}$/.test(code))return null
+    if(m.raidDay?.date!==day())m.raidDay={date:day(),teams:{},claimed:false}
+    const daily=m.raidDay
+    const state=daily.teams[code]||={code,date:daily.date,local:0,posted:0,scores:{}}
+    return state
+  }
+  function raidIndex(state){return Math.floor(Date.parse(state.date)/86400000)%12}
+  function mergeRaid(target,scores){
+    if(!scores||typeof scores!=='object')return
+    for(const [id,value] of Object.entries(scores)){
+      if(!/^[a-z0-9]{5,12}$/.test(id)||!Number.isInteger(value)||value<1||value>personalLimit)continue
+      if(!Object.hasOwn(target,id)||target[id]<value)target[id]=value
+    }
+  }
+  function raidTotal(state){return Math.min(raidTarget,Object.values(state.scores).reduce((a,b)=>a+b,0))}
+  async function syncRaid(state){
+    const who=clanPid(),topic='/'+clanTopic(state.code)+'-raid'
+    const reports=await Promise.allSettled(clanRelays().map(async base=>{
+      const r=await clanFetch(base+topic+'/json?poll=1&since=24h',{cache:'no-store'})
+      if(!r.ok)throw Error('offline')
+      const scores={}
+      for(const line of (await r.text()).split('\n')){
+        try{
+          const row=JSON.parse(line),msg=JSON.parse(row.message)
+          if(row.event==='message'&&msg.t==='raid1'&&msg.date===state.date)mergeRaid(scores,msg.scores)
+        }catch{}
+      }
+      return scores
+    }))
+    if(state!==raidState())return false
+    const live={}
+    for(const r of reports)if(r.status==='fulfilled')mergeRaid(live,r.value)
+    mergeRaid(state.scores,live)
+    state.posted=Math.max(state.posted,live[who]||0)
+    state.local=Math.max(state.local,state.posted)
+    save()
+    if(!reports.some(r=>r.status==='fulfilled'))return false
+    const scores={...state.scores}
+    const damage=state.local
+    if(!damage)return true
+    if((live[who]||0)>=damage&&Object.keys(scores).every(id=>live[id]>=scores[id]))return true
+    scores[who]=damage
+    const body=JSON.stringify({t:'raid1',date:state.date,scores})
+    const sent=await Promise.allSettled(clanRelays().map(base=>clanFetch(base+topic,{method:'POST',body,headers:{'Content-Type':'text/plain'}})))
+    if(!sent.some(r=>r.status==='fulfilled'&&r.value.ok))return false
+    mergeRaid(state.scores,scores)
+    state.posted=Math.max(state.posted,damage)
+    save();return true
+  }
+  function raidClaim(state){
+    const daily=ensureMeta().raidDay
+    if(state!==raidState()||!state.posted||daily.claimed||raidTotal(state)<raidTarget)return false
+    if(!credit({gold:100,gems:10}))return false
+    daily.claimed=true;save();buzz('win');return true
+  }
+  let raidTicket=0
+  async function raidPanel(){
+    const state=raidState()
+    if(!state)return clanPanel()
+    const ticket=++raidTicket
+    panel('raid','<h2>Clanbaas</h2><p>Bijdragen ophalen…</p>')
+    const online=await syncRaid(state).catch(()=>false)
+    if(ticket!==raidTicket||!dlg.open||view!=='raid')return
+    if(state!==raidState())return raidPanel()
+    paintRaid(state,online)
+  }
+  function paintRaid(s,online){
+    const i=raidIndex(s),skill=bossSkills[i],total=raidTotal(s),left=raidTarget-total
+    const pending=s.local>s.posted,won=!left,paid=ensureMeta().raidDay.claimed
+    const rows=Object.entries(s.scores).sort((a,b)=>b[1]-a[1]).map(([id,n])=>'<p>'+(id===clanPid()?'Jij':'Strijder '+id.slice(-4).toUpperCase())+' · '+n+' schade</p>').join('')
+    panel('raid','<small>CLANBAAS · '+s.date+'</small><h2>'+bossName(i)+'</h2>'+
+      '<div class="strip">'+(won?'Verslagen!':left+' / '+raidTarget+' leven')+meter(left,raidTarget)+'</div>'+
+      '<p>'+skill[0]+' '+skill[1]+'. Val aan op pad 2. Elke aanval duurt maximaal 45 seconden.</p>'+
+      '<p>Jouw schade · '+s.local+' / '+personalLimit+' per dag. Je hebt minstens één andere speler nodig.</p>'+
+      (pending?'<p>Je schade is lokaal bewaard. Vernieuw om die vandaag nog te delen.</p>':'')+
+      (!online?'<p>Geen verbinding. Je ziet de laatst bewaarde stand.</p>':'')+
+      (!won&&s.local<personalLimit?'<button class="gold" id="fightRaid">Val aan</button>':'')+
+      (paid?'<p>Dagbuit ontvangen · 100 goud en 10 kristallen</p>':won&&s.posted?'<button class="gold" id="collectRaid">Pak 100 goud en 10 kristallen</button>':'<p>Iedere deelnemer krijgt bij winst 100 goud en 10 kristallen. Eén keer per dag, ook als je van clan wisselt.</p>')+
+      '<button onclick="Meta.raid()">Stand vernieuwen</button><button onclick="Meta.clan()">Mijn clan</button>'+
+      '<details><summary>Bijdragen · '+Object.keys(s.scores).length+'</summary>'+rows+'</details>'+
+      '<p>Nieuwe baas om 00.00 UTC. Spelercodes en schade worden via de openbare clanborden gedeeld.</p>')
+    const fight=$('#fightRaid'),claim=$('#collectRaid')
+    if(fight)fight.onclick=()=>{
+      if(s!==raidState()||s.local>=personalLimit||raidTotal(s)>=raidTarget)return raidPanel()
+      goHome()
+      clanRun={state:s,index:i,limit:Math.min(300,personalLimit-s.local,raidTarget-raidTotal(s))}
+      stage=i*3+2;mode='campaign';$('#home').hidden=true;reset()
+    }
+    if(claim)claim.onclick=()=>{if(raidClaim(s))paintRaid(s,online);else raidPanel()}
+  }
+  function endRaid(){
+    if(!clanRun)return
+    const {state:s,limit}=clanRun
+    const damage=Math.min(limit,Math.max(0,Math.floor(bossUnit.max-bossUnit.h)))
+    const valid=s===raidState()
+    if(valid){s.local=Math.min(personalLimit,s.local+damage);save()}
+    goHome()
+    panel('raidResult','<h2>'+(valid?damage+' schade':'De dag is voorbij')+'</h2><p>'+(valid?'Je hebt vandaag '+s.local+' schade toegebracht.':'Er is een nieuwe clanbaas.')+'</p><p id="raidSync">Bijdrage delen…</p><button class="gold" onclick="Meta.raid()">Bekijk de stand</button>')
+    const msg=$('#raidSync')
+    if(valid)syncRaid(s).then(ok=>{msg.textContent=ok?'Clanstand bijgewerkt.':'Lokaal bewaard. Vernieuw de stand om opnieuw te delen.'}).catch(()=>{msg.textContent='Lokaal bewaard. Probeer opnieuw.'})
+    else msg.textContent=''
+  }
+
   function clanPid(){
     const m = ensureMeta()
     if (!m) return 'speler'
@@ -3575,7 +3732,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     return sent
   }
   function createClan(name){
-    name = String(name || '').trim().slice(0, 20)
+    name = safeClanName(name)
     if (name.length < 3) return false
     const m = ensureMeta()
     if (!m) return false
@@ -3615,7 +3772,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     if (!m.clanId) {
       panel(
         'meta-clan',
-        '<h2>Clan</h2><p>Verzamel samen sterren en doneer kaarten. Iedereen met de clancode kan de stand bekijken.</p><p>Donaties en sterren worden op twee openbare prikborden gedeeld. Berichten blijven 12 uur staan. Open je de clan na 6 uur, dan vernieuwt het spel ze.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><p><input id="clanCode" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;letter-spacing:.2em;text-align:center;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button id="joinClanBtn">Deelnemen met code</button><button onclick="Meta.hub()">Terug</button>'
+        '<h2>Clan</h2><p>Versla samen de dagelijkse clanbaas. Verzamel sterren en doneer goud. Iedereen met de clancode kan de stand bekijken.</p><p>Clannaam, spelercodes, schade, donaties en sterren worden op twee openbare prikborden gedeeld. Berichten blijven 12 uur staan. Open je de clan na 6 uur, dan vernieuwt het spel ze.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><p><input id="clanCode" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;letter-spacing:.2em;text-align:center;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button id="joinClanBtn">Deelnemen met code</button><button onclick="Meta.hub()">Terug</button>'
       )
       var make = document.getElementById('makeClan')
       if (make) make.onclick = function () {
@@ -3627,22 +3784,26 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       }
       return
     }
-    panel('meta-clan', '<h2>' + m.clanName + '</h2><p>Gedeeld geheugen ophalen…</p>')
-    readClanBook(m.clanId).then(function (book) { paintClan(m, book) }).catch(function () {
-      panel('meta-clan', '<h2>' + m.clanName + '</h2><p>Het gedeelde geheugen is even niet bereikbaar. Er is niets op dit apparaat bewaard.</p><button onclick="Meta.clan()">Opnieuw</button><button onclick="Meta.hub()">Terug</button>')
+    panel('meta-clan', '<h2>' + safeClanName(m.clanName) + '</h2><p>Gedeeld geheugen ophalen…</p>')
+    const code=m.clanId
+    const activePanel=()=>view==='meta-clan'&&dlg.open&&m.clanId===code
+    readClanBook(code).then(function (book) { if(activePanel())paintClan(m, book) }).catch(function () {
+      if(!activePanel())return
+      panel('meta-clan','<h2>'+safeClanName(m.clanName)+'</h2><p>De clanborden zijn niet bereikbaar.</p><button onclick="Meta.raid()">Clanbaas · lokale stand</button><button onclick="Meta.clan()">Opnieuw proberen</button><button id="leaveClan">Clan verlaten</button>')
+      $('#leaveClan').onclick=()=>{leaveClan();clanPanel()}
     })
   }
   function paintClan(m, book) {
       if (book.name && book.name !== m.clanName && m.clanRole !== 'leader') {
-        m.clanName = book.name
+        m.clanName = safeClanName(book.name)
         if (typeof save === 'function') save()
       }
       var pid = clanPid()
       var t = clanTotals(book, pid)
-      var ready = !t.claimed && (t.stars >= 1 || t.donations >= 2)
+      var ready = m.clanWeekPaid!==book.week && !t.claimed && (t.stars >= 1 || t.donations >= 2)
       panel(
         'meta-clan',
-        '<h2>' + (book.name || m.clanName) + '</h2><div class="strip">Code ' + m.clanId + ' · ' + (m.clanRole === 'leader' ? 'Leider' : 'Lid') + '<br>Week ' + book.week + '</div><p>De telling staat niet op je telefoon. Twee prikborden houden haar wereldwijd gelijk. Een bericht leeft 12 uur en wordt alleen opnieuw geplaatst als het ouder is dan 6 uur.</p>' + (book.unsure ? '<p>Eén bord antwoordt nu niet. Er wordt niets nieuws weggeschreven tot de telling klopt.</p>' : '') + '<p>Donaties: <strong>' + t.donations + '</strong><br>Oorlogssterren: <strong>' + t.stars + '</strong><br>Clankist: <strong>' + t.gold + '</strong> goud</p><button class="gold" id="donateClan">Doneer 40 goud</button><button id="warClan">Oorlogsaanval</button>' + (ready ? '<button class="gold" id="claimClan">Haal de weekbeloning</button>' : '<p>' + (t.claimed ? 'Jij hebt de weekbeloning al gehaald.' : 'Eén ster of twee donaties in het gedeelde geheugen opent de beloning.') + '</p>') + '<button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
+        '<h2>' + safeClanName(book.name || m.clanName) + '</h2><div class="strip">Code ' + m.clanId + ' · ' + (m.clanRole === 'leader' ? 'Leider' : 'Lid') + '<br>Week ' + book.week + '</div><p>De openbare clanborden bewaren berichten 12 uur. Gebruik geen persoonsgegevens.</p><button class="gold" onclick="Meta.raid()">Vecht tegen de clanbaas</button><button onclick="Meta.clan()">Vernieuw stand</button><p>Deel je code om samen te spelen.</p>' + (book.unsure ? '<p>Eén bord antwoordt nu niet. Er wordt niets nieuws weggeschreven tot de telling klopt.</p>' : '') + '<p>Donaties: <strong>' + t.donations + '</strong><br>Oorlogssterren: <strong>' + t.stars + '</strong><br>Clankist: <strong>' + t.gold + '</strong> goud</p><button class="gold" id="donateClan">Doneer 40 goud</button><button id="warClan">Oorlogsaanval</button>' + (ready ? '<button class="gold" id="claimClan">Haal de weekbeloning</button>' : '<p>' + (t.claimed || m.clanWeekPaid===book.week ? 'Jij hebt de weekbeloning al gehaald.' : 'Eén ster of twee donaties in het gedeelde geheugen opent de beloning.') + '</p>') + '<button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
       )
       var d = document.getElementById('donateClan')
       if (d) d.onclick = function () {
@@ -3661,7 +3822,6 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       var w = document.getElementById('warClan')
       if (w) w.onclick = function () {
         window.ffWar = true
-        if (typeof watchClanWar === 'function') watchClanWar()
         if (dlg.open) dlg.close()
         launch('normal')
       }
@@ -3669,6 +3829,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       if (c) c.onclick = function () {
         c.disabled = true
         addClanEvent(m.clanId, { kind: 'claim', n: 1 }, m.clanName).then(function (next) {
+          if(m.clanWeekPaid===book.week||book.week!==ffWeekKey())return; m.clanWeekPaid=book.week
           credit({gold:80,gems:5})
           if (typeof save === 'function') save()
           paintClan(m, next)
@@ -3805,7 +3966,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         '<div class="modeGrid" style="grid-template-columns:1fr 1fr">' +
         '<button class="gold" onclick="Meta.chests()"><strong>Kisten</strong><small>Cyclus</small></button>' +
         '<button onclick="Meta.season()"><strong>Seizoen</strong><small>Beloningspad</small></button>' +
-        '<button onclick="Meta.clan()"><strong>Clan</strong><small>' + ((profile.meta && profile.meta.clanName) || 'Geen') + '</small></button>' +
+        '<button onclick="Meta.clan()"><strong>Clan</strong><small>' + ((profile.meta && safeClanName(profile.meta.clanName)) || 'Geen') + '</small></button>' +
         '<button onclick="Meta.shop()"><strong>Dagwinkel</strong><small>Rotatie</small></button>' +
         '<button onclick="Meta.arenas()"><strong>Arena\'s</strong><small>10 niveaus</small></button>' +
         '<button onclick="Meta.tournament()"><strong>Beker</strong><small>Lokale reeks</small></button>' +
@@ -3844,6 +4005,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
       seasonPanel()
     },
     clan: clanPanel,
+    raid:raidPanel,endRaid,
     shop: shopPanel,
     buyDeal: (i) => {
       const loot=buyDeal(i)
@@ -4278,7 +4440,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
         '<button onclick="MetaPlus.road()"><strong>Trofeeënroute</strong><small>Mijlpalen</small></button>' +
         '<button onclick="MetaPlus.challenge()"><strong>Bekerreeks</strong><small>Win zeven keer</small></button>' +
         '<button onclick="Meta.clan()"><strong>Clan</strong><small>' +
-        (profile.meta.clanName || 'Geen') +
+        (safeClanName(profile.meta.clanName) || 'Geen') +
         '</small></button>' +
         '<button onclick="Meta.shop()"><strong>Dagwinkel</strong><small>Rotatie</small></button>' +
         '<button onclick="MetaPlus.practice()"><strong>Oefenen</strong><small>Zonder rank-risk</small></button>' +
@@ -4838,6 +5000,7 @@ function storyBook(){
 }
 function n4(i){const v=document.createElement('canvas');v.width=v.height=108;const g=v.getContext('2d');cine={n:i};sprite(g,'B',54,108,108,-1);return v.toDataURL()}
 const sb=document.createElement('button');sb.innerHTML='<span class="ffIco">📖</span><span class="ffLb">Verhaal</span>';sb.style.cssText='position:absolute;right:2%;bottom:17%;z-index:5';sb.onclick=storyBook;$('#home').append(sb)
+sb.id='ffTales'
 const _launch=launch
 launch=function(m,i=current()){
  if(m!=='campaign')return _launch(m)
@@ -5165,6 +5328,7 @@ function tidyHomeChrome(){
   if(meer && dock){ meer.style.cssText=''; if(meer.nextSibling!==dock) dock.parentNode.insertBefore(meer, dock); }
 }
 const fb=document.createElement('button');fb.innerHTML='<span class="ffIco">⚒</span><span class="ffLb">Smederij</span>';fb.style.cssText='position:absolute;left:3%;top:12%;z-index:5';fb.onclick=forge;$('#home').append(fb)
+fb.id='ffSmith'
 tidyHomeChrome()
 // ---------- Talen: nl + en, zh, hi, es, fr, ar ----------
 const L6=['en','zh','hi','es','fr','ar'],sys=(navigator.languages?.[0]||navigator.language||'en').slice(0,2)
@@ -6179,7 +6343,7 @@ if(typeof reset==="function"){
   reset=function(){
     try{
       var st=typeof stage==="number"?stage:-1;
-      if(expedition<0&&st>=0 && st!==lastSt && !(typeof sandbox!=="undefined"&&sandbox)){
+      if(!clanRun&&expedition<0&&st>=0 && st!==lastSt && !(typeof sandbox!=="undefined"&&sandbox)){
         lastSt=st;
         var nm=(typeof stages!=="undefined"&&stages[st])?stages[st]:("Level "+(st+1));
         showLevelBanner(nm, "");
@@ -7901,7 +8065,7 @@ window.showLevelTransition = showLevelTransition;
 var _origReset = typeof reset==="function" ? reset : null;
 if(_origReset){
   window.reset = function(){
-    if(drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level " + ((typeof stage!=="undefined"?stage:0)+1);
+    if(clanRun||drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level " + ((typeof stage!=="undefined"?stage:0)+1);
     try{ if(typeof stages!=="undefined" && stages[stage]) title = stages[stage]; }catch(e){}
     showLevelTransition(title, "Bereid je voor…");
     ffSfx.levelUp();
@@ -10324,4 +10488,130 @@ footer:has(#ffCall:not([hidden])) #hint{visibility:hidden}
 #ffNodeLayer .ffNodeCore{width:42px;height:42px;box-sizing:border-box}
 #ffNodeLayer .ffSecret{box-sizing:border-box;min-height:0!important}
 </style>
+<style>
+body main #home.landing:not([hidden]){display:block!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;touch-action:pan-y!important;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)!important;scroll-padding-block:12px}
+#home.landing:after{display:none!important}
+#home.landing[hidden]{display:none!important}
+dialog[open]:not(#film){overflow-wrap:anywhere}
+</style>
+<script>// The menu uses its own layout. Older game screens keep their original controls and event handlers.
+;(()=>{
+ const home=document.getElementById('home')
+ if(!home||!home.attachShadow)return
+ const root=home.attachShadow({mode:'open'})
+ const css=document.createElement('style'),main=document.createElement('main')
+ css.textContent="*{box-sizing:border-box;min-width:0}\nmain{width:min(100%,520px);margin:auto;min-height:100%;display:flex;flex-direction:column;gap:12px;padding:8px clamp(10px,4vw,22px) 14px;color:#fff4d6;font:600 16px/1.35 system-ui,sans-serif;overflow-wrap:anywhere;white-space:normal;text-align:center;letter-spacing:normal}\nmain>*{flex:none}\nbutton{color:inherit;font:inherit;line-height:1.35;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;cursor:pointer;border:1px solid #7694b7;border-radius:16px;background:linear-gradient(#203d63,#10213f);box-shadow:inset 0 1px #ffffff38,0 3px 6px #02091665;min-height:48px;padding:12px 10px;display:grid;align-content:center;justify-items:center;gap:5px;width:100%;touch-action:manipulation}\nbutton:hover,button:focus-visible{border-color:#ffe6a1;outline:2px solid #ffdc84;outline-offset:1px}\nbutton:active{filter:brightness(.91)}\nh1,h2,p{margin:0}\nh1,h2{font:bold clamp(28px,8.5vw,43px)/1.16 Georgia,serif;color:#ffdf91;text-shadow:0 2px 3px #050c21,0 3px 10px #000}\nh2{font-size:26px}\nsmall{font:600 13px/1.4 system-ui;color:#d0e7ff;display:block}\nheader,nav,.pair,.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:10px}\nheader{grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr))}\nheader button{background:#071a34f2;text-align:left;border-color:#cfaa68;padding:9px 12px;font-size:14px;align-content:center}\nheader span{font-variant-numeric:tabular-nums}\nprogress{display:block;width:100%;height:8px;appearance:none;border:0;background:#030d22;border-radius:6px;overflow:hidden}\nprogress::-webkit-progress-bar{background:#030d22}\nprogress::-webkit-progress-value{background:linear-gradient(90deg,#27bfca,#a2f9ed)}\nprogress::-moz-progress-bar{background:#70dbde}\n.wallet{grid-template-columns:repeat(auto-fit,minmax(min(100%,48px),1fr));align-items:center;text-align:center;color:#ffdb78}\n.wallet span+span{color:#8ce6ff}\n.title{padding:clamp(8px,2vh,28px) 0}\n.title small{color:#fff3c9;letter-spacing:.13em;text-shadow:0 1px 5px #000}\n.space{flex:1 0 clamp(16px,11vh,125px)}\n.story{background:linear-gradient(115deg,#102a50fa,#10354ef5);border:2px solid #f3cb76;grid-template-columns:min(23%,74px) minmax(0,1fr);align-items:center;gap:14px;text-align:left;padding:13px}\n.story img{width:100%;height:auto;aspect-ratio:1;object-fit:contain}\n.story div{width:100%;display:grid;gap:4px}\n.story strong,.gold{font:bold 20px/1.24 Georgia,serif}\n.story small{color:#ffdc8a}\n.gold{background:linear-gradient(#ffe49d,#eab04f);color:#32220c;border:2px solid #fff0bc}\nnav{grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:8px}\nnav button{font-size:14px;padding:10px 4px}\nnav img{width:34px;height:34px;object-fit:contain}\n.event{background:#123d47;border-color:#61cfc6}\n.event small{color:#b9f4e3}\n.choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr))}\n.choices button{min-height:62px;font-size:15px}\n.group{background:#071730eb;border:1px solid #6884a2;border-radius:18px;padding:12px;display:grid;gap:12px}\n.group small{font-size:14px}\n.back{width:auto;justify-self:start;align-self:start;padding:9px 16px}\n@media(max-height:690px){main{gap:9px}.title{padding:0}.space{flex-basis:8px}.story{padding:9px}.story img{max-width:54px}.pair button{padding:9px 6px}}\n@media(max-width:305px){nav{grid-template-columns:1fr}.story{grid-template-columns:1fr}.story img{display:none}}\n.stack header,.stack nav,.stack .pair,.stack .choices,.stack button{grid-template-columns:minmax(0,1fr);gap:12px}\n.stack button,.stack strong,.stack small,.stack h1,.stack h2{line-height:1.55;word-break:break-word}\n.stack .space,.stack img{display:none}\n.stack button{padding:14px 8px}"
+ root.append(css,main)
+ home.classList.add('landing')
+ let page='start',last=''
+ const press=id=>()=>document.getElementById(id)?.click()
+ // Measure painted content, including each wrapped text line, after layout and font changes.
+ function conflicts(){
+   const boxes=[]
+   for(const node of main.querySelectorAll('span,small,h1,h2,strong,img,progress')){
+     const parent=(node.closest('button')||node.parentElement).getBoundingClientRect()
+     const range=document.createRange()
+     range.selectNodeContents(node)
+     const rects=node.matches('img,progress')?node.getClientRects():range.getClientRects()
+     for(const r of rects){
+       if(!r.width||!r.height)continue
+       if(r.left<parent.left-1||r.right>parent.right+1||r.bottom>parent.bottom+1||r.top<parent.top-1)return true
+       for(const [prev,b] of boxes){
+         if(prev!==node&&Math.min(b.right,r.right)-Math.max(b.left,r.left)>1&&Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1)return true
+       }
+       boxes.push([node,r])
+     }
+   }
+   return main.scrollWidth>main.clientWidth+1
+ }
+ let frame=0
+ function verify(){
+   cancelAnimationFrame(frame)
+   frame=requestAnimationFrame(()=>{
+    if(home.hidden||!main.clientWidth)return
+    if(conflicts())main.classList.add('stack')
+   })
+ }
+ if(window.ResizeObserver)new ResizeObserver(verify).observe(main)
+ document.fonts?.ready.then(verify)
+ window.addEventListener('resize',()=>{main.classList.remove('stack');verify()})
+ window.ffMenuFits=()=>!!main.clientWidth&&!conflicts()
+ function render(next=page){
+  if(!art)return
+  const change=page!==next
+  page=next
+  const m=Meta.ensureMeta(),e=eventState(),slots=m.slots||[]
+  const ready=slots.filter(s=>s&&s.state==='ready').length
+  const key=[page,profile.xp,profile.coins,realm.gems,current(),storyFinished(),e.day,e.count,e.claimed,ready,slots.filter(Boolean).length,m.clanName,$('#taskText').textContent,$('#ffBell')?.textContent,$('#ffSoundBtn')?.textContent].join('|')
+  if(last===key)return
+  last=key
+  main.classList.remove('stack')
+  main.replaceChildren()
+  function el(parent,type,text,cls){
+   const n=document.createElement(type)
+   if(text!=null)n.textContent=text
+   if(cls)n.className=cls
+   parent.append(n);return n
+  }
+  function button(parent,label,action,cls,detail){
+   const b=el(parent,'button',null,cls);b.type='button';b.onclick=action
+   if(label)el(b,'span',label)
+   if(detail)el(b,'small',detail)
+   return b
+  }
+  function group(title,items){
+   const block=el(main,'section',null,'group')
+   el(block,'h2',title)
+   const grid=el(block,'div',null,'choices')
+   for(const [label,action,detail] of items)button(grid,label,action,'',detail)
+  }
+  if(page==='start'){
+   const bar=el(main,'header')
+   const account=button(bar,'Level '+rank(),press('account'))
+   const xp=el(account,'progress');xp.max=100;xp.value=profile.xp%100
+   xp.setAttribute('aria-label',xp.value+' van 100 XP')
+   const wallet=button(bar,null,treasure,'wallet')
+   el(wallet,'span','● '+profile.coins);el(wallet,'span','◆ '+realm.gems)
+   wallet.setAttribute('aria-label','Schatkamer · '+profile.coins+' goud · '+realm.gems+' kristallen')
+   const title=el(main,'div',null,'title')
+   el(title,'h1','Fablefang')
+   el(title,'small',current()<18?'DE BRIEF VAN MORGEN':'DE VERLOREN DAG')
+   el(main,'div',null,'space')
+   const story=button(main,null,campaign,'story')
+   const pic=el(story,'img');pic.src=$('#storyArt').src;pic.alt=''
+   const words=el(story,'div')
+   el(words,'small',storyFinished()?'Beide boeken voltooid':'Verhaal · Hoofdstuk '+(current()+1))
+   el(words,'strong',storyFinished()?'Speel de finale opnieuw':stages[current()])
+   const play=el(main,'div',null,'pair')
+   button(play,'Strijd',()=>render('fight'),'gold')
+   button(play,'Wereldkaart',()=>window.showProgressMap())
+   button(main,e.title,eventsPanel,'event',e.claimed?'Dagprijs ontvangen · Bekijk je clan':e.count>=e.goal?'Dagprijs ophalen':'Vandaag · '+e.count+' / '+e.goal)
+   const nav=el(main,'nav')
+   for(const [label,action,id] of [['Helden',press('collection'),'cardsArt'],['Clan',Meta.clan,'cupArt'],['Meer',()=>render('more'),'questArt']]){
+    const b=button(nav,null,action)
+    const img=el(b,'img');img.src=$('#'+id).src;img.alt=''
+    el(b,'span',label)
+   }
+  }else{
+   button(main,'‹ Hoofdmenu',()=>render('start'),'back')
+   if(page==='fight'){
+    button(main,'Kasteelduel',press('classic'),'gold')
+    group('Tegen spelers',[['Online ladder',press('ranked')],['Duel met code',press('onlineBtn')],['Samen · 2 tegen 2',press('duo')],['Clanbaas',Meta.raid]])
+    group('Uitdagingen',[['Kristalsprint',press('rush')],['Weekuitdaging',press('draft')],['Oefenen',press('practiceDoor')],['Spelschool',schoolMenu]])
+   }else{
+    group('Mijn avontuur',[[ready?'Kist openen':'Kisten',Meta.chests,slots.filter(Boolean).length+' van 4 plekken bezet'],['Markt',press('store')],[$('#taskText').textContent,missions],['Trofeeën',press('pathBtn'),profile.cups+' trofeeën'],['Smederij',press('ffSmith')],['Verhalenboek',press('ffTales')],['Seizoenspas',()=>window.showBattlePass()],['Spelschool',schoolMenu]])
+    const settingsItems=[['Instellingen',press('prefs')],['Berichten',press('ffBell'),$('#ffBell')?.getAttribute('aria-label')]]
+    if($('#ffSoundBtn'))settingsItems.push(['Geluid',()=>{$('#ffSoundBtn').click();render()},$('#ffSoundBtn').textContent])
+    if($('#ffAdminGear'))settingsItems.push(['Beheer',press('ffAdminGear')])
+    group('Spel',settingsItems)
+   }
+  }
+  verify()
+  if(change){home.scrollTop=0;main.querySelector('button')?.focus({preventScroll:true})}
+ }
+ window.ffRefreshLanding=()=>render()
+ if(art)render()
+ setInterval(()=>{if(!home.hidden&&!dlg.open&&art)render()},1500)
+})()
+</script>
 </html>
