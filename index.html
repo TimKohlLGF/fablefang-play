@@ -4178,7 +4178,7 @@ setInterval(()=>{
 const jingle=id=>[0,1,2].forEach(k=>ac&&tone(note(THEMES[level][1],(id*(k+2))%9,523),.1,'triangle',.2,ac.currentTime+.08+k*.07))
 function announce(t){
  say(t);seq([523,784,1047],.07,.2,'square',.16)
- if(mode2<2&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='nl-NL';u.rate=1.1;u.pitch=1.2;speechSynthesis.speak(u)}
+ if(mode2<2&&window.ffSpeak)window.ffSpeak(t)
 }
 document.addEventListener('pointerdown',wake,true)
 document.addEventListener('click',e=>{wake();if(e.target.closest?.('button'))sfx.tap()},true)
@@ -4413,14 +4413,11 @@ function score(mood,bar){
  if(mood!=='tension')[0,1].forEach(k=>tone(hz(THEME[(bar*2+k)%8]+(mood==='triumph'?3:0)),1.5,mood==='triumph'?'square':'triangle',mood==='triumph'?.12:.25,t+k*1.5,0,musBus))
 }
 // ---------- Vertelstem: de oude tovenaar ----------
-function wizard(text,done,locale=LANG){
- if(mode2>1||!window.speechSynthesis)return
- speechSynthesis.cancel()
- const u=new SpeechSynthesisUtterance(text),v=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(locale==='nl'?'nl':'en'))
- u.voice=['Daniel','Arthur','Google UK English Male','George','Ryan'].map(n=>v.find(x=>x.name.includes(n))).find(Boolean)||v.find(x=>x.lang==='en-GB')||v[0]||null
- u.lang=u.voice?.lang||(locale==='nl'?'nl-NL':'en-GB');u.pitch=.6;u.rate=.8;u.onend=done;wizard.keep=u;speechSynthesis.speak(u)
+function wizard(text,done){
+ if(mode2>1){done&&done();return}
+ if(window.ffSpeak){window.ffSpeak(text,done);return}
+ done&&done()
 }
-window.speechSynthesis?.getVoices()
 // ---------- Bioscoopscènes ----------
 const GRADE=['#ffcf6a','#7fc4ff','#ff6a3d','#9b8cff','#ffb347','#c3a6ff'],AIR=['#9be36a','#ffffff','#ff8a3c','#e8ffa0','#ffd98a','#ffffff']
 function hourDial(g,x,y,r,t,count,scene){
@@ -4468,7 +4465,7 @@ function play(i,part,done,preview=false){
  film.innerHTML='<canvas width="720" height="1080" aria-label="Verhaalfilm"></canvas><p aria-live="polite"></p><button id="nx">Verder</button> <button id="sk">Overslaan</button>'
  const g=film.querySelector('canvas').getContext('2d'),text=film.querySelector('p')
  const soft=document.createElement('canvas');soft.width=96;soft.height=54;soft.getContext('2d').drawImage(bg[n],0,0,96,54)
- const stop=()=>{if(!open)return;open=false;window.speechSynthesis?.cancel();film.close();done?.()}
+ const stop=()=>{if(!open)return;open=false;window.ffStopVoice&&window.ffStopVoice();film.close();done?.()}
  const begin=()=>{const q=shots[k],line=L[q.k];start=performance.now();spoken=0;bar=0;nextBar=0
   text.textContent=i>=18||LANG==='nl'?line:E[q.k];wake();noise(1,500,.25)
   wizard(text.textContent.replace(/'/g,'’'),()=>spoken=performance.now(),i>=18?'nl':LANG)}
@@ -4480,7 +4477,8 @@ function play(i,part,done,preview=false){
   const now=performance.now(),t=(now-start)/1000,q=shots[k],m=motion?1:0,ease=1-(1-Math.min(1,t/1.4))**3*m
   if(now>nextBar){score(q.mood,bar++);nextBar=now+3000}
   const long=Math.max(6,L[q.k].length/13)
-  if((spoken&&now-spoken>1100&&t>4)||t>long+(mode2>1||!window.speechSynthesis?0:7)){nextShot();if(open)requestAnimationFrame(frame);return}
+  if(window.ffVoicePlaying){requestAnimationFrame(frame);return}
+  if((spoken&&now-spoken>900&&t>3.2)||t>long){nextShot();if(open)requestAnimationFrame(frame);return}
   g.save();g.drawImage(soft,-600,0,1920,1080);g.fillStyle='#000a';g.fillRect(0,0,720,1080);g.translate(-472,186);g.scale(1.3,1.3);g.beginPath();g.rect(363,0,554,544);g.clip()
   if(d[4]==='s'&&t<1.4&&m)g.translate(Math.sin(t*55)*9*(1.4-t),Math.cos(t*47)*5)
   const close=q.cam!=='wide',z=(close?1.35:1.05)+t*.012*m,pan=(q.cam==='low'?-1:1)*t*7*m
@@ -5520,7 +5518,7 @@ function heroFilm(i){
  const U=UNI[i-BASE],nl=TALE[i-BASE][0],en=TALE[i-BASE][1],T=tier(i),w=Math.floor(CAST.find(r=>r[0]===i)[1]/3),start=performance.now();let open=true,next=0,bar=0,hit=false
  film.innerHTML='<canvas width="720" height="1080" aria-label="Heldenfilm"></canvas><p></p><button id="sk">Sluiten</button>'
  const g=film.querySelector('canvas').getContext('2d'),text=film.querySelector('p'),line=LANG==='nl'?nl:en
- const stop=()=>{open=false;window.speechSynthesis?.cancel();film.close()}
+ const stop=()=>{open=false;window.ffStopVoice&&window.ffStopVoice();film.close()}
  film.querySelector('#sk').onclick=stop;film.oncancel=e=>{e.preventDefault();stop()}
  if(!film.open)film.showModal();wake();wizard(line)
  ;(function frame(){
@@ -7849,79 +7847,124 @@ console.log("Voice lines to record:", window.FF_VOICE_LINES);
 </script>
 
 <script>
-/* Complete natural Dutch + English voice integration */
+/* Opgenomen stemmen. Geen robotstem. Bestanden: voices/<slug>.mp3 of het Expo-pakket. */
 (function(){
 "use strict";
 try{
-var voiceBase = "voices/";
-var voiceMap = {
-  welcome: "welcome_full_nl.mp3",
-  storyIntro: "story_intro_nl.mp3",
-  storyMika: "story_mika_nl.mp3",
-  storySeal: "story_seal_nl.mp3",
-  tapMap: "tap_map_nl.mp3",
-  stage1: "stage01_full_nl.mp3",
-  stage2: "stage02_full_nl.mp3",
-  stage3: "stage03_full_nl.mp3",
-  stage4: "stage04_full_nl.mp3",
-  stage5: "stage05_full_nl.mp3",
-  win: "win_nl.mp3",
-  lose: "lose_nl.mp3",
-  newLevel: "new_level_nl.mp3",
-  mana: "mana_nl.mp3",
-  tower: "tower_nl.mp3",
-  epic: "epic_nl.mp3",
-  duel: "duel_nl.mp3",
-  voss: "hero_voss_nl.mp3",
-  hint1: "hint01_nl.mp3",
-  hint2: "hint02_nl.mp3"
+function slug(text){
+ var t=String(text||"").toLowerCase().replace(/['’"]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+/,"").replace(/-+$/,"");
+ return t.slice(0,90);
+}
+var KEYS={
+ welcome:slug("Welkom bij Fablefang, de Verloren Dag.")+".mp3",
+ storyIntro:slug("Kies je helden en betreed de arena.")+".mp3",
+ tapMap:slug("Tik op de kaart om je reis te zien.")+".mp3",
+ win:slug("Je hebt gewonnen. De kist is van jou.")+".mp3",
+ lose:slug("Verloren. Probeer het opnieuw met een betere strategie.")+".mp3",
+ newLevel:slug("Nieuw level ontgrendeld op de wereldkaart.")+".mp3",
+ mana:slug("Je mana vult zich. Zet je eerste kaart!")+".mp3",
+ tower:slug("De toren staat onder vuur!")+".mp3",
+ epic:slug("Een epic held is verschenen in de winkel.")+".mp3",
+ duel:slug("Lokaal duel gestart. Wacht op je tegenstander.")+".mp3"
 };
-
-function playVoice(key){
-  return; /* stemmen staan niet in deze testbuild */
-  var file = voiceMap[key];
-  if(!file) return;
-  try{
-    var a = new Audio(voiceBase + file);
-    a.volume = 0.75;
-    a.play().catch(function(){});
-  }catch(e){}
+var audio=null, token=0;
+function el(){
+ if(!audio){
+  audio=document.createElement("audio");
+  audio.setAttribute("playsinline","true");
+  audio.setAttribute("webkit-playsinline","true");
+  audio.preload="auto";
+  audio.style.cssText="position:absolute;width:0;height:0;opacity:0;pointer-events:none";
+  (document.body||document.documentElement).appendChild(audio);
+ }
+ return audio;
 }
-window.playVoice = playVoice;
-
-// Level start voices
-var _origReset = typeof reset === "function" ? reset : null;
-if(_origReset){
-  window.reset = function(){
-    var st = (typeof stage !== "undefined" ? stage : 0);
-    var key = "stage" + (st+1);
-    if(voiceMap[key]) playVoice(key);
-    else playVoice("newLevel");
-    return _origReset.apply(this, arguments);
-  };
+function unlock(){
+ var a=el();
+ if(a.dataset.armed) return;
+ a.dataset.armed="1";
+ a.src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+ var p=a.play();
+ var done=function(){ if(window.ffVoicePlaying) return; try{ a.pause(); }catch(e){} };
+ if(p&&p.then) p.then(done).catch(done);
+ else done();
 }
-
-// Win / Lose
-if(typeof win === "function"){
-  var _w = win; window.win = function(){ playVoice("win"); return _w.apply(this,arguments); };
+document.addEventListener("pointerdown", unlock, true);
+function resolve(file){
+ if(!file) return "";
+ var map=window.FF_VOICE_URI||{};
+ if(map[file]) return map[file];
+ var base=String(file).split("/").pop();
+ if(map[base]) return map[base];
+ if(window.FF_VOICE_PACKED) return "";
+ return "voices/"+base;
 }
-if(typeof lose === "function"){
-  var _l = lose; window.lose = function(){ playVoice("lose"); return _l.apply(this,arguments); };
+function candidates(text){
+ var man=window.FF_VOICE_MANIFEST||{};
+ var list=[];
+ if(man[text]) list.push(man[text]);
+ var s=slug(text);
+ if(man[s]) list.push(man[s]);
+ list.push(s+".mp3");
+ var seen={};
+ return list.filter(function(f){ if(!f||seen[f]) return false; seen[f]=1; return true; });
 }
-
-// Welcome + story on home
-setTimeout(function(){
-  var home = document.getElementById("home");
-  if(home && !home.hidden){
-    playVoice("welcome");
-    setTimeout(function(){ playVoice("storyIntro"); }, 3200);
-  }
-}, 1000);
-
-console.log("[Fablefang] full natural voice set integrated");
+function stopVoice(){
+ token++;
+ window.ffVoicePlaying=false;
+ if(audio){ try{ audio.pause(); }catch(e){} }
+}
+window.ffStopVoice=stopVoice;
+function playUrl(url,done,fail){
+ if(!url){ (fail||done)&&(fail||done)(); return; }
+ var mine=++token;
+ var a=el();
+ window.ffVoicePlaying=true;
+ var finished=false;
+ function finish(ok){
+  if(finished||mine!==token) return;
+  finished=true;
+  window.ffVoicePlaying=false;
+  if(ok) done&&done(); else (fail||done)&&(fail||done)();
+ }
+ a.onended=function(){ finish(true); };
+ a.onerror=function(){ finish(false); };
+ try{ a.pause(); }catch(e){}
+ a.volume=0.92;
+ a.src=url;
+ var started=a.play();
+ if(started&&started.catch) started.catch(function(){ finish(false); });
+}
+function playFile(file,done){
+ var url=resolve(file);
+ if(!url){ done&&done(); return; }
+ playUrl(url,done);
+}
+function ffSpeak(text,done){
+ text=String(text||"").replace(/'/g,"’").trim();
+ if(!text){ done&&done(); return; }
+ var files=candidates(text), i=0;
+ function next(){
+  if(i>=files.length){ done&&done(); return; }
+  var url=resolve(files[i++]);
+  if(!url){ next(); return; }
+  playUrl(url,done,next);
+ }
+ next();
+}
+window.ffSpeak=ffSpeak;
+window.playVoice=function(key){ playFile(KEYS[key]||key, null); };
+window.ffVoiceSlug=slug;
+if(!window.FF_VOICE_PACKED){
+ fetch("voices/manifest.json").then(function(r){ return r.ok?r.json():null; }).then(function(j){
+  if(j&&typeof j==="object") window.FF_VOICE_MANIFEST=j.lines||j;
+ }).catch(function(){});
+}
+console.log("[Fablefang] opgenomen stemmen klaar");
 }catch(err){ console.error(err); }
 })();
 </script>
+
 
 <script>
 /* High-end luxury polish */
