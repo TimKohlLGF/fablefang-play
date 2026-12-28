@@ -356,7 +356,10 @@ html.ffLand main,html.ffLand #loading,html.ffLand dialog{display:none!important}
 <button id="classic">Kasteelduel <span>90 sec</span></button>
 <button id="rush">Kristalsprint <span>30 sec</span></button>
 </div>
-<button id="draft">Spelmodi <span>7 modi</span></button>
+<div class="ffDuo">
+<button id="draft">Uitdaging <span>Deze week</span></button>
+<button id="duo">2v2 <span>Met een vriend</span></button>
+</div>
 <button id="onlineBtn">Tegen iemand <span>Code</span></button>
 <div id="daily"></div>
 </div>
@@ -465,9 +468,120 @@ function journey(){
  const here=$('.step.here'),listEl=$('.routeList')
  if(listEl)listEl.scrollTop=here?.offsetTop?Math.max(0,here.offsetTop-72):rank()>36?listEl.scrollHeight:0
 }
+function ffWeekNum(){
+ var d=new Date(), t=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()))
+ var day=t.getUTCDay()||7
+ t.setUTCDate(t.getUTCDate()+4-day)
+ var y0=new Date(Date.UTC(t.getUTCFullYear(),0,1))
+ return Math.ceil((((t-y0)/86400000)+1)/7)
+}
+function ffWeekKey(){return new Date().getUTCFullYear()+'-W'+ffWeekNum()}
 function modes(){
- panel('modes','<h2>Spelmodi</h2>'+progressPanel()+'<div class="modeGrid"><button class="gold" onclick="typeof Meta!==\'undefined\'?Meta.hub():road()"><strong>Arena & seizoen</strong><small>Kisten · clan · winkel</small><b>Clash-stijl ›</b></button>'+games.map(([id,n,r,d],k)=>id==='normal'||id==='rush'?'':('<button '+(rank()<r?'disabled':'onclick="startMode('+k+')"')+'><strong>'+n+'</strong><small>'+d+'</small><b>'+(rank()<r?'Level '+r+' · nog '+(100*(r-1)-profile.xp)+' XP':'Speel ›')+'</b></button>')).join('')+'</div>')
- dlg.className='wide'
+ var list=[2,3,4,5,6,7,8], k=list[ffWeekNum()%list.length], g=games[k], locked=rank()<g[2]
+ panel('modes','<h2>Uitdaging van de week</h2><p>De ladder is altijd het kasteelduel: eerst de kristallen, daarna de toren. Er is geen tweede regelsysteem. Deze week komt er één twist bij. Volgende week wisselt die.</p><div class="strip"><strong>'+g[1]+'</strong><br>'+g[3]+'</div>'+(locked?'<p>Deze uitdaging opent op level '+g[2]+'.</p>':'<button class="gold" onclick="startMode('+k+')">Speel de uitdaging</button>')+'<button onclick="dlg.close()">Terug</button>')
+}
+var ffAlly={on:false,code:'',me:'',host:false,es:null,mate:'',mana:6,sent:false,timer:null}
+function stopAlly(){
+ ffAlly.on=false
+ if(ffAlly.timer){clearInterval(ffAlly.timer);ffAlly.timer=null}
+ if(ffAlly.es){try{ffAlly.es.close()}catch(e){} ffAlly.es=null}
+}
+function postAlly(obj){
+ var relay=(typeof RELAYS!=='undefined'&&RELAYS[0])||'https://ntfy.envs.net'
+ fetch(relay+'/fablefang-duo-'+String(ffAlly.code).toLowerCase(),{method:'POST',body:JSON.stringify(obj),headers:{'Content-Type':'text/plain'}}).catch(function(){})
+}
+function allyPlay(id,lane){
+ if(!ffAlly.host||typeof spawn!=='function'||typeof stats==='undefined') return
+ var cost=stats[id][1]|0
+ if((ffAlly.mana|0)<cost) return
+ ffAlly.mana-=cost
+ var keep=mana[0]
+ spawn(0,id,lane)
+ mana[0]=keep
+ notice=(ffAlly.mate||'Je vriend')+' zet '+stats[id][0]+' in'
+ expiry=elapsed+1.6
+}
+function listenAlly(){
+ if(ffAlly.es){try{ffAlly.es.close()}catch(e){}}
+ var relay=(typeof RELAYS!=='undefined'&&RELAYS[0])||'https://ntfy.envs.net'
+ var es=new EventSource(relay+'/fablefang-duo-'+String(ffAlly.code).toLowerCase()+'/sse')
+ ffAlly.es=es
+ es.onmessage=function(ev){
+  var data,msg
+  try{data=JSON.parse(ev.data)}catch(e){return}
+  if(!data||data.event!=='message'||!data.message) return
+  try{msg=JSON.parse(data.message)}catch(e){return}
+  if(!msg||msg.id===ffAlly.me||msg.from===ffAlly.me) return
+  if(Date.now()-(msg.ts||0)>20000 && msg.t!=='go' && msg.t!=='end') return
+  if(ffAlly.host && msg.t==='join'){
+    ffAlly.mate=msg.name||'Vriend'
+    postAlly({t:'go', id:ffAlly.me, name:'Gastheer', ts:Date.now()})
+    if(dlg.open) dlg.close()
+    launch('normal')
+    ffAlly.mana=6; ffAlly.sent=false
+    notice='2v2 · '+ffAlly.mate+' vecht mee aan jouw kant'
+    expiry=elapsed+3
+  }
+  if(ffAlly.host && msg.t==='play') allyPlay(msg.card|0, msg.lane|0)
+  if(!ffAlly.host && msg.t==='go'){ffAlly.mate=msg.name||'Gastheer'; allyPad()}
+  if(!ffAlly.host && msg.t==='state'){var el=document.getElementById('ffAllyStat'); if(el) el.textContent='Blauw '+(msg.hp?msg.hp[0]:'?')+' · Rood '+(msg.hp?msg.hp[1]:'?')+' · jouw mana '+(msg.mana|0)}
+  if(!ffAlly.host && msg.t==='end'){
+    stopAlly()
+    if(msg.win){profile.coins=(profile.coins|0)+40; if(typeof save==='function') save()}
+    panel('ff-allyend','<h2>'+(msg.win?'Jullie winnen':'Jullie verliezen')+'</h2><p>Zelfde kasteelregels. '+(msg.win?'+40 goud voor het duo.':'Het rode duo hield stand.')+'</p><button class="gold" onclick="goHome()">Hoofdmenu</button>')
+  }
+ }
+}
+function allyPad(){
+ var ids=(typeof team==='function'?team():profile.order).filter(function(id){return profile.lv[id]}).slice(0,4)
+ if(!ids.length) ids=profile.order.slice(0,4)
+ var pick=-1
+ panel('ff-allypad','<h2>2v2 · jij vecht mee</h2><p id="ffAllyStat">Verbonden. Kies een kaart en dan een pad. Jullie delen het blauwe kasteel.</p><div class="modeGrid">'+ids.map(function(id){return '<button type="button" data-card="'+id+'"><strong>'+stats[id][0]+'</strong><small>'+stats[id][1]+' mana</small></button>'}).join('')+'</div><div class="modeGrid" style="grid-template-columns:1fr 1fr 1fr"><button type="button" data-lane="0">Boven</button><button type="button" data-lane="1">Midden</button><button type="button" data-lane="2">Onder</button></div><button type="button" id="ffAllyStop">Stop</button>')
+ document.querySelectorAll('[data-card]').forEach(function(b){b.onclick=function(){pick=+b.dataset.card; var s=document.getElementById('ffAllyStat'); if(s) s.textContent=stats[pick][0]+' gekozen. Tik een pad.'}})
+ document.querySelectorAll('[data-lane]').forEach(function(b){b.onclick=function(){if(pick<0) return; postAlly({t:'play', card:pick, lane:+b.dataset.lane, from:ffAlly.me, ts:Date.now()}); var s=document.getElementById('ffAllyStat'); if(s) s.textContent=stats[pick][0]+' onderweg.'; pick=-1}})
+ var stop=document.getElementById('ffAllyStop'); if(stop) stop.onclick=function(){stopAlly(); dlg.close()}
+}
+function startAlly(code,asHost){
+ code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)
+ if(code.length<4) return
+ stopAlly()
+ ffAlly.on=true; ffAlly.code=code; ffAlly.me=Math.random().toString(36).slice(2,8); ffAlly.host=!!asHost; ffAlly.mate=''; ffAlly.mana=6; ffAlly.sent=false
+ panel('ff-allywait','<h2>2v2</h2><p id="ffAllyWait">'+(asHost?'Wachten tot je vriend deze code invult.':'Zoeken naar je vriend…')+'</p><div class="strip">'+code+'</div><p>Zelfde regels als de ladder. Jullie delen het blauwe kasteel, rood is het andere duo.</p><button type="button" id="ffAllyStop">Stop</button>')
+ var stop=document.getElementById('ffAllyStop'); if(stop) stop.onclick=function(){stopAlly(); dlg.close()}
+ listenAlly()
+ postAlly({t:asHost?'host':'join', id:ffAlly.me, name:asHost?'Gastheer':'Vriend', ts:Date.now()})
+ ffAlly.timer=setInterval(function(){
+  if(!ffAlly.on) return
+  if(ffAlly.host){
+    ffAlly.mana=Math.min(10,(ffAlly.mana||0)+1)
+    if(typeof hp!=='undefined' && hp) postAlly({t:'state', id:ffAlly.me, hp:[hp[0],hp[1]], mana:ffAlly.mana|0, ts:Date.now()})
+    if(typeof over!=='undefined' && over && !ffAlly.sent){
+      ffAlly.sent=true
+      postAlly({t:'end', id:ffAlly.me, win:hp[1]<=0||hp[0]>hp[1], ts:Date.now()})
+    }
+  }else if(!ffAlly.mate){
+    postAlly({t:'join', id:ffAlly.me, name:'Vriend', ts:Date.now()})
+  }
+ },2000)
+}
+function openAlly(){
+ var code=(typeof freshCode==='function'?freshCode(6):Math.random().toString(36).slice(2,8).toUpperCase())
+ panel('ff-ally','<h2>2v2</h2><p>De haak voor vrienden. Zelfde kasteelregels: eerst de kristallen, daarna de toren. Jij en een vriend delen het blauwe kasteel.</p><div class="strip">'+code+'</div><button class="gold" type="button" id="ffAllyHost">Wacht op je vriend</button><p>Of typ de code van je vriend</p><p><input id="ffAllyIn" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;font-size:1.4em;letter-spacing:.2em;text-align:center;border-radius:10px;border:2px solid #efc06e;background:#0c1c34;color:#ffdf89"></p><button type="button" id="ffAllyJoin">Meedoen</button><button type="button" onclick="dlg.close()">Terug</button>')
+ document.getElementById('ffAllyHost').onclick=function(){startAlly(code,true)}
+ document.getElementById('ffAllyJoin').onclick=function(){startAlly(document.getElementById('ffAllyIn').value,false)}
+}
+function watchClanWar(){
+ var timer=setInterval(function(){
+  if(!window.ffWar){clearInterval(timer);return}
+  if(typeof over==='undefined'||!over||typeof hp==='undefined') return
+  window.ffWar=false
+  clearInterval(timer)
+  var m=profile.meta; if(!m) return
+  if(m.warWeek!==ffWeekKey()){m.warWeek=ffWeekKey(); m.warStars=0; m.donations=0; m.clanGold=0; m.warClaimed=''}
+  var won=hp[1]<=0||hp[0]>hp[1]
+  if(won){m.warStars=(m.warStars|0)+1; profile.coins=(profile.coins|0)+40}
+  if(typeof save==='function') save()
+ },400)
 }
 function startMode(i){
  let g=games[i];if(!g||rank()<g[2])return
@@ -1166,9 +1280,9 @@ function setupMenu(){
  motion=!(profile.trim??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
  document.body?.classList.toggle('trim',!motion)
  dlg.onclose=()=>{if(!$('#home').hidden)homeData()};$('#rush').onclick=()=>launch('rush')
- $('#classic').onclick=()=>launch('normal');$('#draft').onclick=modes;if($('#onlineBtn'))$('#onlineBtn').onclick=()=>typeof onlineHub==='function'?onlineHub():modes()
+ $('#classic').onclick=()=>launch('normal');$('#draft').onclick=modes;if($('#duo'))$('#duo').onclick=function(){if(typeof openAlly==='function')openAlly()};if($('#onlineBtn'))$('#onlineBtn').onclick=()=>typeof onlineHub==='function'?onlineHub():modes()
  $('#collection').onclick=()=>{slot=filterRole=-1;book()};$('#store').onclick=market
- rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel.</p><p><strong>Heldenlevel · 1 tot 15</strong><br>Tot level 5 is elke stap +6% leven en aanval, daarna +1%. Level 15 is 34% sterker dan level 1. Dat is niet genoeg om een lage kaart kapot te slaan. De juiste klasse geeft +65% en weegt zwaarder. In het verhaal geldt hetzelfde: eerst de kristallen van dat hoofdstuk, daarna het kasteel. Een baas versla je op het middenpad. Het wapen in de smederij loopt tot 10 en verandert alleen het metaal van de achttien basishelden. Hun kracht komt van kaartlevel 1 tot 15.</p><p><strong>Keuzeduel</strong><br>Vanaf level 2 kies je acht keer één held. Rood krijgt telkens de ander. Beide teams spelen op level 1, zonder gouden bonus. De overige kasteelregels blijven gelden.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
+ rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel.</p><p><strong>Heldenlevel · 1 tot 15</strong><br>Tot level 5 is elke stap +6% leven en aanval, daarna +1%. Level 15 is 34% sterker dan level 1. Dat is niet genoeg om een lage kaart kapot te slaan. De juiste klasse geeft +65% en weegt zwaarder. In het verhaal geldt hetzelfde: eerst de kristallen van dat hoofdstuk, daarna het kasteel. Een baas versla je op het middenpad. Het wapen in de smederij loopt tot 10 en verandert alleen het metaal van de achttien basishelden. Hun kracht komt van kaartlevel 1 tot 15.</p><p><strong>Eén ladder</strong><br>Keuzeduel, Manastorm, Belegering, Spreukenstrijd, Gouden treffer, Legioen en de Kampioensproef zijn geen eigen ladder. Elke week is er één uitdaging. De kasteelregels blijven staan. In 2v2 deel je het blauwe kasteel met een vriend. Een clan is een weekoorlog en donaties, niet alleen een naam.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
  $('#prefs').onclick=settings
  homeData()
 }
@@ -2766,40 +2880,107 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     panel('meta-season', html)
   }
 
+  function createClan(name){
+    name = String(name || '').trim().slice(0, 20)
+    if (name.length < 3) return false
+    const m = ensureMeta()
+    if (!m) return false
+    var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', id = ''
+    for (var i = 0; i < 6; i++) id += alphabet[(Math.random() * alphabet.length) | 0]
+    m.clanName = name
+    m.clanId = id
+    m.clanRole = 'leader'
+    m.donations = 0
+    m.warStars = 0
+    m.clanGold = 0
+    m.warWeek = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
+    m.warClaimed = ''
+    if (typeof save === 'function') save()
+    return true
+  }
+  function joinClan(code){
+    code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+    if (code.length < 4) return false
+    const m = ensureMeta()
+    if (!m) return false
+    m.clanId = code
+    m.clanName = 'Clan ' + code
+    m.clanRole = 'member'
+    m.warWeek = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
+    if (typeof save === 'function') save()
+    return true
+  }
+  function leaveClan(){
+    const m = ensureMeta()
+    if (!m) return
+    m.clanName = ''
+    m.clanId = ''
+    m.clanRole = ''
+    m.donations = 0
+    m.warStars = 0
+    m.clanGold = 0
+    if (typeof save === 'function') save()
+  }
+  function rollClanWeek(m){
+    var w = typeof ffWeekKey === 'function' ? ffWeekKey() : ''
+    if (m.warWeek !== w) {
+      m.warWeek = w
+      m.donations = 0
+      m.warStars = 0
+      m.clanGold = 0
+      m.warClaimed = ''
+    }
+  }
   function clanPanel() {
     const m = ensureMeta()
+    if (!m) return
+    rollClanWeek(m)
     if (m.clanName) {
+      var claimed = m.warClaimed === m.warWeek
+      var ready = !claimed && ((m.warStars | 0) >= 1 || (m.donations | 0) >= 2)
       panel(
         'meta-clan',
-        '<h2>' +
-          m.clanName +
-          '</h2><div class="strip">Rol: ' +
-          (m.clanRole === 'leader' ? 'Leider' : 'Lid') +
-          ' · ID ' +
-          m.clanId +
-          '</div><p>Donaties deze week: ' +
-          (m.donations | 0) +
-          '<br>Clan-oorlog sterren: ' +
-          (m.warStars | 0) +
-          '</p><p>Online clan-chat en oorlogen volgen wanneer de server actief is. Lokaal kun je al een clan oprichten voor je profiel.</p><button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
+        '<h2>' + m.clanName + '</h2><div class="strip">Code ' + m.clanId + ' · ' + (m.clanRole === 'leader' ? 'Leider' : 'Lid') + '<br>Week ' + (m.warWeek || '') + '</div><p>Dit is de reden om deze week online te zijn. Doneer goud of win een oorlogsaanval. Dezelfde kasteelregels.</p><p>Donaties: <strong>' + (m.donations | 0) + '</strong><br>Oorlogssterren: <strong>' + (m.warStars | 0) + '</strong><br>Clankist: <strong>' + (m.clanGold | 0) + '</strong> goud</p><button class="gold" id="donateClan">Doneer 40 goud</button><button id="warClan">Oorlogsaanval</button>' + (ready ? '<button class="gold" id="claimClan">Haal de weekbeloning</button>' : '<p>' + (claimed ? 'Weekbeloning al gehaald.' : 'Win 1 oorlog of doneer 2 keer voor de weekbeloning.') + '</p>') + '<button id="leaveClan">Clan verlaten</button><button onclick="Meta.hub()">Terug</button>'
       )
-      const b = document.getElementById('leaveClan')
-      if (b)
-        b.onclick = () => {
-          leaveClan()
-          clanPanel()
-        }
+      var d = document.getElementById('donateClan')
+      if (d) d.onclick = function () {
+        if ((profile.coins | 0) < 40) { d.textContent = 'Te weinig goud'; return }
+        profile.coins -= 40
+        m.donations = (m.donations | 0) + 1
+        m.clanGold = (m.clanGold | 0) + 40
+        if (typeof save === 'function') save()
+        clanPanel()
+      }
+      var w = document.getElementById('warClan')
+      if (w) w.onclick = function () {
+        window.ffWar = true
+        if (typeof watchClanWar === 'function') watchClanWar()
+        if (dlg.open) dlg.close()
+        launch('normal')
+      }
+      var c = document.getElementById('claimClan')
+      if (c) c.onclick = function () {
+        m.warClaimed = m.warWeek
+        profile.coins = (profile.coins | 0) + 80
+        if (typeof realm !== 'undefined') realm.gems = (realm.gems | 0) + 5
+        if (typeof save === 'function') save()
+        clanPanel()
+      }
+      var b = document.getElementById('leaveClan')
+      if (b) b.onclick = function () { leaveClan(); clanPanel() }
     } else {
       panel(
         'meta-clan',
-        '<h2>Clan</h2><p>Richt een clan op (3–20 tekens). Later koppelbaar aan de online-server.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><button onclick="Meta.hub()">Terug</button>'
+        '<h2>Clan</h2><p>Een clan is een weekoorlog en donaties, niet alleen een naam. Vrienden typen dezelfde code.</p><p><input id="clanName" maxlength="20" placeholder="Clan-naam" style="width:90%;padding:10px;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button class="gold" id="makeClan">Oprichten</button><p><input id="clanCode" maxlength="6" placeholder="CODE" style="width:70%;padding:10px;letter-spacing:.2em;text-align:center;border-radius:10px;border:1px solid #7691ad;background:#0c1c34;color:#fff"></p><button id="joinClanBtn">Deelnemen met code</button><button onclick="Meta.hub()">Terug</button>'
       )
-      const b = document.getElementById('makeClan')
-      if (b)
-        b.onclick = () => {
-          const n = document.getElementById('clanName')?.value || ''
-          if (createClan(n)) clanPanel()
-        }
+      var make = document.getElementById('makeClan')
+      if (make) make.onclick = function () {
+        if (createClan(document.getElementById('clanName')?.value || '')) clanPanel()
+      }
+      var join = document.getElementById('joinClanBtn')
+      if (join) join.onclick = function () {
+        if (joinClan(document.getElementById('clanCode')?.value || '')) clanPanel()
+      }
     }
   }
 
