@@ -4477,8 +4477,7 @@ function play(i,part,done,preview=false){
   const now=performance.now(),t=(now-start)/1000,q=shots[k],m=motion?1:0,ease=1-(1-Math.min(1,t/1.4))**3*m
   if(now>nextBar){score(q.mood,bar++);nextBar=now+3000}
   const long=Math.max(6,L[q.k].length/13)
-  if(window.ffVoicePlaying){requestAnimationFrame(frame);return}
-  if((spoken&&now-spoken>900&&t>3.2)||t>long){nextShot();if(open)requestAnimationFrame(frame);return}
+  if(!window.ffVoicePlaying&&((spoken&&now-spoken>650&&t>1.5)||t>long)){nextShot();if(open)requestAnimationFrame(frame);return}
   g.save();g.drawImage(soft,-600,0,1920,1080);g.fillStyle='#000a';g.fillRect(0,0,720,1080);g.translate(-472,186);g.scale(1.3,1.3);g.beginPath();g.rect(363,0,554,544);g.clip()
   if(d[4]==='s'&&t<1.4&&m)g.translate(Math.sin(t*55)*9*(1.4-t),Math.cos(t*47)*5)
   const close=q.cam!=='wide',z=(close?1.35:1.05)+t*.012*m,pan=(q.cam==='low'?-1:1)*t*7*m
