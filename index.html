@@ -1560,65 +1560,71 @@ function trackCard(b,i,id){
  b.onpointercancel=b.onlostpointercapture=clearDrag
 }
 function swingOf(cd){
- if(!(cd<=1&&cd>=.52)) return {lunge:0,rot:0,sx:1,sy:1,swing:0}
- const t=(1-cd)/.48
- let lunge,rot,sx,sy,swing
- if(t<.28){
-  const e=t/.28,s=e*e*(3-2*e)
-  lunge=-9*s;rot=-.2*s;sx=1+.06*s;sy=1-.05*s;swing=s*.3
- }else if(t<.5){
-  const e=Math.min(1,(t-.28)/.22),s=1-Math.pow(1-e,3)
-  lunge=-9+42*s;rot=-.2+.5*s;sx=1.06-.14*s;sy=.95+.1*s;swing=.3+.7*s
- }else{
-  const e=Math.min(1,(t-.5)/.5),s=e*e*(3-2*e)
-  lunge=33*(1-s);rot=.3*(1-s);sx=.92+.08*s;sy=1.05-.05*s;swing=Math.max(0,1-s)
- }
- return {lunge,rot,sx,sy,swing}
+ if(!(cd<=1&&cd>=.4)) return {lunge:0,rot:0,sx:1,sy:1,swing:0}
+ const t=(1-cd)/.6
+ const wind=Math.exp(-Math.pow((t-.16)/.11,2))
+ const hit=Math.exp(-Math.pow((t-.4)/.12,2))
+ return {lunge:-12*wind+40*hit,rot:-.24*wind+.46*hit,sx:1+.07*wind-.1*hit,sy:1-.06*wind+.08*hit,swing:Math.min(1,wind*.4+hit)}
 }
 function paintHero(u,t,small){
  let x=(u.prev??u.x)*(1-mix)+u.x*mix,y=ys[u.l],size=small?154:Math.min(126,260/ratio)
  let dir=u.side?-1:1,walking=motion&&u.walk&&u.ice<=0
- let visAge=u.age-(1-(typeof mix==='number'?mix:1))/60
- let speed=stats[u.id][4]||60
- let phase=visAge*Math.max(6.2,speed/10)+u.id*1.7
  let nowT=typeof t==='number'?t:0
- let dtv=Math.min(.05,Math.max(0.008,nowT-(u._vt==null?nowT:u._vt)))
+ let dtv=u._vt==null?1/60:Math.min(.05,Math.max(0,nowT-u._vt))
  u._vt=nowT
- let follow=1-Math.exp(-dtv*16)
+ if(u.viewX==null)u.viewX=x
+ if(motion&&dtv){
+  const k=140,dmp=2*Math.sqrt(k)
+  u.viewV=(u.viewV||0)+((x-u.viewX)*k-(u.viewV||0)*dmp)*dtv
+  u.viewX+=u.viewV*dtv
+ }else u.viewX=x
+ let px=u.viewX
+ let visAge=u.age-(1-(typeof mix==='number'?mix:1))/60
+ let speed=Math.abs(u.vx||stats[u.id][4]||60)
+ let phase=visAge*Math.max(5.4,Math.min(13,speed/9))+u.id
+ let follow=dtv?1-Math.exp(-dtv*8):0
  u.gait=(u.gait||0)+((walking?1:0)-(u.gait||0))*follow
  let gait=motion?u.gait:0
- if((u.hit||0)>(u._seenHit||0)+.012)u._recoil=.34
+ if((u.hit||0)>(u._seenHit||0)+.012)u._recoil=.42
  u._seenHit=u.hit||0
  if(u._recoil)u._recoil=Math.max(0,u._recoil-dtv)
- let hk=u._recoil?u._recoil/.34:0
- let hitP=hk>0?Math.sin((1-hk)*Math.PI)*(0.35+0.65*hk):0
+ let hk=u._recoil?u._recoil/.42:0
+ let hitP=hk>0?Math.sin(hk*Math.PI)*hk:0
  let atk=motion&&u.ice<=0?swingOf(u.cd):{lunge:0,rot:0,sx:1,sy:1,swing:0}
- let bob=Math.sin(phase),lift=0
- if(motion&&u.ice<=0)lift=gait*bob*bob*13+(1-gait)*(1-Math.min(1,atk.swing))*Math.sin(visAge*2.05+u.id)*1.8
- let lean=gait*.12+bob*gait*.04+atk.rot-hitP*.14
- let appear=motion?1-(1-Math.min(1,u.age*4.2))**3:1
- let dx=x+dir*(atk.lunge-hitP*30)
- c.fillStyle='rgba(18,8,28,'+(0.28+gait*.16-lift*.008).toFixed(3)+')'
- c.beginPath();c.ellipse(x,y+22,Math.max(30,52-lift*.85),16-Math.min(6,lift*.2),0,0,7);c.fill()
- c.lineWidth=6;c.strokeStyle=u.ice>0?'#abffff':colors[u.side];c.beginPath();c.ellipse(x,y+18,51,13,0,0,7);c.stroke()
+ let plant=Math.cos(phase*2)
+ let lift=0
+ if(motion&&u.ice<=0)lift=gait*(1-plant)*.5*9+(1-gait)*(1-atk.swing)*Math.sin(visAge*1.7+u.id)*1.3
+ let lean=Math.max(-.2,Math.min(.22,(u.vx||0)/420))+atk.rot-hitP*.1
+ let appear=motion?1-(1-Math.min(1,u.age*3.4))**3:1
+ let dx=px+dir*(atk.lunge-hitP*22)
+ let foot=1-Math.min(1,lift/9)
+ c.fillStyle='rgba(10,6,18,'+(0.22+foot*gait*.2).toFixed(3)+')'
+ c.beginPath();c.ellipse(px,y+23,34+foot*16,11+foot*3,0,0,7);c.fill()
+ c.lineWidth=5;c.strokeStyle=u.ice>0?'#abffff':colors[u.side];c.globalAlpha=.85
+ c.beginPath();c.ellipse(px,y+19,48,12,0,0,7);c.stroke();c.globalAlpha=1
  c.save()
+ c.imageSmoothingEnabled=true
+ if(c.imageSmoothingQuality)c.imageSmoothingQuality='high'
  c.translate(dx,y+24*ratio-lift)
- c.scale(dir*appear*atk.sx*(1+hitP*.07),ratio*appear*atk.sy*(1-hitP*.11))
- c.rotate(lean+(gait?Math.sin(phase*.5)*gait*.045:0))
+ let sx=atk.sx*(1-gait*plant*.03+hitP*.05)
+ let sy=atk.sy*(1+gait*plant*.035-hitP*.08)
+ c.scale(dir*appear*sx,ratio*appear*sy)
+ c.rotate(lean+gait*Math.sin(phase)*.03)
  const body=frame=>{
   if(u.boss&&level>=4){let w=size*1.35;pose(c,18+level-4,frame,-w/2,-w,w)}
   else if(u.boss){let w=size*1.38;c.save();c.scale(-1,1);c.drawImage(art[25+level],-w/2,-w,w,w);c.restore()}
   else pose(c,u.id,frame,-size/2,-size,size)
  }
  if(!motion||u.ice>0) body(u.ice>0?0:-1)
- else if(atk.swing>.08){
-  let a=Math.min(1,atk.swing/.45)
-  if(a<1){c.save();c.globalAlpha*=1-a;body(gait>.4?1:0);c.restore()}
-  c.save();c.globalAlpha*=Math.max(a,.35);body(atk.swing<.62?2:3);c.restore()
+ else if(atk.swing>.2){
+  let a=Math.min(1,(atk.swing-.2)/.45)
+  if(a<.92){c.save();c.globalAlpha*=1-a;body(0);c.restore()}
+  c.save();c.globalAlpha*=Math.max(.4,a);body(atk.swing>.72?3:2);c.restore()
  }else{
-  let w=gait*(.5+.5*Math.sin(phase));w=w*w*(3-2*w)
-  c.save();c.globalAlpha*=1-w*.92;body(0);c.restore()
-  if(w>.04){c.save();c.globalAlpha*=w;body(1);c.restore()}
+  let s=Math.sin(phase),edge=Math.max(0,1-Math.abs(s)*5)
+  let main=s>0?1:0
+  if(edge>.04&&gait>.35){c.save();c.globalAlpha*=edge*gait;body(1-main);c.restore()}
+  c.save();c.globalAlpha*=1-edge*gait*.85;body(gait>.2?main:0);c.restore()
  }
  if(u.star){
   c.strokeStyle='#ffdc59';c.lineWidth=4;c.globalAlpha=.85
@@ -1626,19 +1632,19 @@ function paintHero(u,t,small){
   c.fillStyle='#ffda47';c.beginPath()
   for(let j=0;j<10;j++){let a=j*.628-1.57,r=j%2?7:16;c.lineTo(size*.39+Math.cos(a)*r,-size*.8+Math.sin(a)*r)}c.fill()
  }
- if(motion&&u.age<.5){
-  c.globalAlpha=Math.max(0,1-u.age*2);c.lineWidth=5;c.strokeStyle=u.star?'#ffdc59':colors[u.side]
-  c.beginPath();c.ellipse(0,-u.age*size*2,size*.55,18,0,0,7);c.stroke()
+ if(motion&&u.age<.45){
+  c.globalAlpha=Math.max(0,1-u.age*2.2);c.lineWidth=5;c.strokeStyle=u.star?'#ffdc59':colors[u.side]
+  c.beginPath();c.ellipse(0,-u.age*size*1.6,size*.5,16,0,0,7);c.stroke()
  }
  if(u.ice>0){c.fillStyle='#a5faff80';c.beginPath();c.moveTo(-44,0);c.lineTo(-56,-76);c.lineTo(0,-size);c.lineTo(56,-76);c.lineTo(44,0);c.fill()}
- if(hitP>.25){c.globalAlpha=hitP*.35;c.fillStyle='#fff';c.fillRect(-size*.35,-size*.85,size*.7,size*.75)}
  c.restore()
- if(atk.swing>.12&&stats[u.id][6]!==1){
-  c.save();c.translate(dx+dir*atk.lunge*.4,y-40*ratio);c.scale(dir,ratio)
-  c.strokeStyle=stats[u.id][7];c.lineWidth=10;c.globalAlpha=Math.min(1,atk.swing)* .85
-  c.beginPath();c.arc(0,0,76,-1.15,1.05);c.stroke();c.lineWidth=4;c.strokeStyle='#fffcde';c.stroke();c.restore()
+ if(atk.swing>.35&&stats[u.id][6]!==1){
+  c.save();c.translate(dx,y-36*ratio);c.scale(dir,ratio);c.lineCap='round'
+  c.strokeStyle=stats[u.id][7];c.lineWidth=8;c.globalAlpha=Math.min(.8,atk.swing)
+  c.beginPath();c.arc(dir*8,0,64,-1,.9);c.stroke()
+  c.lineWidth=3;c.strokeStyle='#fff6d2';c.stroke();c.restore()
  }
- bar(x,y-(size*(u.boss?1.38:1)-10)*ratio,u.boss?150:85,u.boss?15:10,u.h/u.max,u.ice>0?'#abffff':colors[u.side])
+ bar(px,y-(size*(u.boss?1.38:1)-10)*ratio,u.boss?150:85,u.boss?15:10,u.h/u.max,u.ice>0?'#abffff':colors[u.side])
 }
 let lastSiege=[-1,-1],atlas=null,lite=false,scenery=null,sceneKey=''
 function background(w,h){
@@ -1909,13 +1915,13 @@ function update(dt){magic(dt);
  if(u.walk){
  let gap=Math.min(999,...units.filter(w=>w.side===u.side&&w.l===u.l&&dir*(w.x-u.x)>0).map(w=>Math.abs(w.x-u.x)))
  let target=dir*s[4]*(u.root?0:u.slow?.6:1)
- u.vx=(u.vx||0)+(target-(u.vx||0))*Math.min(1,dt*9)
+ u.vx=(u.vx||0)+(target-(u.vx||0))*(1-Math.exp(-dt*5.5))
  let step=u.vx*dt,room=Math.max(0,gap-72)
  if(Math.abs(step)>room)step=Math.sign(step||dir)*room
  u.x+=step
  }else{
- u.vx=(u.vx||0)*(1-Math.min(1,dt*11))
- if(Math.abs(u.vx)>12)u.x+=u.vx*dt
+ u.vx=(u.vx||0)*(1-Math.min(1,dt*6))
+ if(Math.abs(u.vx)>6)u.x+=u.vx*dt
  else u.vx=0
  if(u.cd<=0){
  u.cd=1;let dmg=Math.round(s[3]*u.power);u.hits++;u.struck=u.age
