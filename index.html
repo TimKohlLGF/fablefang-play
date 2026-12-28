@@ -597,13 +597,14 @@ function openAlly(){
  document.getElementById('ffAllyJoin').onclick=function(){startAlly(document.getElementById('ffAllyIn').value,false)}
 }
 // Daily events reset at midnight UTC and use the same settlement as regular matches.
-let clanRun=null
+let clanRun=null,festivalMode=-1
+const specialRules=['Elk veroverd kristal geeft 2 mana.','Je lopers zijn 25% sneller in de sprint.','Beide kastelen beginnen met 180 leven.','Elke derde inzet geeft 2 mana terug.','Voss begint als extra koerier op pad 2.','Je runen laden drie keer zo snel op.','Elke wachter van je team begint met 20 schild.']
 const festivals=[
  ['De kristaljacht','Verover vijf kristallen in gevechten.',5,()=>duelLog[2]],
  ['De koeriersrace','Behaal 100 punten in één Kristalsprint.',100,()=>sprint?score:0],
  ['Vuur bij de poort','Win twee gevechten.',2,win=>+win],
  ['De grote optocht','Zet twaalf helden in.',12,()=>duelLog[0]],
- ['De verloren brief','Win een verhaalhoofdstuk. Opnieuw spelen telt ook.',1,win=>+(win&&stage>=0)],
+ ['De verloren brief','Win met Voss als extra koerier.',1,win=>+(win&&festivalMode===4)],
  ['Drie runen','Gebruik drie spreuken.',3,()=>duelLog[1]],
  ['De zilveren wacht','Speel drie gevechten uit.',3,()=>1]
 ]
@@ -612,7 +613,7 @@ function eventState(){
  const [title,rule,goal,gain]=festivals[index]
  if(meta.festival?.day!==date)meta.festival={day:date,count:0,claimed:false}
  const state=meta.festival
- return {day:date,title,rule,goal,gain,state,count:Math.min(goal,num(state.count)),claimed:!!state.claimed}
+ return {index,day:date,title,rule,goal,gain,state,count:Math.min(goal,num(state.count)),claimed:!!state.claimed}
 }
 function advanceEvent(win){
  if(sandbox||window.__practice||clanRun||expedition>=0||today!==day())return ''
@@ -620,7 +621,7 @@ function advanceEvent(win){
  if(e.claimed||e.count>=e.goal)return ''
  const n=num(e.gain(win))
  if(!n)return ''
- e.state.count=Math.min(e.goal,e.title===festivals[1][0]?Math.max(e.count,n):e.count+n)
+ e.state.count=Math.min(e.goal,e.index===1?Math.max(e.count,n):e.count+n)
  return '<br>'+e.title+' · '+e.state.count+' / '+e.goal+(e.state.count===e.goal?' · Dagprijs klaar!':'')
 }
 function claimFestival(date){
@@ -631,17 +632,28 @@ function claimFestival(date){
 }
 function eventsPanel(){
  const e=eventState()
- panel('events','<small>DAGEVENEMENT · '+e.day+'</small><h2>'+e.title+'</h2><p>'+e.rule+'</p><div class="strip">'+e.count+' / '+e.goal+meter(e.count,e.goal)+'</div><p>50 goud · 5 kristallen</p>'+
+ panel('events','<small>DAGEVENEMENT · '+e.day+'</small><h2>'+e.title+'</h2><p>'+e.rule+'</p><p>'+specialRules[e.index]+'</p><div class="strip">'+e.count+' / '+e.goal+meter(e.count,e.goal)+'</div><p>50 goud · 5 kristallen</p>'+
  (e.claimed?'<p>Dagprijs ontvangen</p>':e.count>=e.goal?'<button class="gold" id="ffCollectDay">Dagprijs ophalen</button>':'<button class="gold" id="ffEventGo">Speel nu</button>')+
  '<p>Elke dag om 00.00 UTC wisselt de opdracht. Speel de wedstrijd uit. Training en clanbazen tellen apart.</p><button onclick="missions()">Dagmissies</button><button onclick="Meta.raid()">Gezamenlijke eindbaas</button>')
  const claim=$('#ffCollectDay'),play=$('#ffEventGo')
  if(claim)claim.onclick=()=>{claimFestival(e.day);eventsPanel()}
- if(play)play.onclick=()=>{if(day()!==e.day)return eventsPanel();if(e.gain===festivals[4][3])campaign();else launch(e.gain===festivals[1][3]?'rush':'normal')}
+ if(play)play.onclick=()=>{if(day()!==e.day)return eventsPanel();goHome();festivalMode=e.index;launch(e.index===1?'rush':'normal')}
 }
 function safeClanName(value){
  return String(value||'').replace(/[<>&"'\u0000-\u001f]/g,'').trim().slice(0,20)
 }
 
+function setupFestival(){
+ if(festivalMode<0)return
+ if(festivalMode!==eventState().index||stage>=0||sandbox){festivalMode=-1;return}
+ if(festivalMode===2)hp=[180,180]
+ if(festivalMode===4){
+  const pool=mana[0]
+  spawn(0,0,1);mana[0]=pool;deployed[0]--;duelLog[0]--;units[0].guest=true
+ }
+ if(festivalMode===5)charge=100
+ notice=specialRules[festivalMode];expiry=4
+}
 function startMode(i){
  let g=games[i];if(!g||rank()<g[2])return
  if(g[0]==='draft')enterDraft();else launch(g[0])
@@ -1121,7 +1133,7 @@ function cardSheet(i){
  ensureColCss()
  let s=stats[i],r=cardRarity(i),info=shardInfo(i),owned=!!info.lv
  let html='<h2>'+heroName(i)+'</h2><img class="prize" src="'+heroArt(i).src+'" alt="" style="'+(owned?'':'filter:grayscale(1) brightness(.5)')+'"><div class="strip" style="border-color:'+RAR_COL[r]+'">'+RAR_NAME[r]+' · '+roles[s[6]]+' · '+s[1]+' mana'+(owned?' · level '+info.lv+'/'+HERO_CAP:' · niet gevonden')+'</div>'
- html+=signature(i)
+ html+=heroSignature(i)
  if(!owned)html+=i<unlock.length?'<p>Deze kaart staat nog op slot. Vanaf level '+unlock[i]+' ligt hij op de markt. Daarna groeit hij met scherven tot level 15.</p>':'<p>Deze held voegt zich bij je op level '+meetRank(i)+'. Hij begint op level 1 en groeit daarna met scherven tot 15.</p>'
  else{
   html+='<p>♥ '+Math.round(s[2]*heroMul(info.lv))+' leven · ⚔ '+Math.round(s[3]*heroMul(info.lv))+' aanval · ✦ '+s[4]+' snelheid</p>'
@@ -1420,7 +1432,7 @@ function cast(l){
  charge=sandbox?100:0;aim=false;notice='';hud()
 }
 function magic(dt){
- charge=sandbox?100:Math.min(100,charge+dt*(mode==='wizard'?10.2:3.4))
+ charge=sandbox?100:Math.min(100,charge+dt*(mode==='wizard'||festivalMode===5?10.2:3.4))
  for(let m of casts){
  m.t+=dt
  if(m.t>=.69&&!m.hit){
@@ -1517,12 +1529,13 @@ function launch(mode,chapter=current()){
  reset();buzz('tap')
 }
 function goHome(){
- clanRun=null;window.ffWar=false
+ clanRun=null;festivalMode=-1;window.ffWar=false
  drill=null;expedition=-1;document.body.classList.remove('ffDrill');$('#ffCall').hidden=true
  window.ffLan=false; window.__practice=window.__challenge=window.__tourney=false;
  if(dlg.open)dlg.close()
  stage=-1;drafting=sandbox=sprint=active=over=frozen=false
  $('#home').hidden=false;homeData()
+ window.ffLandingHome?.()
 }
 let rulesText
 function setupMenu(){
@@ -1591,7 +1604,7 @@ function settings(){
  $('#anim').onclick=()=>{profile.trim=motion;save();setupMenu();settings()}
  if(native)$('#vibes').onclick=()=>{profile.vibe=profile.vibe===false;save();buzz('tap');settings()}
  $('#ffNotify').onclick=function(){ if(window.ffToggleNews) window.ffToggleNews(settings) }
- $('#privacy').onclick=()=>panel('privacy','<h2>Privacy</h2><p>Fablefang bewaart helden, scores, instellingen, teams, goud, kristallen en campagnevoortgang op je apparaat. Er is geen verplicht spelaccount en geen advertentietracking. Optionele online-duels sturen alleen weergavenaam, trofeeën en zetten naar de matchmaking-server die jij kiest. Meldingen sturen alleen de tekst die een beheerder publiceert, als jij meldingen aanzet. Delen opent het deelmenu van je apparaat. Je kiest zelf de ontvanger.</p><p>De heldenmarkt gebruikt alleen verdiend goud en spelkristallen. In de winkelversie verwerkt de platformwinkel je betaling. RevenueCat gebruikt onder meer een anoniem app-ID, app- en apparaatinformatie en aankoopgegevens voor controle en herstel. Geen betaalkaartgegevens worden in het spel opgeslagen. De webdemo verwerkt geen betaling. Bij gebruik van de website verwerkt de hostingdienst verbindingsgegevens.</p><p>Vragen over gegevens of ondersteuning?<br>Support@timsapp.nl</p><button onclick="settings()">Terug</button>')
+ $('#privacy').onclick=()=>panel('privacy','<h2>Privacy</h2><p>Fablefang bewaart helden, scores, instellingen, teams, goud, kristallen en campagnevoortgang op je apparaat. Er is geen verplicht spelaccount en geen advertentietracking. Optionele online-duels sturen alleen weergavenaam, trofeeën en zetten naar de matchmaking-server die jij kiest. Een clan deelt de clannaam, spelercode, donaties, sterren en schade via openbare prikborden. Gebruik geen persoonsgegevens. Meldingen sturen alleen de tekst die een beheerder publiceert, als jij meldingen aanzet. Delen opent het deelmenu van je apparaat. Je kiest zelf de ontvanger.</p><p>De heldenmarkt gebruikt alleen verdiend goud en spelkristallen. In de winkelversie verwerkt de platformwinkel je betaling. RevenueCat gebruikt onder meer een anoniem app-ID, app- en apparaatinformatie en aankoopgegevens voor controle en herstel. Geen betaalkaartgegevens worden in het spel opgeslagen. De webdemo verwerkt geen betaling. Bij gebruik van de website verwerkt de hostingdienst verbindingsgegevens.</p><p>Vragen over gegevens of ondersteuning?<br>Support@timsapp.nl</p><button onclick="settings()">Terug</button>')
 }
 function comboCard(id){
  if(sandbox)return
@@ -1853,6 +1866,7 @@ function reset(){window.__ffAddon='';window.__ffBattleNoted=false;window.ffComeb
  if(stage>=0)startStage()
  callUntil=0;$('#ffCall').hidden=true
  if(drill)setupDrill()
+ setupFestival()
  $('#thumb').src=maps[level];$('#place').textContent=stage>=0?'H. '+(stage+1):'Lv '+matchRank;hand();hud()
 }
 function flyCard(el){
@@ -1904,6 +1918,8 @@ function spawn(side,id,l){
  if(!side&&window.__ffAddon==='arrow'&&s[6]===1){power*=1.12;window.__ffAddon=''}
  if(!side&&window.__ffAddon==='crown'){max=Math.round(max*1.08)}
  units.push({id,l,star,age:0,side,x:side?1272:264,h:max,max,power,hits:0,ice:0,cd:.25,hit:0,walk:true})
+ if(!side&&festivalMode===6&&s[6]===2)units.at(-1).ward=20
+ if(!side&&festivalMode===3&&duelLog[0]%3===0)mana[0]=Math.min(10,mana[0]+2)
  if(!side&&!over&&active)callout(id,voices[id])
  try{ if(!side&&window.ffSendSpawn) window.ffSendSpawn(id,l) }catch(e){}
 }
@@ -2027,7 +2043,7 @@ Vier tellen. Dan zwijgt de wereld.
 Voor elk pad valt er één ster.
 Schouder aan schouder. Zo dragen we de hemel.
 Ik heb morgen gezien. We waren er allemaal.`.split('\n')
-function signature(id){
+function heroSignature(id){
  const a=arsenal[id]
  return '<div class="ffSignature" style="--ink:'+a.color+'"><i>“'+voices[id]+'”</i><b>'+a.name+' · '+a.weapon+'</b>'+a.desc+'</div>'
 }
@@ -2286,7 +2302,7 @@ function update(dt){magic(dt);
  u.walk=!v&&Math.abs(end-u.x)>Math.min(s[5],155)
  if(u.walk){
  let gap=Math.min(999,...units.filter(w=>w.side===u.side&&w.l===u.l&&dir*(w.x-u.x)>0).map(w=>Math.abs(w.x-u.x)))
- let target=dir*s[4]*(u.root?0:u.slow?.6:1)
+ let target=dir*s[4]*(festivalMode===1&&!u.side?1.25:1)*(u.root?0:u.slow?.6:1)
  u.vx=(u.vx||0)+(target-(u.vx||0))*(1-Math.exp(-dt*5.5))
  let step=u.vx*dt,room=Math.max(0,gap-72)
  if(Math.abs(step)>room)step=Math.sign(step||dir)*room
@@ -2311,7 +2327,7 @@ function update(dt){magic(dt);
  ys.forEach((_,l)=>{
  let near=units.filter(u=>u.l===l&&Math.abs(u.x-768)<78)
  if(near.length&&near.every(u=>u.side===near[0].side)&&owners[l]!==near[0].side){
- owners[l]=near[0].side;burst(768,ys[l],colors[owners[l]]);if(!owners[l]){duelLog[2]++;buzz('hit');if(!sandbox)window.MetaPlus?.recordCrystal()}
+ owners[l]=near[0].side;burst(768,ys[l],colors[owners[l]]);if(!owners[l]){duelLog[2]++;if(festivalMode===0)mana[0]=Math.min(10,mana[0]+2);buzz('hit');if(!sandbox)window.MetaPlus?.recordCrystal()}
  }
  })
  hold=hold.map((h,i)=>owners.every(o=>o===i)?h+dt:0)
@@ -3500,9 +3516,11 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     if(state!==raidState())return false
     const live={}
     for(const r of reports)if(r.status==='fulfilled')mergeRaid(live,r.value)
+    // A public board cannot award participation to a player who never fought.
+    if(live[who])live[who]=Math.min(state.local,live[who])
     mergeRaid(state.scores,live)
     state.posted=Math.max(state.posted,live[who]||0)
-    state.local=Math.max(state.local,state.posted)
+
     save()
     if(!reports.some(r=>r.status==='fulfilled'))return false
     const scores={...state.scores}
@@ -3510,7 +3528,13 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     if(!damage)return true
     if((live[who]||0)>=damage&&Object.keys(scores).every(id=>live[id]>=scores[id]))return true
     scores[who]=damage
-    const body=JSON.stringify({t:'raid1',date:state.date,scores})
+    const outgoing={[who]:damage}
+    let sum=damage
+    for(const [id,n] of Object.entries(scores).sort((a,b)=>b[1]-a[1])){
+      if(sum>=raidTarget||Object.keys(outgoing).length>=100)break
+      if(id!==who){outgoing[id]=n;sum+=n}
+    }
+    const body=JSON.stringify({t:'raid1',date:state.date,scores:outgoing})
     const sent=await Promise.allSettled(clanRelays().map(base=>clanFetch(base+topic,{method:'POST',body,headers:{'Content-Type':'text/plain'}})))
     if(!sent.some(r=>r.status==='fulfilled'&&r.value.ok))return false
     mergeRaid(state.scores,scores)
@@ -5047,7 +5071,7 @@ draw=function(t){
  for(let j=0;j<3;j++)if(stage%3===2?j===1:stage%3===0?j===level%3:!(level%2)||j!==1)hourDial(c,X(ys[j]),Y(768),82,motion?elapsed:0,level,stage)
  }
  if(highlight>=0){const l=laneAt(dragX);c.fillStyle=mana[0]>=stats[deck[selected]][1]?'#27f5ff55':'#ff2a4350';c.fillRect(X(ys[l])-100,0,200,H)}
- for(let i=0;i<2;i++){const y=Y(i?1330:262);c.drawImage(art[16+i],345,y-105,210,210);bar(450,i?y+112:y-118,230,28,hp[i]/(drill&&i?66:300),colors[i]);label(hp[i]+'',450,i?y+113:y-117,30)}
+ for(let i=0;i<2;i++){const y=Y(i?1330:262);c.drawImage(art[16+i],345,y-105,210,210);bar(450,i?y+112:y-118,230,28,hp[i]/(drill&&i?66:festivalMode===2?180:300),colors[i]);label(hp[i]+'',450,i?y+113:y-117,30)}
  ys.forEach((wy,l)=>{c.drawImage(art[[19,20,18][owners[l]]],X(wy)-55,Y(768)-70+Math.sin(t*3+l)*4,110,110);bar(X(wy),Y(768)+48,70,7,1,colors[owners[l]])})
  for(const tw of towers){
   const x=X(ys[tw.l]),y=Y(tw.x),alive=tw.h>0;if(!alive&&tw.kind!=='tower')continue
@@ -5182,7 +5206,7 @@ function showWeapon(id,L){
  vault.style.setProperty('--color',color)
  vault.className='tier'+t
  vault.innerHTML='<header><button id="vPrev" aria-label="Vorige held">‹</button><div><small>'+labelsTier[t].toUpperCase()+'　/　'+heroName(id)+'</small><h2>'+hero+'</h2></div><button id="vNext" aria-label="Volgende held">›</button></header>'+
- '<canvas width="760" height="510" aria-label="Aanval van '+hero+'"></canvas><h3>'+arsenal[id].weapon+'</h3>'+signature(id)+'<div id="levels">'+MAT.map((m,j)=>'<button style="--metal:'+m[1]+'" data-lv="'+(j+1)+'">'+(j+1)+'</button>').join('')+'</div><div id="previewName"></div><small>Voorbeeld · wisselen kost niets</small><section id="smith"></section><p>'+(rare?TALE[id-BASE][0]:legends[id][1])+'</p><button id="vClose">Terug</button>'
+ '<canvas width="760" height="510" aria-label="Aanval van '+hero+'"></canvas><h3>'+arsenal[id].weapon+'</h3>'+heroSignature(id)+'<div id="levels">'+MAT.map((m,j)=>'<button style="--metal:'+m[1]+'" data-lv="'+(j+1)+'">'+(j+1)+'</button>').join('')+'</div><div id="previewName"></div><small>Voorbeeld · wisselen kost niets</small><section id="smith"></section><p>'+(rare?TALE[id-BASE][0]:legends[id][1])+'</p><button id="vClose">Terug</button>'
  const smith=vault.querySelector('#smith'),u=up(),level=gearLevel(id),own=has(id)
  smith.innerHTML=!own?'Deze held is nog niet van jou. De kaart komt bij je verzameling, niet via een tweede level.':level>=10?'Sterfang is het mooiste metaal. De kracht staat op de kaart: level '+(profile.lv[id]||1)+'/15.<br><button id="toCard">Naar de kaart</button>':'<b>Uiterlijk · '+MAT[level-1][0]+'</b><br>Het metaal siert de held. De kracht blijft kaartlevel '+(profile.lv[id]||1)+'/15.<br><button id="toCard">Naar de kaart</button>'
  var toCard=smith.querySelector('#toCard')
@@ -8823,7 +8847,7 @@ function showChoice(ov){
           '<span>' + esc(h.role) + '</span><span>◆ ' + h.mana + ' mana</span><span>♥ ' + h.hp + '</span><span>⚔ ' + h.atk + '</span><span>✦ ' + h.spd + '</span>' +
         '</div>' +
         '<div class="ffLore">' +
-          signature(h.id) +
+          heroSignature(h.id) +
           (h.story ? '<p class="dim">' + esc(h.story) + '</p>' : '') +
         '</div>' +
       '</div>' +
@@ -10610,6 +10634,7 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
   if(change){home.scrollTop=0;main.querySelector('button')?.focus({preventScroll:true})}
  }
  window.ffRefreshLanding=()=>render()
+ window.ffLandingHome=()=>render('start')
  if(art)render()
  setInterval(()=>{if(!home.hidden&&!dlg.open&&art)render()},1500)
 })()
