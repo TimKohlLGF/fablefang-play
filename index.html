@@ -424,13 +424,13 @@ let mode='normal',matchRank=1,matchDuration=90,firstBlood=false,warClock=0
 const games=[
  ['normal','Kasteelduel',1,'Pak eerst alle kristallen. Alleen dan kun je de toren slopen.'],
  ['rush','Kristalsprint',1,'Bezet minstens twee paden. Scoor 100 punten voor de dagbonus.'],
- ['draft','Keuzeduel',2,'Kies je team in acht rondes. De andere kaart gaat naar rood.'],
- ['storm','Manastorm',3,'Beide teams krijgen driemaal zoveel mana. Je hebt 60 seconden.'],
+ ['draft','Keuzeduel',2,'Kies acht keer een held. Beide teams spelen op level 1. Eerst alle kristallen, daarna de toren.'],
+ ['storm','Manastorm',3,'Driemaal zoveel mana, 60 seconden. Eerst alle kristallen, daarna de toren.'],
  ['siege','Belegering',5,'Eerst alle kristallen. Daarna telt alleen schade op de toren, en die is zwaarder.'],
- ['wizard','Spreukenstrijd',8,'Start met volle kracht. Je spreuk laadt drie keer zo snel op.'],
+ ['wizard','Spreukenstrijd',8,'Volle kracht en een snelle spreuk. Eerst alle kristallen, daarna de toren.'],
  ['sudden','Gouden treffer',11,'Eerst alle kristallen. Daarna beslist de eerste treffer op een toren.'],
- ['legion','Legioen',14,'Elke 12 seconden arriveert op hetzelfde pad voor beide teams een gratis versterking.'],
- ['champion','Kampioensproef',18,'Win met slechts 180 kasteelleven tegen een eliteleger. Dubbele winstbeloning in kristallen.']
+ ['legion','Legioen',14,'Elke 12 seconden een gratis versterking. Eerst alle kristallen, daarna de toren.'],
+ ['champion','Kampioensproef',18,'180 kasteelleven tegen een eliteleger. Eerst alle kristallen, daarna de toren.'],
 ]
 function prize(r){
  const namesAt=['Startteam · 8 helden','Volt op de markt · Keuzeduel','Nyx cadeau · Manastorm','IJsdal · Atlas op de markt','Belegering · 80 goud','Solara cadeau','Lavakloof · Kitsu op de markt','Spreukenstrijd · 80 goud','Leonis cadeau','Maantempel · Aqua op de markt','Gouden treffer · 80 goud','Shade cadeau','Zonnerijk · Suri op de markt','Legioen · 80 goud','120 goud','Sterrenhof · Aster op de markt','150 goud','Kampioensproef · 200 goud']
@@ -476,7 +476,7 @@ function startMode(i){
 function allowed(m){return m==='campaign'||m==='train'||games.some(g=>g[0]===m&&g[2]<=rank())}
 function campaign(){
  const i=current(),world=worldAt(i)
- panel('campaign','<small>'+(i<18?'BOEK I · DE BRIEF VAN MORGEN':'BOEK II · DE VERLOREN DAG')+'</small><h2>'+regionName(i)+'</h2>'+progressPanel()+'<div class="strip">Level '+rank()+' · '+stages[i]+'　'+stars(realm.stars[i])+'</div><div class="stageBanner" style="background-image:linear-gradient(90deg,#03142aef,#07152f30),url('+maps[world]+')"><div>'+chapterHints[i]+'</div><img src="'+heroArt(escort(i)[0]).src+'"></div><p><strong>'+objective(i)+'</strong><br>Bescherm je kasteel. Winst geeft 60 XP en verlies 35 XP.</p><div class="escort"><b>Hulp in dit gevecht</b>'+escort(i).map((id,k)=>'<div><img src="'+heroArt(id).src+'"><span>'+stats[id][0]+' · '+arsenal[id].name+'<br>Pad '+(1+escortLine(i,k))+' na '+(3+6*k)+' s</span></div>').join('')+'</div><button id="goStage" class="gold">Speel level '+(i+1)+'</button><button onclick="journey()">Bekijk route</button><p>Verdien 5 kristallen per nieuwe ster. Win, win binnen 45 s of win met minstens 210 leven. Bij 100 XP ga je verder, ook zonder drie sterren.</p>')
+ panel('campaign','<small>'+(i<18?'BOEK I · DE BRIEF VAN MORGEN':'BOEK II · DE VERLOREN DAG')+'</small><h2>'+regionName(i)+'</h2>'+progressPanel()+'<div class="strip">Level '+rank()+' · '+stages[i]+'　'+stars(realm.stars[i])+'</div><div class="stageBanner" style="background-image:linear-gradient(90deg,#03142aef,#07152f30),url('+maps[world]+')"><div>'+chapterHints[i]+'</div><img src="'+heroArt(escort(i)[0]).src+'"></div><p><strong>'+objective(i)+'</strong><br>Bescherm je kasteel. De kristallen van dit hoofdstuk openen de toren, ze winnen het level niet. Winst geeft 60 XP en verlies 35 XP.</p><div class="escort"><b>Hulp in dit gevecht</b>'+escort(i).map((id,k)=>'<div><img src="'+heroArt(id).src+'"><span>'+stats[id][0]+' · '+arsenal[id].name+'<br>Pad '+(1+escortLine(i,k))+' na '+(3+6*k)+' s</span></div>').join('')+'</div><button id="goStage" class="gold">Speel level '+(i+1)+'</button><button onclick="journey()">Bekijk route</button><p>Verdien 5 kristallen per nieuwe ster. Win, win binnen 45 s of win met minstens 210 leven. Bij 100 XP ga je verder, ook zonder drie sterren.</p>')
  $('#goStage').onclick=()=>launch('campaign')
 }
 function historyPage(){
@@ -616,7 +616,7 @@ const lessons=[
  ['Spreuken','Je kracht is vol. Welke spreuk bevriest de aanvallers op een pad?',['IJsgolf van een wachter','Meteoor van een schutter'],0,'Kies een wachter, tik op IJsgolf en dan op het vijandelijke pad.'],
  ['Dubbele punten','Twee blauwe kristallen geven 10 punten per seconde in de sprint. Hoeveel geven er drie?',['15 punten','20 punten'],1,'Alle drie verdubbelen de score. In Kasteelduel openen ze de toren: pas dan kun je hem slopen.'],
  ['Heldenmarkt','Volt kost 35 kristallen. Moet je eerst level 2 bereiken?',['Nee, ik heb kristallen','Ja, eerst level 2'],1,'Goud en kristallen zijn spelvaluta. Pas als je het juiste level bereikt, kun je een held kopen.'],
- ['Je volgende level','Je hebt 65 van de 100 XP. Hoeveel XP heb je nog nodig?',['35 XP','65 XP'],0,'Elk spelerslevel vraagt 100 XP en geeft 10 kristallen. Je helden verbeter je apart met goud.'],
+ ['Je volgende level','Je hebt 65 van de 100 XP. Hoeveel XP heb je nog nodig?',['35 XP','65 XP'],0,'Elk spelerslevel vraagt 100 XP en geeft 10 kristallen. Heldenkaarten gaan apart tot level 15. Een hoge kaart is iets sterker, maar de klasse beslist meer.'],
  ['De eindbaas','Welk pad gebruikt de eindbaas van elk gebied?',['Boven','In het midden'],1,'Zet een wachter vooraan en een schutter erachter. Versla de eindbaas voordat je kasteel valt.'],
  ['De levelroute','Je hebt 99 XP. Wat brengt je naar level 2?',['Tik op de kaart','Verdien nog 1 XP'],1,'Elke 100 XP ga je vanzelf verder. De route laat je alleen zien waar je staat.'],
  ['Een held cadeau','Wat gebeurt er op level 3?',['Nyx sluit gratis aan','Je moet Nyx kopen'],0,'Nyx, Solara, Leonis en Shade sluiten aan op level 3, 6, 9 en 12. Zet ze daarna zelf in je team.'],
@@ -1168,7 +1168,7 @@ function setupMenu(){
  dlg.onclose=()=>{if(!$('#home').hidden)homeData()};$('#rush').onclick=()=>launch('rush')
  $('#classic').onclick=()=>launch('normal');$('#draft').onclick=modes;if($('#onlineBtn'))$('#onlineBtn').onclick=()=>typeof onlineHub==='function'?onlineHub():modes()
  $('#collection').onclick=()=>{slot=filterRole=-1;book()};$('#store').onclick=market
- rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel.</p><p><strong>Keuzeduel</strong><br>Vanaf level 2 kies je acht keer één held. Rood krijgt telkens de ander. Beide teams spelen op level 1, zonder gouden bonus. De overige kasteelregels blijven gelden.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
+ rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel.</p><p><strong>Heldenlevel · 1 tot 15</strong><br>Tot level 5 is elke stap +6% leven en aanval, daarna +1%. Level 15 is 34% sterker dan level 1. Dat is niet genoeg om een lage kaart kapot te slaan. De juiste klasse geeft +65% en weegt zwaarder. In het verhaal geldt hetzelfde: eerst de kristallen van dat hoofdstuk, daarna het kasteel. Een baas versla je op het middenpad. Het wapen in de smederij loopt tot 10 en verandert alleen het metaal van de achttien basishelden. Hun kracht komt van kaartlevel 1 tot 15.</p><p><strong>Keuzeduel</strong><br>Vanaf level 2 kies je acht keer één held. Rood krijgt telkens de ander. Beide teams spelen op level 1, zonder gouden bonus. De overige kasteelregels blijven gelden.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
  $('#prefs').onclick=settings
  homeData()
 }
@@ -1694,7 +1694,7 @@ document.querySelectorAll('.route').forEach((el,i)=>el.onclick=()=>{
  cv.onpointerdown({clientY:r.top+r.height*(.5+(ys[i]-482)/vh)})
 })
 $('#pause').onclick=()=>popup('Pauze','De arena wacht op je.')
-$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). Keuzeduel gebruikt twee geleende teams op level 1 zonder die bonus. Je bent blauw. Sleep een kaart op een pad of tik op de kaart en daarna op het pad. De laatste 30 seconden van het kasteelduel krijg je dubbele mana. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.')
+$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). Keuzeduel gebruikt twee geleende teams op level 1 zonder die bonus. Je bent blauw. Sleep een kaart op een pad of tik op de kaart en daarna op het pad. De laatste 30 seconden van het kasteelduel krijg je dubbele mana. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. Heldenkaarten lopen tot level 15. Een hoge kaart is iets sterker, maar de klasse telt zwaarder, dus een lage kaart kan nog winnen. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.')
 $('#map').onclick=()=>{if(stage>=0)popup(stages[stage],objective(stage)+xpLine());else journey()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!frozen&&!dlg.open)$('#pause').click()})
 async function start(){
@@ -3016,7 +3016,7 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
   ]
   const RARITY_NAME = ['Gewoon', 'Zeldzaam', 'Episch', 'Legendarisch']
   const RARITY_COL = ['#9fb4d0', '#4fc3f7', '#ce93d8', '#ffd54f']
-  const SHARD_NEED = [0, 2, 4, 10, 20] // to go to next level from 1..4
+  const SHARD_NEED = [0,2,4,10,20,32,44,58,74,92,112,134,158,184,212]
   const EMOTES = [
     { id: 'voss', label: 'Voss knikt', text: '👍 Voss' },
     { id: 'crystal', label: 'Kristal!', text: '◆ Ons pad' },
@@ -3098,7 +3098,8 @@ start().catch(e=>{$('#loading').hidden=false;$('#progress').textContent='Laden m
     if (!m || !profile.lv[id]) return { ok: false, msg: 'Nog niet ontgrendeld' }
     const lv = profile.lv[id]
     if (lv >= 15) return { ok: false, msg: 'Max level' }
-    const need = SHARD_NEED[lv] || 20
+    const need = SHARD_NEED[lv] || 0
+    if (!need) return { ok: false, msg: 'Max level' }
     if ((m.shards[id] | 0) < need) return { ok: false, msg: 'Nog ' + (need - (m.shards[id] | 0)) + ' scherven' }
     m.shards[id] -= need
     profile.lv[id]++
@@ -4162,9 +4163,9 @@ const _r4=reset
 // ---------- Verdienen en upgraden ----------
 const up=()=>{const u=realm.up||(realm.up={lv:[],cards:[],points:0,day:'',bought:0});u.own||={};u.team||=[];for(let i=0;i<stats.length;i++){u.lv[i]||=1;u.cards[i]||=0}return u}
 const NEED=[2,4,10,20,50,100,200,400,800],COST=[50,150,400,1000,2000,4000,8000,16000,32000],UNLOCK=[600,1200,2500]
-reset=function(){_r4();fallen=[];if(!sprint&&!sandbox&&!drafting){levels=levels.map((v,i)=>v*(1+.05*(up().lv[i]-1)));hand()}}
+reset=function(){_r4();fallen=[];if(!sprint&&!sandbox&&!drafting)hand()}
 const _h=hand
-hand=function(){_h();if(sprint||sandbox||drafting)return;[...$('#hand').children].forEach((b,i)=>b.querySelector('sup').textContent='Lv '+up().lv[deck[i]])}
+hand=function(){_h();if(sprint||sandbox||drafting)return;[...$('#hand').children].forEach((b,i)=>{const id=deck[i];if(id>=18){const s=b.querySelector('sup');if(s)s.textContent='Lv '+(up().lv[id]||1)}})}
 spellB.forEach((b,i)=>b.addEventListener('click',()=>{if(up().points<UNLOCK[i]){pick=null;say('🔒 '+up().points+' / '+UNLOCK[i])}}))
 const _b2=bar2
 bar2=function(){_b2();spellB.forEach((b,i)=>{if(up().points<UNLOCK[i])b.textContent='🔒 '+UNLOCK[i]})}
@@ -4181,13 +4182,13 @@ function showWeapon(id,L){
  '<canvas width="760" height="510" aria-label="Aanval van '+hero+'"></canvas><h3>'+arsenal[id].weapon+'</h3><section class="tech"><strong>'+arsenal[id].name+'</strong><div>'+arsenal[id].desc+'</div></section><div id="levels">'+MAT.map((m,j)=>'<button style="--metal:'+m[1]+'" data-lv="'+(j+1)+'">'+(j+1)+'</button>').join('')+'</div><div id="previewName"></div><small>Voorbeeld · wisselen kost niets</small><section id="smith"></section><p>'+(rare?TALE[id-BASE][0]:legends[id][1])+'</p><button id="vClose">Terug</button>'
  const smith=vault.querySelector('#smith'),u=up(),level=gearLevel(id),own=has(id)
  const req=NEED[level-1],cost=COST[level-1],enough=own&&level<10&&profile.coins>=cost&&u.cards[id]>=req
- smith.innerHTML=!own?'Ontgrendel '+hero+' eerst in de Smederij.':level>=10?'Sterfang · maximaal wapenlevel 10':'<b>In bezit · Lv '+level+' → '+(level+1)+'</b><br>Kaarten '+u.cards[id]+' / '+req+' · Goud '+profile.coins+' / '+cost+'<br><button id="temper" '+(enough?'':'disabled')+'>Smeed voor '+req+' kaarten en '+cost+' goud</button>'
+ smith.innerHTML=!own?'Ontgrendel '+hero+' eerst in de Smederij.':level>=10?(id<18?'Sterfang · maximaal wapenlevel 10. De kracht staat op de kaart: level '+(profile.lv[id]||1)+'/15.':'Sterfang · maximaal wapenlevel 10'):'<b>'+(id<18?'Wapen':'In bezit')+' · Lv '+level+' → '+(level+1)+'</b><br>'+(id<18?'Het metaal siert de held. De kracht blijft kaartlevel '+(profile.lv[id]||1)+'/15.<br>':'')+'Kaarten '+u.cards[id]+' / '+req+' · Goud '+profile.coins+' / '+cost+'<br><button id="temper" '+(enough?'':'disabled')+'>Smeed voor '+req+' kaarten en '+cost+' goud</button>'
  if(enough)smith.querySelector('#temper').onclick=()=>{if(temper(id,level)){if(shop2.open)forge();if(dlg.open&&dlg.querySelector('#rare'))rarePanel();showWeapon(id)}}
  const g=vault.querySelector('canvas').getContext('2d')
  const choose=n=>{
  sampleLevel=n
  vault.querySelectorAll('[data-lv]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.lv===n)))
- vault.querySelector('#previewName').textContent=MAT[n-1][0]+' · '+effectsList[n-1]+' · +'+(n-1)*5+'% schade en leven'
+ vault.querySelector('#previewName').textContent=id<18?MAT[n-1][0]+' · '+effectsList[n-1]+' · uiterlijk. Kracht komt van kaartlevel 1–15.':MAT[n-1][0]+' · '+effectsList[n-1]+' · +'+(n-1)*5+'% schade en leven'
  }
  choose(sampleLevel)
  vault.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>choose(+b.dataset.lv))
