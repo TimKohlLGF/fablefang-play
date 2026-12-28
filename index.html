@@ -676,11 +676,19 @@ function selectSet(i){
 }
 function setButtons(){return '<div class="tabs">'+['Team I','Team II','Team III'].map((name,i)=>'<button class="'+(realm.preset===i?'gold':'')+'" onclick="selectSet('+i+')">'+name+'</button>').join('')+'</div>'}
 function heroShop(){
- panel('market','<h2>Heldenmarkt</h2>'+balance()+(offline?'<p>Opslag niet beschikbaar. Aankopen gelden alleen deze sessie.</p>':'')+'<div class="tabs"><button class="gold" onclick="exchange()">Goud omwisselen</button><button onclick="shop()">Chrono Forge</button></div><p>Alleen helden die je al hebt ontmoet liggen hier. De rest komt erbij als je level stijgt.</p><div class="offers">'+prices.map((price,k)=>{
- let i=k+8
- if(typeof met==='function'&&!met(i)) return ''
- return '<button style="--ink:'+stats[i][7]+'" onclick="'+(profile.lv[i]?'detail':'offer')+'('+i+')"><img src="'+heroArt(i).src+'"><b>'+titleList[i]+'</b><small>'+roles[stats[i][6]]+'</small><strong>'+(profile.lv[i]?'In bezit':!unlocked(i)?(gifts.includes(i)?'Cadeau · ':'')+'Lv '+unlock[i]+' · nog '+(100*(unlock[i]-1)-profile.xp)+' XP':'◆ '+price)+'</strong></button>'
- }).join('')+'</div>'+(function(){var n=-1;for(var i=0;i<stats.length;i++)if(typeof met!=='function'||!met(i)){n=i;break}return n<0?'': '<p>Volgende held: '+heroName(n)+' op level '+meetRank(n)+'.</p>'})()+'<button onclick="missions()">Verdien kristallen</button><button onclick="book()">Mijn helden</button>')
+ var buttons=''
+ for(var i=0;i<stats.length;i++){
+  if(typeof met==='function'&&!met(i)) continue
+  var name=heroName(i), owned=!!profile.lv[i], price=prices[i-8]
+  var canBuy=!owned&&price&&unlocked(i)
+  var locked=!owned&&i<unlock.length&&!unlocked(i)
+  var strong=owned?'In bezit':canBuy?'◆ '+price:locked?'Lv '+unlock[i]:'Bekijk'
+  var fn=(canBuy||locked)?'offer':'cardSheet'
+  buttons+='<button style="--ink:'+stats[i][7]+'" onclick="'+fn+'('+i+')"><img src="'+heroArt(i).src+'"><b>'+name+'</b><small>'+roles[stats[i][6]]+'</small><strong>'+strong+'</strong></button>'
+ }
+ var next=-1
+ for(var j=0;j<stats.length;j++) if(typeof met!=='function'||!met(j)){ next=j; break }
+ panel('market','<h2>Alle helden</h2>'+balance()+(offline?'<p>Opslag niet beschikbaar. Aankopen gelden alleen deze sessie.</p>':'')+'<div class="tabs"><button class="gold" onclick="exchange()">Goud omwisselen</button><button onclick="shop()">Chrono Forge</button></div><div class="offers">'+buttons+'</div>'+(next<0?'':'<p>Volgende held: '+heroName(next)+' op level '+meetRank(next)+'.</p>')+'<button onclick="book()">Terug naar kaarten</button>')
  dlg.className='wide'
 }
 function market(){
