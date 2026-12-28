@@ -29,9 +29,9 @@ async function route(req,env){
   if(req.method==='OPTIONS') return new Response(null,{status:204})
   if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'test'})).success) return error(429,'Probeer het over een minuut opnieuw.')
   await init(db)
-  if(action==='GET /health'){
+  if(action==='GET /health'||action==='GET /'){
     await db.prepare('SELECT id FROM players LIMIT 1').first()
-    return json({service:'fablefang-test',version:1})
+    return json({service:'fablefang-test',version:1,database:'ok'})
   }
   if(action==='POST /v1/players'){
     const token=crypto.randomUUID()+crypto.randomUUID(),id=crypto.randomUUID()
