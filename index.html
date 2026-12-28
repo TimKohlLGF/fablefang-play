@@ -944,7 +944,7 @@ function cardSheet(i){
  if(!owned)html+='<p>Deze kaart staat nog op slot. Gevonden kaarten zijn gekleurd, ontbrekende kaarten blijven donker tot je ze krijgt.</p><p>Je vindt hem in overwinningskisten. Grijs is gewoon, blauw zeldzaam, paars sterk, goud het sterkst en dus het zeldzaamst. Vanaf level '+unlock[i]+' ligt hij ook op de markt.</p>'
  else{
   html+='<p>♥ '+Math.round(s[2]*heroMul(info.lv))+' leven · ⚔ '+Math.round(s[3]*heroMul(info.lv))+' aanval · ✦ '+s[4]+' snelheid</p>'
-  html+='<p>Niveaus lopen van 1 tot 15. Tot level 5 is elke stap +6%, daarna nog +1%. Een hoge kaart is sterker, maar slaat een lage niet kapot. De juiste klasse geeft +65% en weegt zwaarder dan level.</p>'
+  html+='<p>Niveaus lopen van 1 tot 15. Tot level 5 is elke stap +6%, daarna nog +1%. Een hoge kaart is sterker, maar slaat een lage niet kapot. De juiste klasse geeft +65% en weegt zwaarder dan level. Vanaf level 10 spreekt de tweede treffer een tweede stem: een sprinter vertraagt kort, een schutter doet 4 extra en een wachter zet een schild van 8. Geen nieuwe kaart en geen kampioen.</p>'
   if(info.need)html+='<p>Scherven <strong>'+info.have+'/'+info.need+'</strong> voor level '+(info.lv+1)+'</p>'
   if(info.ready)html+='<button class="gold" onclick="upgradeFromSheet('+i+')">Upgrade naar level '+(info.lv+1)+'</button>'
   html+='<button onclick="detail('+i+')">Verhaal en tactiek</button>'
@@ -1293,15 +1293,18 @@ function setupMenu(){
  dlg.onclose=()=>{if(!$('#home').hidden)homeData()};$('#rush').onclick=()=>launch('rush')
  $('#classic').onclick=()=>launch('normal');$('#draft').onclick=modes;if($('#duo'))$('#duo').onclick=function(){if(typeof openAlly==='function')openAlly()};if($('#onlineBtn'))$('#onlineBtn').onclick=()=>typeof onlineHub==='function'?onlineHub():modes()
  $('#collection').onclick=()=>{slot=filterRole=-1;book()};$('#store').onclick=market
- rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel.</p><p><strong>Heldenlevel · 1 tot 15</strong><br>Tot level 5 is elke stap +6% leven en aanval, daarna +1%. Level 15 is 34% sterker dan level 1. Dat is niet genoeg om een lage kaart kapot te slaan. De juiste klasse geeft +65% en weegt zwaarder. In het verhaal geldt hetzelfde: eerst de kristallen van dat hoofdstuk, daarna het kasteel. Een baas versla je op het middenpad. Het wapen in de smederij loopt tot 10 en verandert alleen het metaal van de achttien basishelden. Hun kracht komt van kaartlevel 1 tot 15.</p><p><strong>Eén ladder</strong><br>Keuzeduel, Manastorm, Belegering, Spreukenstrijd, Gouden treffer, Legioen en de Kampioensproef zijn geen eigen ladder. Elke week is er één uitdaging. De kasteelregels blijven staan. In 2v2 deel je het blauwe kasteel met een vriend. Een clan is een weekoorlog en donaties, niet alleen een naam.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
+ rulesText=()=>panel('info','<h2>Kies je strijd</h2><p><strong>Kristalsprint · 30 seconden</strong><br>Tik op een held en daarna op een pad. Start met twee snelle aanvallen op verschillende paden. Twee blauwe kristallen geven 10 punten per seconde, drie geven 20. In een kasteelduel kun je ook kaarten naar een pad slepen. Tijdens de laatste 30 seconden verdubbelt de mana voor beide teams. Je krijgt een dagelijkse selectie uit je eigen kaarten op level 1 en een nieuwe kans op bonusgoud. De dag wisselt om 00.00 UTC.</p><p><strong>Kasteelduel · 90 seconden</strong><br>De tweede, vierde en elke volgende even inzet van dezelfde held krijgt in Kasteelduel een gouden ster en 35% extra leven. Breek de rode vesting pas nadat je alle drie de kristallen hebt. Zonder die drie doet de toren niet mee en win je niet. Bij tijdwinst telt het sterkste kasteel. Loopt jouw kasteel in de laatste 20 seconden achter, dan stroomt je mana harder, zodat een korte wedstrijd nog een inhaal heeft. Vanaf kaartlevel 10 doet de tweede treffer een kleine tweede stem, afhankelijk van de klasse. Dat blijft eerlijk: geen tweede vaardigheid die een lage kaart wegvaagt.</p><p><strong>Heldenlevel · 1 tot 15</strong><br>Tot level 5 is elke stap +6% leven en aanval, daarna +1%. Level 15 is 34% sterker dan level 1. Dat is niet genoeg om een lage kaart kapot te slaan. De juiste klasse geeft +65% en weegt zwaarder. In het verhaal geldt hetzelfde: eerst de kristallen van dat hoofdstuk, daarna het kasteel. Een baas versla je op het middenpad. Het wapen in de smederij loopt tot 10 en verandert alleen het metaal van de achttien basishelden. Hun kracht komt van kaartlevel 1 tot 15.</p><p><strong>Eén ladder</strong><br>Keuzeduel, Manastorm, Belegering, Spreukenstrijd, Gouden treffer, Legioen en de Kampioensproef zijn geen eigen ladder. Elke week is er één uitdaging. De kasteelregels blijven staan. In 2v2 deel je het blauwe kasteel met een vriend. Een clan is een weekoorlog en donaties, niet alleen een naam.</p><p><strong>Combinatie</strong><br>Speel drie verschillende klassen achter elkaar voor 2 extra mana en 25% kracht. De paarse bol toont je mana. Kies bij volle kracht een held, tik op de spreuk en kies een vijandelijk pad.</p><button class="gold" onclick="dlg.close()">Begrepen</button>')
  $('#prefs').onclick=settings
  homeData()
 }
 function settings(){
- panel('prefs','<h2>Instellingen</h2><button id="anim">Extra effecten '+(motion?'aan':'uit')+'</button>'+(native?'<button id="vibes">Trillingen '+(profile.vibe===false?'uit':'aan')+'</button>':'')+'<p>Voortgang wordt lokaal opgeslagen. Bij wissen van de app of browsergegevens kun je deze kwijtraken.</p><button id="privacy">Privacy en ondersteuning</button><p>Support@timsapp.nl</p>')
+ var notes=false
+ try{ notes=localStorage.getItem('ff.notify')==='1' }catch(e){}
+ panel('prefs','<h2>Instellingen</h2><button id="anim">Extra effecten '+(motion?'aan':'uit')+'</button>'+(native?'<button id="vibes">Trillingen '+(profile.vibe===false?'uit':'aan')+'</button>':'')+'<button id="ffNotify">Meldingen '+(notes?'aan':'uit')+'</button><p>Staat dit aan, dan mag een beheerder een bericht sturen. Je ziet het als melding zodra het spel open is, en de volgende keer dat je het opent. Ook de winkel die om middernacht ververst.</p><p>Voortgang wordt lokaal opgeslagen. Bij wissen van de app of browsergegevens kun je deze kwijtraken.</p><button id="privacy">Privacy en ondersteuning</button><p>Support@timsapp.nl</p>')
  $('#anim').onclick=()=>{profile.trim=motion;save();setupMenu();settings()}
  if(native)$('#vibes').onclick=()=>{profile.vibe=profile.vibe===false;save();buzz('tap');settings()}
- $('#privacy').onclick=()=>panel('privacy','<h2>Privacy</h2><p>Fablefang bewaart helden, scores, instellingen, teams, goud, kristallen en campagnevoortgang op je apparaat. Er is geen verplicht spelaccount en geen advertentietracking. Optionele online-duels sturen alleen weergavenaam, trofeeën en zetten naar de matchmaking-server die jij kiest. Delen opent het deelmenu van je apparaat. Je kiest zelf de ontvanger.</p><p>De heldenmarkt gebruikt alleen verdiend goud en spelkristallen. In de winkelversie verwerkt de platformwinkel je betaling. RevenueCat gebruikt onder meer een anoniem app-ID, app- en apparaatinformatie en aankoopgegevens voor controle en herstel. Geen betaalkaartgegevens worden in het spel opgeslagen. De webdemo verwerkt geen betaling. Bij gebruik van de website verwerkt de hostingdienst verbindingsgegevens.</p><p>Vragen over gegevens of ondersteuning?<br>Support@timsapp.nl</p><button onclick="settings()">Terug</button>')
+ $('#ffNotify').onclick=function(){ if(window.ffToggleNews) window.ffToggleNews(settings) }
+ $('#privacy').onclick=()=>panel('privacy','<h2>Privacy</h2><p>Fablefang bewaart helden, scores, instellingen, teams, goud, kristallen en campagnevoortgang op je apparaat. Er is geen verplicht spelaccount en geen advertentietracking. Optionele online-duels sturen alleen weergavenaam, trofeeën en zetten naar de matchmaking-server die jij kiest. Meldingen sturen alleen de tekst die een beheerder publiceert, als jij meldingen aanzet. Delen opent het deelmenu van je apparaat. Je kiest zelf de ontvanger.</p><p>De heldenmarkt gebruikt alleen verdiend goud en spelkristallen. In de winkelversie verwerkt de platformwinkel je betaling. RevenueCat gebruikt onder meer een anoniem app-ID, app- en apparaatinformatie en aankoopgegevens voor controle en herstel. Geen betaalkaartgegevens worden in het spel opgeslagen. De webdemo verwerkt geen betaling. Bij gebruik van de website verwerkt de hostingdienst verbindingsgegevens.</p><p>Vragen over gegevens of ondersteuning?<br>Support@timsapp.nl</p><button onclick="settings()">Terug</button>')
 }
 function comboCard(id){
  if(sandbox)return
@@ -1499,7 +1502,7 @@ function background(w,h){
  }
 }
 
-function reset(){window.__ffBattleNoted=false;duelLog=[0,0,0];stageMeter=0;lastSiege=[-1,-1];clearDrag();enemyTurn=0;deployed=Array(18).fill(0);matchRank=rank();level=worldAt(current());if(stage>=0)stage=current();matchDuration=sprint?30:mode==='storm'?60:90;warClock=12;today=day();score=0;combo=[];sparks=[];
+function reset(){window.__ffBattleNoted=false;window.ffComeback=false;duelLog=[0,0,0];stageMeter=0;lastSiege=[-1,-1];clearDrag();enemyTurn=0;deployed=Array(18).fill(0);matchRank=rank();level=worldAt(current());if(stage>=0)stage=current();matchDuration=sprint?30:mode==='storm'?60:90;warClock=12;today=day();score=0;combo=[];sparks=[];
  units=[];mana=[sandbox?10:7,7];hp=[300,300].map(v=>Math.round(v*(window.ffTowerHp||1)));owners=[2,2,2];hold=[0,0];elapsed=0;bot=1.5;active=over=false;fx=[];levels=stats.map((_,i)=>sandbox?1:bonus(i));deck=sandbox?profile.order.slice():team();charge=sandbox?100:70;casts=[];aim=frozen=false;selected=0;notice='';step=0
  if(drafting){deck=picks.slice();levels=stats.map(()=>1)}
  if(sprint){deck=dailyDeck();levels=stats.map(()=>1);mana=[10,8];charge=100}
@@ -1645,6 +1648,13 @@ function specialHit(u,v,foes,d){
  const shield=(a,k)=>{if(a)a.ward=Math.max(a.ward||0,k)}
  const burn=(a,k,count,step)=>{a.ticks||=[];for(let i=1;i<=count;i++)a.ticks.push({t:step*i,d:k,c})}
  const freeze=(a,t)=>a.ice=Math.max(a.ice,t)
+ if(!u.side&&id<18&&n===2&&(profile.lv[id]|0)>=10){
+  var role=stats[id][6]
+  if(role===0)freeze(v,.22)
+  else if(role===1)d+=4
+  else shield(u,8)
+  if(!u.voiced){u.voiced=1;notice='Tweede stem';expiry=elapsed+1.1}
+ }
  const push=(a,x)=>{if(!a.boss)a.x=Math.max(220,Math.min(1316,a.x+dir*x))}
  const weak=arr=>arr.filter(a=>a.h<a.max).sort((a,b)=>a.h/a.max-b.h/b.max)[0]
  switch(id){
@@ -1715,7 +1725,8 @@ function towerNeed(){
 }
 function update(dt){magic(dt);
  sparks=sparks.filter(p=>(p.t+=dt)<.72)
- elapsed=Math.min(matchDuration,elapsed+dt);mana=mana.map((m,i)=>Math.min(10,m+dt*(window.ffManaRegen||1)*(mode==='storm'?3:!sprint&&!sandbox&&elapsed>=60?2:1)*(sprint?(i?.87:1.04):(i?stage>=0?.66+Math.min(17,stage)*.012:.69:.79))))
+ elapsed=Math.min(matchDuration,elapsed+dt);mana=mana.map((m,i)=>Math.min(10,m+dt*(window.ffManaRegen||1)*(mode==='storm'?3:!sprint&&!sandbox&&elapsed>=60?2:1)*(sprint?(i?.87:1.04):(i?stage>=0?.66+Math.min(17,stage)*.012:.69:.79))*(!sprint&&!sandbox&&elapsed>=70&&hp[i]<hp[1-i]?1.45:1)))
+ if(!sprint&&!sandbox&&elapsed>=70&&!window.ffComeback&&hp[0]!==hp[1]){window.ffComeback=1;notice='Achterstand haalt mana in';expiry=elapsed+1.6}
  if(mode==='legion'&&elapsed>=warClock){
  let lane=warClock/12%3;warClock+=12
  for(let side of [0,1]){let savedMana=mana[side],counter=deployed[0];spawn(side,0,lane);mana[side]=savedMana;deployed[0]=counter}
@@ -6714,6 +6725,13 @@ window.showAdminPanel=function(){
   html+='<label><input id="ffGate" type="checkbox" '+(gateOn?"checked":"")+'> Kristalpoort aan. Uit = toren is altijd open, alleen om te testen.</label><br><br>';
   html+='<button type="button" id="ffClanReset">Clanweek legen</button>';
   html+='</div>';
+  html+='<div style="text-align:left;font-size:13px;border:1px solid #3a5a80;border-radius:12px;padding:8px;margin:8px 0">';
+  html+='<b style="color:#ffe08a">Melding naar spelers</b><br>';
+  html+='<small style="color:#9bb4d0">Alleen toestellen waar meldingen aan staan. Het bericht blijft 12 uur opvraagbaar.</small><br>';
+  html+='<input id="ffPushTitle" placeholder="Titel" style="width:100%;margin-top:6px;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff">';
+  html+='<textarea id="ffPushBody" placeholder="Tekst" style="width:100%;min-height:52px;margin-top:6px;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff"></textarea>';
+  html+='<button type="button" class="gold" id="ffPushSend">Stuur melding</button>';
+  html+='</div>';
   html+='<div style="text-align:left;font-size:13px">';
   html+='<label>Seizoensnaam<br><input id="ffSeName" value="'+escapeHtml(cfg.seasonName||"")+'" style="width:100%;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff"></label><br><br>';
   html+='<label>Actief vanaf<br><input id="ffSeFrom" type="datetime-local" value="'+toLocalInput(cfg.seasonFrom)+'" style="width:100%;padding:6px;border-radius:8px;border:1px solid #3a5a80;background:#0a1528;color:#fff"></label><br><br>';
@@ -6770,6 +6788,18 @@ window.showAdminPanel=function(){
       e.stopPropagation();
       if(typeof ffResetClanBook!=="function"){ alert("Open eerst een clan."); return; }
       ffResetClanBook().then(function(ok){ alert(ok?"Gedeelde clanweek geleegd.":"Geheugen niet bereikbaar."); });
+    };
+    var pushBtn=document.getElementById("ffPushSend");
+    if(pushBtn) pushBtn.onclick=function(e){
+      e.stopPropagation();
+      var title=(document.getElementById("ffPushTitle").value||"Fablefang").slice(0,60);
+      var body=(document.getElementById("ffPushBody").value||"").trim();
+      if(!body){ alert("Schrijf eerst een tekst."); return; }
+      pushBtn.disabled=true;
+      window.ffSendNews(title, body).then(function(ok){
+        pushBtn.disabled=false;
+        alert(ok?"Melding verstuurd.":"De prikborden zijn even niet bereikbaar.");
+      });
     };
     document.getElementById("ffHeroSet").onclick=function(e){
       e.stopPropagation();
@@ -9618,6 +9648,86 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', pad);
   else pad();
   setTimeout(pad, 400);
+})();
+</script>
+<script>
+(function(){
+  var bases = ["https://ntfy.envs.net/fablefang-nieuws", "https://ntfy.sh/fablefang-nieuws"];
+  function seen(){
+    try { return localStorage.getItem("ff.newsId") || ""; } catch(e) { return ""; }
+  }
+  function mark(id){
+    try { localStorage.setItem("ff.newsId", id); } catch(e) {}
+  }
+  function showNote(title, body){
+    try {
+      if (window.Notification && Notification.permission === "granted") new Notification(title || "Fablefang", { body: body || "" });
+    } catch(e) {}
+    if (typeof panel === "function") {
+      panel("news", "<h2>" + (title || "Fablefang") + "</h2><p>" + String(body || "").replace(/</g,"") + "</p><button class=\"gold\" onclick=\"dlg.close()\">Sluiten</button>");
+    }
+  }
+  async function pull(){
+    try { if (localStorage.getItem("ff.notify") !== "1") return; } catch(e) { return; }
+    var last = seen();
+    var found = null;
+    for (var i = 0; i < bases.length; i++) {
+      try {
+        var res = await fetch(bases[i] + "/json?poll=1&since=12h", { cache: "no-store" });
+        if (!res.ok) continue;
+        var lines = (await res.text()).split("\n");
+        for (var j = 0; j < lines.length; j++) {
+          if (!lines[j]) continue;
+          var row = JSON.parse(lines[j]);
+          if (row && row.event === "message" && row.id && row.id !== last) found = row;
+        }
+        if (found) break;
+      } catch(e) {}
+    }
+    if (!found) return;
+    mark(found.id);
+    showNote(found.title || "Fablefang", found.message || "");
+  }
+  window.ffSendNews = async function(title, body){
+    var ok = false;
+    await Promise.all(bases.map(async function(base){
+      try {
+        var res = await fetch(base, { method: "POST", body: body, headers: { "Content-Type": "text/plain", "Title": title } });
+        if (res.ok) ok = true;
+      } catch(e) {}
+    }));
+    return ok;
+  };
+  window.ffToggleNews = function(redraw){
+    var on = false;
+    try { on = localStorage.getItem("ff.notify") === "1"; } catch(e) {}
+    if (on) {
+      try { localStorage.removeItem("ff.notify"); } catch(e) {}
+      if (redraw) redraw();
+      return;
+    }
+    var finish = function(ok){
+      try { localStorage.setItem("ff.notify", ok ? "1" : "0"); } catch(e) {}
+      if (ok) pull();
+      if (redraw) redraw();
+      if (!ok) alert("Dit toestel blokkeert meldingen. Zet ze aan in de browser of in iOS-instellingen.");
+    };
+    if (!window.Notification) { finish(true); return; }
+    if (Notification.permission === "granted") { finish(true); return; }
+    Notification.requestPermission().then(function(p){ finish(p === "granted"); }).catch(function(){ finish(false); });
+  };
+  function shopBell(){
+    try {
+      if (localStorage.getItem("ff.notify") !== "1") return;
+      var day = new Date().toISOString().slice(0, 10);
+      if (localStorage.getItem("ff.shopDay") === day) return;
+      localStorage.setItem("ff.shopDay", day);
+      if (window.Notification && Notification.permission === "granted") new Notification("Fablefang", { body: "De winkel is vernieuwd. Er ligt een nieuwe aanbieding." });
+    } catch(e) {}
+  }
+  setTimeout(pull, 2500);
+  setTimeout(shopBell, 3200);
+  setInterval(pull, 45000);
 })();
 </script>
 <script>
