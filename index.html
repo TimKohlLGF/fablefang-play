@@ -655,7 +655,7 @@ function updateLobby(){
  const storyLabel=$('#storyLabel'); if(storyLabel) storyLabel.textContent='Lv '+rank()
  $('#storyArt').src=heroArt(escort(current())[0]??0).src
  const storyName=$('#storyName'); if(storyName) storyName.textContent=stages[current()]
- $('#purse').onclick=market;$('#story').onclick=campaign;$('#account').onclick=profileCard;$('#tasks').onclick=missions
+ $('#purse').onclick=heroShop;$('#story').onclick=campaign;$('#account').onclick=profileCard;$('#tasks').onclick=missions
  $('#store').onclick=market;$('#learn').onclick=()=>lesson(0)
  $('#marketArt').src=art[21].src;$('#cardsArt').src=art[24].src;$('#questArt').src=art[23].src;$('#tutorArt').src=art[1].src
 }
@@ -675,7 +675,7 @@ function selectSet(i){
  realm.preset=i;profile.order=realm.sets[i].slice();slot=filterRole=-1;save();book()
 }
 function setButtons(){return '<div class="tabs">'+['Team I','Team II','Team III'].map((name,i)=>'<button class="'+(realm.preset===i?'gold':'')+'" onclick="selectSet('+i+')">'+name+'</button>').join('')+'</div>'}
-function market(){
+function heroShop(){
  panel('market','<h2>Heldenmarkt</h2>'+balance()+(offline?'<p>Opslag niet beschikbaar. Aankopen gelden alleen deze sessie.</p>':'')+'<div class="tabs"><button class="gold" onclick="exchange()">Goud omwisselen</button><button onclick="shop()">Chrono Forge</button></div><p>Alleen helden die je al hebt ontmoet liggen hier. De rest komt erbij als je level stijgt.</p><div class="offers">'+prices.map((price,k)=>{
  let i=k+8
  if(typeof met==='function'&&!met(i)) return ''
@@ -683,11 +683,15 @@ function market(){
  }).join('')+'</div>'+(function(){var n=-1;for(var i=0;i<stats.length;i++)if(typeof met!=='function'||!met(i)){n=i;break}return n<0?'': '<p>Volgende held: '+heroName(n)+' op level '+meetRank(n)+'.</p>'})()+'<button onclick="missions()">Verdien kristallen</button><button onclick="book()">Mijn helden</button>')
  dlg.className='wide'
 }
+function market(){
+ slot=filterRole=-1
+ book()
+}
 function offer(i){
- if(!unlocked(i))return panel('locked','<h2>'+titleList[i]+'</h2><img class="prize" src="'+heroArt(i).src+'"><div class="strip">'+(gifts.includes(i)?'Gratis op':'Te koop vanaf')+' level '+unlock[i]+' · nog '+((unlock[i]-1)*100-profile.xp)+' XP</div><p>'+legends[i][2]+'</p><button onclick="detail('+i+')">Profiel</button><button onclick="market()">Markt</button><button class="gold" onclick="journey()">Mijn route</button>')
- if(!prices[i-8]||profile.lv[i])return market()
+ if(!unlocked(i))return panel('locked','<h2>'+titleList[i]+'</h2><img class="prize" src="'+heroArt(i).src+'"><div class="strip">'+(gifts.includes(i)?'Gratis op':'Te koop vanaf')+' level '+unlock[i]+' · nog '+((unlock[i]-1)*100-profile.xp)+' XP</div><p>'+legends[i][2]+'</p><button onclick="detail('+i+')">Profiel</button><button onclick="heroShop()">Markt</button><button class="gold" onclick="journey()">Mijn route</button>')
+ if(!prices[i-8]||profile.lv[i])return heroShop()
  let cost=prices[i-8],gold=(i-7)*40,req=unlock[i]
- panel('offer','<h2>'+titleList[i]+'</h2>'+balance()+'<img class="prize" src="'+heroArt(i).src+'"><div class="strip">'+roles[stats[i][6]]+' · Level 1 · '+stats[i][1]+' mana</div><p>'+legends[i][2]+'</p><p>Je kiest één betaalmiddel. De held blijft beschikbaar in dit lokale profiel.</p><button class="gold" '+(realm.gems<cost?'disabled':'')+' onclick="purchase('+i+',true)">Koop voor ◆ '+cost+'</button><button '+(profile.coins<gold||rank()<req?'disabled':'')+' onclick="purchase('+i+',false)">Koop voor '+gold+' goud · level '+req+'</button><br><button onclick="market()">Terug</button><button onclick="detail('+i+')">Profiel</button>')
+ panel('offer','<h2>'+titleList[i]+'</h2>'+balance()+'<img class="prize" src="'+heroArt(i).src+'"><div class="strip">'+roles[stats[i][6]]+' · Level 1 · '+stats[i][1]+' mana</div><p>'+legends[i][2]+'</p><p>Je kiest één betaalmiddel. De held blijft beschikbaar in dit lokale profiel.</p><button class="gold" '+(realm.gems<cost?'disabled':'')+' onclick="purchase('+i+',true)">Koop voor ◆ '+cost+'</button><button '+(profile.coins<gold||rank()<req?'disabled':'')+' onclick="purchase('+i+',false)">Koop voor '+gold+' goud · level '+req+'</button><br><button onclick="heroShop()">Terug</button><button onclick="detail('+i+')">Profiel</button>')
 }
 function purchase(i,crystals){
  if(view!=='offer'||!unlocked(i)||profile.lv[i]||!prices[i-8])return
@@ -695,11 +699,11 @@ function purchase(i,crystals){
  if(crystals){if(realm.gems<amount)return;realm.gems-=amount}
  else{if(rank()<unlock[i]||profile.coins<amount)return;profile.coins-=amount}
  profile.lv[i]=1;save();buzz('win')
- panel('bought','<h2>'+titleList[i]+' is van jou!</h2><img class="prize" src="'+heroArt(i).src+'">'+balance()+'<p>Je nieuwe held staat in je verzameling. Voeg hem toe aan een team voor het volgende duel.</p><button class="gold" onclick="slot=0;chooseCard('+i+')">Zet op plek 1</button><button onclick="market()">Naar markt</button>')
+ panel('bought','<h2>'+titleList[i]+' is van jou!</h2><img class="prize" src="'+heroArt(i).src+'">'+balance()+'<p>Je nieuwe held staat in je verzameling. Voeg hem toe aan een team voor het volgende duel.</p><button class="gold" onclick="slot=0;chooseCard('+i+')">Zet op plek 1</button><button onclick="book()">Naar je helden</button>')
 }
 function exchange(){
- panel('exchange','<h2>Goud omwisselen</h2>'+balance()+'<img class="prize" src="'+art[19].src+'"><p>Koop 10 kristallen voor 100 spelgoud. Er wordt geen echt geld afgeschreven.</p><button class="gold" id="convert" '+(profile.coins<100?'disabled':'')+'>Wissel 100 goud om</button><button onclick="market()">Terug</button>')
- $('#convert').onclick=()=>{if(profile.coins>=100&&view==='exchange'){profile.coins-=100;realm.gems+=10;save();buzz('win');market()}}
+ panel('exchange','<h2>Goud omwisselen</h2>'+balance()+'<img class="prize" src="'+art[19].src+'"><p>Koop 10 kristallen voor 100 spelgoud. Er wordt geen echt geld afgeschreven.</p><button class="gold" id="convert" '+(profile.coins<100?'disabled':'')+'>Wissel 100 goud om</button><button onclick="heroShop()">Terug</button>')
+ $('#convert').onclick=()=>{if(profile.coins>=100&&view==='exchange'){profile.coins-=100;realm.gems+=10;save();buzz('win');heroShop()}}
 }
 let helpersSent=0
 const timeGoal=i=>[9,7,10,8,11,9][worldAt(i)]
@@ -1066,7 +1070,7 @@ function book(){
  let section=(title,list)=>list.length?'<h3 class="colHead">'+title+' · '+list.length+'</h3><div class="folio">'+list.map(i=>rosterCard(i,t.indexOf(i))).join('')+'</div>':''
  let day=new Date().toISOString().slice(0,10)
  let taken=profile.meta&&profile.meta.freeChestDay===day
- panel('book','<h2>Kaarten</h2>'+setButtons()+'<div class="strip">'+rosterLine()+' · ◆ '+avg.toFixed(1).replace('.',',')+' mana</div><div class="colBar"><i style="width:'+(known.length?found/known.length*100:0)+'%"></i></div><div class="lineup">'+t.map((i,n)=>'<button class="'+(slot===n?'chosen':'')+'" onclick="pickSlot('+n+')"><img src="'+heroArt(i).src+'"><small>'+(n+1)+'</small></button>').join('')+'</div><div class="instruction">'+(slot<0?'Boven is je deck van 8. Tik een plek om te wisselen. Groen pijltje = klaar om te upgraden.':'Vervang '+titleList[t[slot]]+' door een gevonden kaart. <button onclick="pickSlot('+slot+')">Annuleer</button>')+'</div><div class="tabs">'+[['all','Alle'],['have','Gevonden'],['need','Mist nog']].map(([id,name])=>'<button class="'+(colTab===id?'gold':'')+'" onclick="setCol(\''+id+'\')">'+name+'</button>').join('')+'</div><div class="tabs">'+['Alle','Sprinters','Schutters','Wachters'].map((r,n)=>'<button class="'+(filterRole===n-1?'gold':'')+'" onclick="selectRole('+(n-1)+')">'+r+'</button>').join('')+'</div><div class="tabs">'+RAR_NAME.map((name,n)=>'<button class="'+(filterRarity===n?'gold':'')+'" onclick="setRare('+n+')" style="color:'+RAR_COL[n]+'">'+name+'</button>').join('')+'</div><div class="ffCr"><button type="button" data-act="chests">Kisten</button><button type="button" data-act="free" '+(taken?'disabled':'class="gold"')+'>'+(taken?'Al geopend':'Gratis kist')+'</button><button type="button" data-act="season">Seizoen</button><button type="button" data-act="challenge">Uitdaging</button></div>'+section('Gevonden',have)+section('Nog te vinden',need)+(have.length+need.length?'':'<p>Geen kaarten met dit filter.</p>')+'<button onclick="dlg.close()">Terug</button>')
+ panel('book','<h2>Kaarten</h2><button onclick="heroShop()">Koop helden</button>'+setButtons()+'<div class="strip">'+rosterLine()+' · ◆ '+avg.toFixed(1).replace('.',',')+' mana</div><div class="colBar"><i style="width:'+(known.length?found/known.length*100:0)+'%"></i></div><div class="lineup">'+t.map((i,n)=>'<button class="'+(slot===n?'chosen':'')+'" onclick="pickSlot('+n+')"><img src="'+heroArt(i).src+'"><small>'+(n+1)+'</small></button>').join('')+'</div><div class="instruction">'+(slot<0?'Boven is je deck van 8. Tik een plek om te wisselen. Groen pijltje = klaar om te upgraden.':'Vervang '+titleList[t[slot]]+' door een gevonden kaart. <button onclick="pickSlot('+slot+')">Annuleer</button>')+'</div><div class="tabs">'+[['all','Alle'],['have','Gevonden'],['need','Mist nog']].map(([id,name])=>'<button class="'+(colTab===id?'gold':'')+'" onclick="setCol(\''+id+'\')">'+name+'</button>').join('')+'</div><div class="tabs">'+['Alle','Sprinters','Schutters','Wachters'].map((r,n)=>'<button class="'+(filterRole===n-1?'gold':'')+'" onclick="selectRole('+(n-1)+')">'+r+'</button>').join('')+'</div><div class="tabs">'+RAR_NAME.map((name,n)=>'<button class="'+(filterRarity===n?'gold':'')+'" onclick="setRare('+n+')" style="color:'+RAR_COL[n]+'">'+name+'</button>').join('')+'</div><div class="ffCr"><button type="button" data-act="chests">Kisten</button><button type="button" data-act="free" '+(taken?'disabled':'class="gold"')+'>'+(taken?'Al geopend':'Gratis kist')+'</button><button type="button" data-act="season">Seizoen</button><button type="button" data-act="challenge">Uitdaging</button></div>'+section('Gevonden',have)+section('Nog te vinden',need)+(have.length+need.length?'':'<p>Geen kaarten met dit filter.</p>')+'<button onclick="dlg.close()">Terug</button>')
 }
 const signatures=['Vlamspoor','Windpijl','Breuklijn','Sterrenregen','Zonnespeer','Gletsjerslag','Drakenadem','Bladstorm','Donderslag','Nachtmaan','Getijdeschild','Dageraad','Dubbelsnede','Koningshamer','Bronparel','Maansikkel','Zonnevlam','Sterrenwacht']
 const chapters=[
