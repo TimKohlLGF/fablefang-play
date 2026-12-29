@@ -10,7 +10,8 @@ const realNow=Date.now
 let offset=0,dropNext=false,dropped=false,rejectNext=false
 let releaseReject
 const rejection=new Promise(resolve=>{releaseReject=resolve})
-Date.now=()=>realNow()+offset
+let heldTime
+Date.now=()=>heldTime??(realNow()+offset)
 const tap=(p,t)=>p.getByText(t,{exact:true}).filter({visible:true}).first().click()
 async function player(w,h){
  const p=await browser.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true,locale:'nl-NL',serviceWorkers:'block'})
@@ -97,8 +98,19 @@ try{
    throw e
   }
  }))
+ // Freeze mock simulation time only during delivery of the two-second bubble.
+ // On busy WebKit runners a polling round trip can exceed its entire lifetime.
+ heldTime=Date.now()
+ await a.evaluate(()=>{
+  const p=window.ffOnlinePresentation,original=p.state
+  p.state=function(snapshot){
+   original.call(this,snapshot)
+   if(this.inspect().bubbles.some(b=>b.text==='GG'&&b.side===1))window.receivedGG=true
+  }
+ })
  await b.locator('#ffEmotes button').filter({hasText:'GG'}).tap()
- await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().bubbles.some(b=>b.text==='GG'&&b.side===1))
+ await a.waitForFunction(()=>window.receivedGG===true,null,{polling:100})
+ offset=heldTime-realNow();heldTime=undefined
  await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().towers.some(t=>t.h<t.max))
 
  mkdirSync('screen-proofs',{recursive:true})
