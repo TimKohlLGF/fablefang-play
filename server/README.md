@@ -1,5 +1,7 @@
 # Fablefang · testserver
 
+De [speelbare webtest](https://fablefang-test.tim-kohl.workers.dev/spel/) gebruikt dezelfde ingesloten spelcode als de iOS-testtak. De website is een aparte installatie. Bij een overstap moet je de gewenste spelstand zelf selecteren.
+
 De Worker op [de testomgeving](https://fablefang-test.tim-kohl.workers.dev/health) meldt versie 2 en controleert de databaseverbinding. Dit is een aparte omgeving op de tak `spelcontrole-dec-2026`. Gebruik uitsluitend tijdelijke gegevens. De websites voor [privacy](https://fablefang-test.tim-kohl.workers.dev/privacy), [spelregels](https://fablefang-test.tim-kohl.workers.dev/terms) en [hulp](https://fablefang-test.tim-kohl.workers.dev/support) zijn concepten.
 
 ## In het spel

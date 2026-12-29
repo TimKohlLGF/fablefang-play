@@ -1,6 +1,8 @@
 {
   "name": "fablefang-test",
   "main": "worker.mjs",
+  "build": {"command":"node stage.mjs"},
+  "assets": {"directory":"./stage-assets"},
   "compatibility_date": "2026-04-01",
   "workers_dev": true,
   "d1_databases": [{"binding":"DB","database_name":"fablefang-test-data"}],
