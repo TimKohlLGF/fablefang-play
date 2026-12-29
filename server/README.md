@@ -1,19 +1,34 @@
-# Fablefang testserver
+# Fablefang · testserver
 
-Gebruik alleen testgegevens. De productieversie en de bestaande online modi zijn niet omgezet.
+De Worker op [de testomgeving](https://fablefang-test.tim-kohl.workers.dev/health) meldt versie 2 en controleert de databaseverbinding. Dit is een aparte omgeving op de tak `spelcontrole-dec-2026`. Gebruik uitsluitend tijdelijke gegevens. De websites voor [privacy](https://fablefang-test.tim-kohl.workers.dev/privacy), [spelregels](https://fablefang-test.tim-kohl.workers.dev/terms) en [hulp](https://fablefang-test.tim-kohl.workers.dev/support) zijn concepten.
 
-## Controle
+## In het spel
 
-Voer in deze map met Node 24 `node test.mjs` uit. De tests gebruiken SQLite in het geheugen en simuleren de Cloudflare-bindings. Test daarnaast op Cloudflare met twee onafhankelijke apparaten.
+**Meer → Speler en cloud** biedt een optioneel profiel. Bewaar de herstelcode direct op een veilige plaats. Een speler kan lokaal verder zonder aanmelding. De code bestaat uit een toegangssleutel en een aparte sleutel voor de versleuteling van spelstanden. De server bewaart alleen de hash van de toegangssleutel, de versleutelde kopie en beperkte spelgegevens. De app verstuurt de tweede sleutel niet. Wie de code bezit kan het account beheren. Er is geen herstel via e-mail.
 
-## Testomgeving
+**Spelstand beheren** vergelijkt XP, goud, hoofdstukken en de tijd van de serverkopie. Opslaan kan eenmalig of automatisch voor de huidige sessie. Een tweede schrijver krijgt een conflict. Kies zelf welke versie behouden blijft. Bij terugzetten wordt eerst de lokale stand apart bewaard. **Vorige lokale stand** herstelt die versie ook zonder aanmelding. **Mijn account → Account verwijderen** verwijdert de actieve online gegevens. Lokaal opgeslagen spelstanden blijven behouden.
 
-Gebruik deze map als root van de Worker op de testtak. Voer `npx wrangler@4 deploy` uit. Controleer of de binding DB naar fablefang-test-data verwijst en of ARENA en LIMIT aanwezig zijn. Gebruik uitsluitend het gratis abonnement. Bij een bestaande database eerst de database-ID vastleggen. De tabellen worden bij het eerste verzoek aangemaakt.
+**Strijd → Online duel** biedt een openbare wachtrij, een privéduel en een privékamer voor vier spelers. Deel uitsluitend de kamercode. Spelers 1 en 3 vormen één team. Het andere team bestaat uit spelers 2 en 4. Op elk pad rekent de server het krachtverschil uit. Per beurt krijgt iedere speler één zet. De server controleert onder meer de speler, het spelnummer, de beurt, mana, held en baan. Bij opgeven verliest het team. Openbare wachttijd en beurten duren maximaal één minuut. Privékamers wachten maximaal drie minuten.
 
-Controleer GET /health en daarna aanmaken, ophalen en verwijderen van twee wegwerpprofielen. Controleer met twee spelers de wachtrij, dubbele zetten, opgeven en de time-out. Test versleuteling en gelijktijdige uploads. Laat nooit herstelcodes in logs achter.
+**Clan** biedt uitnodigingen via een code, maximaal 20 leden per clan en een gezamenlijke dagbaas. Je hebt drie aanvallen per UTC-dag. De eerste aanval bepaalt voor welke groep je die dag speelt. De server berekent de schade. De wisselende dagopdracht op het hoofdmenu en de campagne blijven lokaal speelbaar. Hun beloningen en heldenniveaus bepalen geen multiplayeruitslagen.
 
-De client in client.js en panel.js is ook ingebed in index.html en in assets/game.html van iOS. Gebruik na verificatie de vaste HTTPS-origin in panel.js en beide ingebedde kopieën. Het testmenu onder Meer blijft verborgen zolang de origin leeg is. Bewaar geen toegangssleutels in de repository.
+## Testen met Node 24
 
-## Grenzen van de test
+Voer de opdrachten uit vanuit de map `server`.
 
-Handmatige versleutelde kopieën met versiecontrole. De herstelcode geeft toegang tot het hele testaccount. Terugzetten in het actieve spel is uitgeschakeld. Het korte beurtduel heeft eigen statistieken, geen prijzen en handmatig verversen. Eén wachtrij voor kleine tests. Voor publieke uitrol zijn onder meer schaaltests, migratie van de oude online functies en beheertoegang, privacycontrole, veilige accountopslag en apparaatcontroles nodig.
+| Opdracht | Wat de controle doet |
+| --- | --- |
+| `node test.mjs` | Test de Worker, toegangscontrole, synchronisatie, versleuteling, gelijktijdige zetten, spelen met vier accounts, dagwisseling, clanwissel en verwijdering in SQLite |
+| `node load.mjs` | Simuleert 2.000 verzoeken, 200 spelers, 100 duels en 20 gelijktijdige verzoeken tegen een lokale adapter. Dit meet geen Cloudflare-capaciteit |
+| `node embed.mjs` | Werkt de client, het accountmenu en de gedeelde teksten in het spel bij |
+| `node embed.mjs --check` | Controleert of het ingesloten spel dezelfde client heeft |
+| `node mobile.mjs webkit` | Test de spelinterface met een lokale serveradapter en Playwright. Gebruik ook chromium. De workflow installeert de browsers |
+| `node smoke.mjs` | Maakt op de vaste testserver twee tijdelijke profielen, speelt uitsluitend in een privékamer en verwijdert beide profielen. Bevestigt dat de toegangen daarna geweigerd worden |
+
+De test voor de openbare spelcode op iOS gebruikt een klein afzonderlijk WebKit-testprogramma. De volledige app en de test voor apparaatopslag hebben een eigen build nodig. Controleer bij elke wijziging of de ingebedde iOS-kopie dezelfde git-bestandshash heeft als de webgame.
+
+## Beheer en grenzen
+
+Cloudflare Workers Builds draait vanuit `server`. Houd de bestaande D1-binding, Durable Object-migratie en limietbinding intact. Wijzig de naam of identiteit van een bestaande database alleen na een bewuste migratie. De tabellen en indexen worden bij het eerste verzoek aangemaakt. Zorg dat het gratis abonnement gehandhaafd blijft en volg gebruik en fouten.
+
+Eén Durable Object beheert de arena. Deze opzet is bestemd voor kleine proeven. Een IP-limiet is geen volledige bescherming tegen meerdere accounts en kan gedeelde wifi hinderen. Controleer netwerkonderbrekingen, misbruik, vervanging van verloren codes, piekbelasting en verbruik voor een grote uitrol. De lokaal gespeelde campagne is geen bron voor competitieve ranglijsten. De eerdere publieke clan- en berichtenkanalen zijn uit de testversie verwijderd. Oude lokale codes worden niet naar de nieuwe server gestuurd.
