@@ -1,5 +1,5 @@
 import {startLive,advanceLive,placeLive,liveView} from './live.mjs'
-import {startLive2,advanceLive2,placeLive2,liveView2,validateLoadout} from './live2.mjs'
+import {equipment,startLive2,advanceLive2,placeLive2,liveView2,validateLoadout} from './live2.mjs'
 const modern=g=>g.liveVersion===2
 const viewOf=(g,i)=>modern(g)?liveView2(g,i):liveView(g,i)
 // The Worker supplies the authenticated player ID. Only the server scores a round.
@@ -35,7 +35,7 @@ export class Arena {
     await this.store.put(entries)
   }
   async finish(g){
-    await this.db.batch(g.ids.map((id,i)=>this.db.prepare(
+    if(!g.custom)await this.db.batch(g.ids.map((id,i)=>this.db.prepare(
       'INSERT OR IGNORE INTO results(player,match,outcome) SELECT id,?,? FROM players WHERE id=?'
     ).bind(g.match,(g.live&&!g.hp.includes(0)&&g.crowns[0]!==g.crowns[1]?Math.sign(g.crowns[team(i)]-g.crowns[1-team(i)]):Math.sign(g.hp[team(i)]-g.hp[1-team(i)])),id)))
     g.state='finished'
@@ -96,6 +96,8 @@ export class Arena {
       if(typeof room!=='string'||(room&&!/^[A-F0-9]{10}$/.test(room)))return respond({error:'Controleer de kamercode.'},400)
       const live=data.live===true,liveVersion=live&&data.liveVersion===2?2:1
       if(live&&data.liveVersion!==undefined&&![1,2].includes(data.liveVersion))return respond({error:'Onbekende spelversie.'},400)
+      const gear=liveVersion===2?equipment(data.levels,data.gear):null
+      if(liveVersion===2&&!gear)return respond({error:'Ongeldige helden- of wapenniveaus.'},400)
       const loadout=liveVersion===2?validateLoadout(data.deck):null
       if(liveVersion===2&&(!loadout||data.arena!==undefined&&(!Number.isInteger(data.arena)||data.arena<0||data.arena>5)))return respond({error:'Kies acht verschillende helden en een arena.'},400)
       const other=await this.store.get(lobby({room,live,liveVersion}))
@@ -105,7 +107,11 @@ export class Arena {
         if(!!pending.live!==live||live&&(pending.liveVersion||1)!==liveVersion)return respond({error:'Deze kamer gebruikt een andere spelversie.'},409)
         g=pending
         g.ids.push(id)
-        if(modern(g))g.loadouts.push(loadout)
+        if(modern(g)){
+          g.loadouts.push(loadout)
+          if(g.custom)g.equipment.push(gear)
+          g.intro=!!g.intro&&data.intro===true
+        }
         if(g.ids.length===(g.size||2)){
           await this.store.delete(lobby(g))
           const hp=g.size===4?160:100
@@ -114,7 +120,7 @@ export class Arena {
         }
       }else{
         if(room&&!data.create)return respond({error:'Kamer gesloten of onbekend.'},404)
-        g={state:'waiting',ids:[id],room,live,...(liveVersion===2?{liveVersion,loadouts:[loadout],arena:data.arena??0}:{}),size:room&&data.size===4?4:2,until:Date.now()+(room?180000:ttl)}
+        g={state:'waiting',ids:[id],room,live,...(liveVersion===2?{liveVersion,loadouts:[loadout],arena:data.arena??0,intro:data.intro===true,...(room&&data.custom===true?{custom:true,equipment:[gear]}:{})}:{}),size:room&&data.size===4?4:2,until:Date.now()+(room?180000:ttl)}
       }
       await this.save(g)
     }
@@ -143,7 +149,7 @@ export class Arena {
     }
     if(!g) return respond(inactive)
     const i=g.ids.indexOf(id)
-    if(g.state==='waiting') return respond({state:g.state,until:g.until,room:g.room||'',size:g.size||2,joined:g.ids.length,team:team(i)+1,...(g.live?{live:true,...(modern(g)?{liveVersion:2,arena:g.arena}:{})}:{})})
+    if(g.state==='waiting') return respond({state:g.state,until:g.until,room:g.room||'',size:g.size||2,joined:g.ids.length,team:team(i)+1,...(g.live?{live:true,...(modern(g)?{liveVersion:2,arena:g.arena,custom:!!g.custom}:{})}:{})})
     if(g.final)return respond(g.final)
     if(g.live&&g.state==='playing')return respond(viewOf(g,i))
     return respond({state:g.state,match:g.match,turn:g.turn,hp:g.hp[team(i)],enemy:g.hp[1-team(i)],submitted:!!g.moves[i],until:g.until,size:g.size||2,team:team(i)+1})

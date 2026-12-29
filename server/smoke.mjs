@@ -15,7 +15,7 @@ async function page(path) {
 }
 for(let n=0;;n++){
   try {
-    const latest=JSON.parse(await page('/health'));assert.ok(latest.features.includes('live-arena-v2'),'Waiting for online v2')
+    const latest=JSON.parse(await page('/health'));assert.ok(latest.features.includes('private-levels'),'Waiting for online v2')
     const policy=await page('/privacy')
     assert.ok(policy.includes('mailto:privacy@timsapp.nl')&&policy.includes('Timsapp'),'Waiting for privacy page')
     for(const key of ['terms','support']){
@@ -98,6 +98,16 @@ try{
   assert.ok((await a.request('duel')).towers.some(t=>t.kind==='wall'&&t.side===1))
   await b.request('queue','DELETE')
   assert.equal((await a.request('duel')).state,'finished')
+  const friendly={...modern,custom:true,intro:true,levels:[5,1,1,1,1,1,1,1],gear:[7,1,1,1,1,1,1,1]}
+  const open=await a.request('queue','POST',{...friendly,create:true})
+  const duel=await b.request('queue','POST',{...friendly,room:open.room})
+  assert.equal(duel.custom,true);assert.equal(duel.handLevels[0],5)
+  await new Promise(resolve=>setTimeout(resolve,3300))
+  const played=await b.request('move','POST',{match:duel.match,seq:1,hero:46,lane:1})
+  assert.equal(played.units[0].gear,7);assert.equal(played.units[0].max,260)
+  assert.equal((await a.request('duel')).units[0].lv,5)
+  await a.request('queue','DELETE')
+  console.log('Private level-5 hero and level-7 weapon confirmed after shared intro.')
   console.log('Staging online v2: 47-hero roster, arena, mirrored deployment, spells and surrender OK.')
 }finally{
   const statuses=await Promise.allSettled(created.map(async c=>{

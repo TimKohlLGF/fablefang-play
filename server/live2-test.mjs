@@ -55,3 +55,25 @@ try{
  }
  console.log('OK: v2 47 heroes and abilities, six arenas, server-validated loadout, spells, emotes, 2v2, mirrored state, overtime and private outcomes')
 }finally{Date.now=realNow}
+
+// Private equipment, synchronized opening, safe public play and duplicate results.
+{
+ let clock=Date.now();const previous=Date.now;Date.now=()=>clock
+ try{
+  const [a,b]=await Promise.all([0,1].map(async()=> (await call('POST','v1/players',null,null,201)).token))
+  const options={live:true,liveVersion:2,intro:true,custom:true,levels:[5,1,1,1,1,1,1,1],gear:[7,1,1,1,1,1,1,1]}
+  const join=(t,d={},status=200)=>call('POST','v1/queue',t,{...options,...d},status)
+  await join(a,{create:true,levels:Array(8).fill(16)},400)
+  const lobby=await join(a,{create:true}),match=await join(b,{room:lobby.room})
+  assert.equal(match.custom,true);assert.equal(match.started-clock,3000)
+  const place=(status=200)=>call('POST','v1/move',a,{match:match.match,seq:1,hero:0,lane:1},status)
+  await place(409);clock+=3000
+  const view=await place();assert.equal(view.units[0].max,Math.round(ROSTER[0].hp*1.24));assert.equal(view.units[0].gear,7)
+  const mirrored=await call('GET','v1/duel',b);assert.equal(mirrored.units[0].lv,5)
+  await call('DELETE','v1/queue',b)
+  assert.equal((await call('GET','v1/me',a)).games,0)
+  await join(a);const pub=await join(b);assert.equal(pub.custom,false);assert.equal(pub.handLevels[0],1)
+  await call('DELETE','v1/queue',b);assert.equal((await call('GET','v1/me',a)).games,1)
+  console.log('OK: shared countdown, private upgraded stats & equipment, competitive isolation')
+ }finally{Date.now=previous}
+}

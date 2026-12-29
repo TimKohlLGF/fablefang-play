@@ -37,7 +37,7 @@ async function route(req,env){
   await init(db)
   if(action==='GET /health'||action==='GET /'){
     await db.prepare('SELECT id FROM players LIMIT 1').first()
-    return json({service:'fablefang-test',version:2,database:'ok',features:['duels','live-arena','live-arena-v2','clans','daily','backup']})
+    return json({service:'fablefang-test',version:2,database:'ok',features:['duels','live-arena','live-arena-v2','private-levels','clans','daily','backup']})
   }
   if(action==='POST /v1/players'){
     const token=crypto.randomUUID()+crypto.randomUUID(),id=crypto.randomUUID()

@@ -6,6 +6,9 @@ const {chromium,webkit}=createRequire(import.meta.url)('playwright')
 const engine=process.argv[2]||'chromium'
 const browser=await (engine==='webkit'?webkit:chromium).launch(process.env.FF_CHROMIUM&&engine==='chromium'?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}: {})
 const source=readFileSync(new URL('../index.html',import.meta.url)),errors=[]
+const realNow=Date.now
+let offset=0,dropNext=false,dropped=false
+Date.now=()=>realNow()+offset
 const tap=(p,t)=>p.getByText(t,{exact:true}).filter({visible:true}).first().click()
 async function player(w,h){
  const p=await browser.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true,locale:'nl-NL',serviceWorkers:'block'})
@@ -15,6 +18,8 @@ async function player(w,h){
   const req=r.request(),url=req.url()
   if(url==='https://local.test/')return r.fulfill({contentType:'text/html',body:source})
   if(url.startsWith('https://fablefang-test.tim-kohl.workers.dev/v1/')){
+   if(url.endsWith('/duel')&&dropNext){dropNext=false;dropped=true;return r.abort()}
+   if(url.endsWith('/move'))await new Promise(resolve=>setTimeout(resolve,300))
    const result=await api.fetch(new Request(url,{method:req.method(),headers:req.headers(),body:req.postData()}),env)
    return r.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:await result.text()})
   }
@@ -36,6 +41,7 @@ try{
  await a.locator('.ffTeamGrid button[data-hero="46"]').tap()
  await a.locator('#ffCloud select').selectOption('2')
  await tap(a,'Team opslaan')
+ await a.evaluate(()=>{profile.lv[0]=5;realm.up.lv[0]=7})
  const before=await a.evaluate(()=>JSON.stringify(profile))
  await tap(a,'Privéduel maken')
  const code=(await a.locator('#ffCloud p').filter({hasText:'Kamercode'}).first().textContent()).match(/[A-F0-9]{10}/)[0]
@@ -52,10 +58,12 @@ try{
   assert.equal(await p.locator('#arena .ffLiveHidden:visible').count(),0)
   assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#hand .card')].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1})))
  }
+ assert.equal(await a.locator('#hand .card sup').first().textContent(),'Lv 5')
  await a.locator('#hand .card').first().tap()
  await a.locator('.route').first().tap()
  await a.waitForFunction(()=>units.some(u=>u.id===0&&u.side===0))
  await b.waitForFunction(()=>units.some(u=>u.id===0&&u.side===1))
+ assert.ok(await b.evaluate(()=>units.some(u=>u.lv===5&&u.gear===7&&u.max===93)))
  const card=await b.locator('#hand .card').nth(1).boundingBox(),canvas=await b.locator('#arena canvas').boundingBox()
  await b.mouse.move(card.x+card.width/2,card.y+card.height/2);await b.mouse.down();await b.mouse.move(canvas.x+canvas.width/2,canvas.y+canvas.height*.6,{steps:10});await b.mouse.up()
  await a.waitForFunction(()=>units.some(u=>u.id===1&&u.side===1))
@@ -72,12 +80,36 @@ try{
  await a.screenshot({path:'screen-proofs/live-arena-390.png'})
  await b.screenshot({path:'screen-proofs/live-arena-320.png'})
  assert.equal(await a.evaluate(()=>JSON.stringify(profile)),before)
+ dropNext=true
+ await a.waitForFunction(()=>document.querySelector('#hint').textContent.includes('opnieuw verbinden')||!window.ffLivePlaying,null,{timeout:3500}).catch(()=>{})
+ assert.ok(dropped)
+ await Promise.all([a,b].map(p=>p.evaluate(()=>{ffSetBackground(true);ffSetBackground(false)})))
+ await Promise.all([a,b].map(p=>p.waitForFunction(()=>!document.querySelector('#hint').textContent.includes('opnieuw verbinden'))))
  await b.locator('#ffLiveExit').tap()
  await b.getByRole('button',{name:'Ja, opgeven'}).tap()
- await a.locator('#ffLiveResult').waitFor()
- await a.locator('#ffLiveResult button').tap()
+ await a.locator('#ffLiveResult button').first().waitFor()
+ assert.equal(await a.locator('dialog[open] .win span').count(),3)
+ await a.screenshot({path:'screen-proofs/live-result.png'})
+ await a.locator('#ffLiveResult button').first().tap()
  assert.equal(await a.locator('main.ffLive').count(),0)
  assert.equal(await b.locator('main.ffLive').count(),0)
+ // Advance only the mock server clock to verify the full timer, overtime and draw.
+ await a.locator('#ffCloud select').selectOption('equal')
+ await tap(a,'Privéduel maken')
+ const second=(await a.locator('#ffCloud p').filter({hasText:'Kamercode'}).first().textContent()).match(/[A-F0-9]{10}/)[0]
+ await b.locator('#ffCloud input').fill(second);await tap(b,'Kamer in')
+ await Promise.all([a,b].map(p=>p.locator('main.ffLive').waitFor()))
+ assert.equal(await a.locator('#hand .card sup').first().textContent(),'Lv 1')
+ offset+=94000
+ await Promise.all([a,b].map(p=>p.waitForFunction(()=>matchDuration===120)))
+ offset+=31000
+ await Promise.all([a,b].map(p=>p.locator('#ffLiveResult button').last().waitFor()))
+ for(const p of [a,b]){
+  assert.equal(await p.locator('dialog[open] h2').first().textContent(),'Gelijkspel')
+  await p.locator('#ffLiveResult button').last().tap()
+  assert.equal(await p.evaluate(()=>window.ffLivePlaying),false)
+ }
+ assert.equal(await a.evaluate(()=>JSON.stringify(profile)),before)
  // Offline game still opens from its original launch path after visiting online.
  await a.evaluate(()=>{dlg.close();launch('normal')})
  assert.equal(await a.locator('#hand .card').count(),4)
@@ -88,4 +120,4 @@ try{
  await a.screenshot({path:'screen-proofs/offline-arena-390.png'})
  assert.deepEqual(errors,[])
  console.log('OK: real illustrated arena at 390×844 and 320×568, both opponents, tap and drag, synchronized movement, surrender, offline unchanged')
-}finally{await browser.close()}
+}finally{Date.now=realNow;await browser.close()}

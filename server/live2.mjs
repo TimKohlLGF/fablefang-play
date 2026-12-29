@@ -11,12 +11,24 @@ export function validateLoadout(deck){
  if(deck===undefined)return DEFAULT.slice()
  return Array.isArray(deck)&&deck.length===8&&new Set(deck).size===8&&deck.every(i=>Number.isInteger(i)&&i>=0&&i<ROSTER.length)?deck.slice():null
 }
+// Optional private friendlies use bounded offline levels, never counted in account results.
+export function equipment(levels,gear){
+ const valid=(a,max)=>a===undefined||Array.isArray(a)&&a.length===8&&a.every(n=>Number.isInteger(n)&&n>=1&&n<=max)
+ if(!valid(levels,15)||!valid(gear,10))return null
+ return {levels:levels||Array(8).fill(1),gear:gear||Array(8).fill(1)}
+}
+const multiplier=n=>n<=5?1+.06*(n-1):1.24+.01*(n-5)
 export function startLive2(g,now){
- g.live=true;g.liveVersion=2;g.started=now;g.sim=now;g.until=now+MAIN;g.hp=[300,300]
+ g.live=true;g.liveVersion=2;g.started=now+(g.intro?3000:0);g.sim=now;g.until=g.started+MAIN;g.hp=[300,300]
  g.owners=[2,2,2];g.units=[];g.nextUnit=1;g.nextEvent=1;g.effects=[];g.events=[];g.casts=[];g.bubbles=[]
  g.players=g.ids.map((_,i)=>({mana:7,charge:70,deck:validateLoadout(g.loadouts?.[i])||DEFAULT.slice(),seq:0,deployed:ROSTER.map(()=>0),combo:[],cool:[0,0,0],emoteAt:0}))
  g.towers=[0,1].flatMap(s=>[0,1,2].map(l=>({side:s,l,x:s?1106:430,h:110,max:110,cd:0,kind:'tower'})))
  g.crowns=[0,0];g.extra=false;g.arena=clamp(Number.isInteger(g.arena)?g.arena:0,0,5)
+ for(const [i,p] of g.players.entries()){
+  const eq=g.custom?g.equipment[i]:equipment()
+  p.kit=Object.fromEntries(p.deck.map((id,j)=>[id,{lv:eq.levels[j],gear:eq.gear[j]}]))
+ }
+ delete g.equipment
  delete g.loadouts
 }
 function event(g,type,data={}){
@@ -30,7 +42,7 @@ function effect(g,data){
 function hit(g,v,d,u){
  if(!v||v.h<=0||d<=0)return
  v.h=Math.max(0,v.h-d);v.hit=.19
- effect(g,{id:u?.id??null,x:u?.x??v.x,to:v.x,l:v.l,side:u?.side??1-v.side,dmg:d,color:u?.id!=null?ROSTER[u.id].color:undefined})
+ effect(g,{id:u?.id??null,lv:u?.lv||1,gear:u?.gear||1,x:u?.x??v.x,to:v.x,l:v.l,side:u?.side??1-v.side,dmg:d,color:u?.id!=null?ROSTER[u.id].color:undefined})
 }
 function heal(g,v,d){
  if(!v||v.h<=0)return
@@ -44,8 +56,9 @@ function towerHit(g,t,u,d){
  if(t.h===0&&t.kind==='tower'){g.crowns[u.side]++;g.players[u.owner].charge=Math.min(100,g.players[u.owner].charge+35);event(g,'crown',{side:u.side,l:t.l,x:t.x})}
 }
 function tick(g){
+ if(g.sim<=g.started)return
  const elapsed=(g.sim-g.started)/1000
- g.events=g.events.filter(e=>g.sim-e.at<=3200);g.effects=g.effects.filter(e=>g.sim-e.at<=1700)
+ g.events=g.events.filter(e=>g.sim-e.at<=3200);g.effects=g.effects.filter(e=>g.sim-e.at<=3000)
  g.bubbles=g.bubbles.filter(b=>g.sim-b.at<2000)
  for(const [i,p] of g.players.entries()){
   const rate=.79*(elapsed>=60?2:1)*(elapsed>=70&&g.hp[side(i)]<g.hp[1-side(i)]?1.45:1)
@@ -134,6 +147,7 @@ export function advanceLive2(g,now){
  return g.hp.includes(0)||now>=g.until
 }
 export function placeLive2(g,i,data){
+ if(g.sim<g.started)return error(409,'Het duel begint zo.')
  const p=g.players[i],{hero,lane,seq,match}=data,kind=data.kind??'deploy',s=side(i)
  if(match!==g.match||!Number.isSafeInteger(seq)||seq!==p.seq+1)return error(409,'Zet verlopen of al gespeeld.')
  if(!['deploy','rune','spell','call','emote'].includes(kind))return error(400,'Onbekende spelactie.')
@@ -146,9 +160,10 @@ export function placeLive2(g,i,data){
   if(p.mana+1e-8<h.cost)return error(400,'Nog niet genoeg mana.')
   if(g.units.filter(u=>u.side===s&&u.l===lane).length>=10)return error(400,'Pad vol.')
   p.mana=Math.max(0,p.mana-h.cost);p.deck.push(p.deck.splice(p.deck.indexOf(hero),1)[0])
-  const star=p.deployed[hero]%2===1,max=Math.round(h.hp*(star?1.35:1)),x=s?1272:264
+  const kit=p.kit?.[hero]||{lv:1,gear:1},power=multiplier(kit.lv)
+  const star=p.deployed[hero]%2===1,max=Math.round(Math.round(h.hp*power)*(star?1.35:1)),x=s?1272:264
   p.deployed[hero]++
-  g.units.push({uid:g.nextUnit++,id:hero,owner:i,l:lane,side:s,x,h:max,max,age:0,cd:.25,hit:0,ice:0,walk:true,vx:0,struck:-100,star,power:1,hits:0})
+  g.units.push({uid:g.nextUnit++,id:hero,owner:i,l:lane,side:s,x,h:max,max,age:0,cd:.25,hit:0,ice:0,walk:true,vx:0,struck:-100,star,...kit,power,hits:0})
   event(g,'deploy',{side:s,id:hero,l:lane,x,owner:i})
   p.combo.push(h.role);p.combo=p.combo.slice(-3)
   if(new Set(p.combo).size===3){p.mana=Math.min(10,p.mana+2);p.charge=Math.min(100,p.charge+25);p.combo=[];event(g,'trio',{side:s,owner:i})}
@@ -185,7 +200,7 @@ export function placeLive2(g,i,data){
 export function liveView2(g,i){
  const s=side(i),p=g.players[i],flip=x=>s?1536-x:x,team=x=>x===2?2:x^s
  const transform=e=>{const out={...e};if(Number.isFinite(out.x))out.x=flip(out.x);if(Number.isFinite(out.to))out.to=flip(out.to);if(out.side!==undefined)out.side=team(out.side);if(out.owner!==undefined){out.mine=out.owner===i;delete out.owner}return out}
- return {live:true,liveVersion:2,state:g.state,match:g.match,until:g.until,started:g.started,serverTime:g.sim,arena:g.arena,extra:g.extra,
+ return {live:true,liveVersion:2,state:g.state,match:g.match,until:g.until,started:g.started,serverTime:g.sim,arena:g.arena,extra:g.extra,custom:!!g.custom,handLevels:p.deck.slice(0,4).map(n=>p.kit?.[n]?.lv||1),
   hp:g.hp[s],enemy:g.hp[1-s],team:s+1,size:g.size||2,mana:p.mana,charge:p.charge,hand:p.deck.slice(0,4),next:p.deck[4],seq:p.seq,
   enhanced:p.deck.slice(0,4).map(n=>p.deployed[n]%2===1),cool:p.cool.map(t=>Math.max(0,t-g.sim)),canCall:g.units.some(u=>u.side===s&&u.risen&&!u.called&&u.h>0),
   owners:g.owners.map(team),crowns:[g.crowns[s],g.crowns[1-s]],

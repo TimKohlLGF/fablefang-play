@@ -16,6 +16,9 @@ else {
  after=after.replace(anchor,bridge+'\n'+anchor)
 }
 for(const [a,b] of [
+ ['const lvOf=u=>u.side||sprint||sandbox||drafting?1:up().lv[u.id]','const lvOf=u=>window.ffLivePlaying?(u.gear||1):u.side||sprint||sandbox||drafting?1:up().lv[u.id]'],
+ ['function runestones(u){return u.side||','function runestones(u){if(window.ffLivePlaying)return u.id>=BASE?1:u.lv||1;return u.side||'],
+ ['}else if(!document.hidden){wake();syncMenu()}',"}else if(!document.hidden){wake();syncMenu();window.dispatchEvent(new Event('ffforeground'))}"],
  ['live||pointer||now-rendered>=50','live||window.ffLivePlaying||pointer||now-rendered>=50'],
  ['late=fight&&active&&matchDuration-elapsed<=20','late=fight&&(active||window.ffLivePlaying)&&matchDuration-elapsed<=20'],
  ['function pollGamepad(){\n  try{','function pollGamepad(){\n  if(window.ffLivePlaying)return;\n  try{']

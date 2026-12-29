@@ -320,7 +320,7 @@
     if(JSON.stringify(next)!==JSON.stringify(g))return duel(next)
     clock(g);refresh(g)
    }catch(e){if(showing(rev))failure(e)}
-  },4000)
+  },g.liveVersion===2?1200:4000)
  }
  function duelOutcome(g){return g.crowns&&g.hp>0&&g.enemy>0?Math.sign(g.crowns[0]-g.crowns[1])||Math.sign(g.hp-g.enemy):Math.sign(g.hp-g.enemy)}
  function clock(g){const n=document.getElementById('ffClock');if(n)n.textContent='Nog '+Math.max(0,Math.ceil((g.until-Date.now())/1000))+' seconden'}
@@ -329,7 +329,7 @@
  let onlineDeck=localTeam(),onlineArena=Math.max(0,Math.min(5,worldAt(current())))
  try{const saved=JSON.parse(localStorage.getItem('ff.online.loadout.v2')||'null');if(saved?.deck?.length===8&&new Set(saved.deck).size===8&&saved.deck.every(i=>Number.isInteger(i)&&i>=0&&i<stats.length))onlineDeck=saved.deck;if(Number.isInteger(saved?.arena)&&saved.arena>=0&&saved.arena<6)onlineArena=saved.arena}catch{}
  function teamPicker(){
-  screen('Online team','Kies acht helden en een arena. Iedereen speelt op level 1; je offline voortgang blijft intact.')
+  screen('Online team','Kies acht helden en een arena. Openbare duels spelen op level 1. In een privékamer kun je je eigen niveaus gebruiken.')
   let draft=onlineDeck.slice()
   const label=note(''),select=el('select');select.setAttribute('aria-label','Arena')
   arenaNames.forEach((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=name;select.append(o)});select.value=onlineArena
@@ -349,7 +349,10 @@
  async function duel(state){
   const rev=revision,g=state||await client.request('duel')
   if(!showing(rev))return
-  const join=async data=>duel(await client.request('queue','POST',{...data,live:true,liveVersion:2,deck:onlineDeck,arena:onlineArena}))
+  const join=async data=>{
+   const kit=data.room||data.custom?{levels:onlineDeck.map(i=>Math.min(15,profile.lv[i]||1)),gear:onlineDeck.map(i=>Math.min(10,realm.up?.lv?.[i]||1))}:{}
+   return duel(await client.request('queue','POST',{...data,...kit,live:true,liveVersion:2,intro:true,deck:onlineDeck,arena:onlineArena}))
+  }
   if(g.live&&(g.state==='playing'||g.state==='finished')){
    revision++;clearTimeout(poll)
    ffLiveArena(client,g,next=>{screen('Online duel');duel(next?.state==='finished'?{...next,live:false}:next).catch(failure)})
@@ -359,8 +362,11 @@
    screen('Online duel',g.state==='finished'?(duelOutcome(g)===0?'Gelijkspel':duelOutcome(g)>0?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'Speel 90 seconden in de echte arena. Kies of sleep een held naar een pad. Verover kristallen, breek torens en vernietig het vijandelijke kasteel.')
    add('Team en arena · '+arenaNames[onlineArena],teamPicker)
    add('Zoek tegenstander',()=>join({}),'gold')
-   add('Privéduel maken',()=>join({create:true,size:2}))
-   add('2 tegen 2 maken',()=>join({create:true,size:4}))
+   const rules=el('select');rules.setAttribute('aria-label','Niveaus privékamer')
+   rules.add(new Option('Privé · eigen niveaus (oefenduel)','own'))
+   rules.add(new Option('Privé · iedereen level 1','equal'))
+   add('Privéduel maken',()=>join({create:true,size:2,custom:rules.value==='own'}))
+   add('2 tegen 2 maken',()=>join({create:true,size:4,custom:rules.value==='own'}))
    const f=field('Kamercode')
    add('Kamer in',()=>join({room:f.value.trim().toUpperCase()||'!'}))
    add('Terug',openCloud);return
@@ -368,6 +374,7 @@
   const waiting=g.state==='waiting',mana=Math.min(5,g.turn+1)
   screen(waiting?'Spelers zoeken':'Beurt '+g.turn+' · '+g.hp+' tegen '+g.enemy,waiting?(g.room?'Kamercode '+g.room+' · '+g.joined+' / '+g.size:'Even wachten op je tegenstander.'):(g.submitted?'Zet verstuurd. Wacht op de andere spelers.':'Kies een held · '+mana+' mana.'))
   note('').id='ffClock';clock(g)
+  if(g.custom)note('Oefenduel met eigen niveaus · telt niet mee voor je statistieken.')
   if(g.size===4)note('Je speelt in team '+g.team+'. Spelers 1 en 3 tegen spelers 2 en 4.')
   if(g.room)share('Kamercode',g.room)
   if(!waiting&&!g.submitted)heroes.forEach((name,hero)=>{
