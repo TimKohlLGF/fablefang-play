@@ -1,18 +1,29 @@
 name: iOS simulator game test
 on:
   workflow_dispatch:
+    inputs:
+      host:
+        description: Apple simulator host
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15]
   push:
     branches: [spelcontrole-dec-2026]
     paths: [index.html, tests/iphone.sh, tests/WebKitSmoke.swift, .github/workflows/webkit-ios.yml]
 permissions:
   contents: read
+# Use standard public runners only. Avoid keeping superseded game builds in the queue.
+concurrency:
+  group: ios-webkit-${{ github.ref }}-${{ inputs.host || (contains(github.event.head_commit.message, '[ios-compat]') && 'macos-15') || 'macos-26' }}
+  cancel-in-progress: true
 jobs:
   webkit:
     if: github.event.repository.private == false
-    runs-on: macos-26
-    timeout-minutes: 15
+    runs-on: ${{ inputs.host || (contains(github.event.head_commit.message, '[ios-compat]') && 'macos-15') || 'macos-26' }}
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: tests
       - run: bash tests/iphone.sh

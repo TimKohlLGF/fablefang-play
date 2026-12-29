@@ -38,6 +38,8 @@ Voer de opdrachten uit vanuit de map `server`.
 
 De test voor de openbare spelcode op iOS gebruikt een klein afzonderlijk WebKit-testprogramma. De volledige app en de test voor apparaatopslag hebben een eigen build nodig. Controleer bij elke wijziging of de ingebedde iOS-kopie dezelfde git-bestandshash heeft als de webgame.
 
+De test `node tests/preview-webkit.mjs` draait vanuit de hoofdmap met Playwright. Die gebruikt dezelfde scripts als de simulator in een lokaal spelbestand. Hij controleert de privacyknoppen, drie stereonummers en bereikbaarheid van de testserver. De test op Apple-simulators gebruikt standaard een publieke macOS 26-machine. Kies voor extra compatibiliteitscontrole de standaardmachine macOS 15 met `[ios-compat]` in het commitbericht bij een wijziging aan het spel of de simulatortest. Het gaat hierbij uitsluitend om het openbare WebKit-testprogramma.
+
 ## Beheer en grenzen
 
 Cloudflare Workers Builds draait vanuit `server`. Houd de bestaande D1-binding, Durable Object-migratie en limietbinding intact. Wijzig de naam of identiteit van een bestaande database alleen na een bewuste migratie. De tabellen en indexen worden bij het eerste verzoek aangemaakt. Zorg dat het gratis abonnement gehandhaafd blijft en volg gebruik en fouten.
