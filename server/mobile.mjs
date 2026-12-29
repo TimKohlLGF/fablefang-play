@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {api,env} from './harness.mjs'
 const engine=process.argv[2]||'webkit'
-const browser=await createRequire(import.meta.url)('playwright')[engine].launch()
+const browser=await createRequire(import.meta.url)('playwright')[engine].launch(process.env.FF_CHROMIUM&&engine==='chromium'?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}: {})
 const source=readFileSync(new URL('../index.html',import.meta.url))
 const errors=[]
 async function game(width,height,seed=true){
@@ -152,3 +152,4 @@ try{
 
 console.log(engine, 'Testing live duel and mirrored spell placement')
 await import('./live-mobile.mjs')
+await import('./ster-mobile.mjs')

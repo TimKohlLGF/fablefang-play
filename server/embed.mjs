@@ -5,7 +5,7 @@ const before=readFileSync(root,'utf8')
 const start='<!-- ff-cloud-start -->',end='<!-- ff-cloud-end -->'
 if(before.split(start).length!==2||before.split(end).length!==2)throw Error('Missing cloud block')
 const info=read('info.mjs').split('export function infoPage')[0].replace('export const info=', 'const ffInfo=')
-const block=[start,'<script>',info,read('client.js'),read('live-ui.js'),read('panel.js'),'</script>',end].join('\n')
+const block=[start,'<script>',info,read('client.js'),read('live-ui.js'),read('ster.mjs').replace('export const Ster','const Ster'),read('ster-ui.js'),read('panel.js').replace('/* ster-menu */',()=>read('ster-menu.js')),'</script>',end].join('\n')
 let after=before.slice(0,before.indexOf(start))+block+before.slice(before.indexOf(end)+end.length)
 const bridgeStart='// ff-live-render-start',bridgeEnd='// ff-live-render-end'
 const bridge=[bridgeStart,read('renderer-bridge.js'),bridgeEnd].join('\n')
@@ -16,6 +16,7 @@ else {
  after=after.replace(anchor,bridge+'\n'+anchor)
 }
 for(const [a,b] of [
+ ["group('Tegen spelers',[['Online duel'", "group('Tegen spelers',[['Sterfang',()=>window.ffSter(),'Offline of online'],['Online duel'"],
  ['const lvOf=u=>u.side||sprint||sandbox||drafting?1:up().lv[u.id]','const lvOf=u=>window.ffLivePlaying?(u.gear||1):u.side||sprint||sandbox||drafting?1:up().lv[u.id]'],
  ['function runestones(u){return u.side||','function runestones(u){if(window.ffLivePlaying)return u.id>=BASE?1:u.lv||1;return u.side||'],
  ['}else if(!document.hidden){wake();syncMenu()}',"}else if(!document.hidden){wake();syncMenu();window.dispatchEvent(new Event('ffforeground'))}"],

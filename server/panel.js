@@ -166,8 +166,10 @@
   if(saved.profile)await compare(saved)
   else openCloud()
  }
+ /* ster-menu */
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
+  add('Slag om de Sterfang',starMenu)
   if(code){
    note('Automatisch opslaan · '+status).id='ffSyncStatus'
    add('Spelstand beheren',()=>compare(),'gold')
@@ -331,7 +333,7 @@
     if(JSON.stringify(next)!==JSON.stringify(g))return duel(next)
     clock(g);refresh(g)
    }catch(e){if(showing(rev))failure(e)}
-  },g.liveVersion===2?1200:4000)
+  },g.liveVersion>=2?1200:4000)
  }
  function duelOutcome(g){return g.crowns&&g.hp>0&&g.enemy>0?Math.sign(g.crowns[0]-g.crowns[1])||Math.sign(g.hp-g.enemy):Math.sign(g.hp-g.enemy)}
  function clock(g){const n=document.getElementById('ffClock');if(n)n.textContent='Nog '+Math.max(0,Math.ceil((g.until-Date.now())/1000))+' seconden'}
@@ -394,11 +396,13 @@
   }
   if(g.live&&(g.state==='playing'||g.state==='finished')){
    revision++;clearTimeout(poll)
+   if(g.liveVersion===3){sterPlay(client,g,starMenu);return}
    ffLiveArena(client,g,next=>{screen('Online duel');duel(next?.state==='finished'?{...next,live:false}:next).catch(failure)})
    return
   }
   if(g.state==='idle'||g.state==='finished'){
    screen('Online duel',g.state==='finished'?(duelOutcome(g)===0?'Gelijkspel':duelOutcome(g)>0?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'')
+   add('Sterfang · 1 tegen 1',starMenu)
    arenaPreview(onlineArena,onlineDeck)
    add('Team en arena · '+arenaNames[onlineArena],teamPicker)
    add('Zoek tegenstander',()=>join({}),'gold')
@@ -413,6 +417,7 @@
   }
   const waiting=g.state==='waiting',mana=Math.min(5,g.turn+1)
   screen(waiting?'Spelers zoeken':'Beurt '+g.turn+' · '+g.hp+' tegen '+g.enemy,waiting?(g.room?'Kamercode '+g.room+' · '+g.joined+' / '+g.size:'Even wachten op je tegenstander.'):(g.submitted?'Zet verstuurd. Wacht op de andere spelers.':'Kies een held · '+mana+' mana.'))
+  if(waiting&&g.liveVersion===3)starPreview(g.arena)
   if(waiting&&g.liveVersion===2)arenaPreview(g.arena,onlineDeck)
   note('').id='ffClock';clock(g)
   if(g.custom)note('Oefenduel met eigen niveaus · telt niet mee voor je statistieken.')
@@ -425,7 +430,7 @@
     add('Terug',()=>duel())
    })
   })
-  add(waiting?'Zoeken stoppen':'Opgeven',async()=>duel(await client.request('queue','DELETE')))
+  add(waiting?'Zoeken stoppen':'Opgeven',async()=>{const r=await client.request('queue','DELETE');return g.liveVersion===3?starMenu():duel(r)})
   refresh(g)
  }
  function enter(target){

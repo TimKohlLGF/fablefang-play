@@ -160,3 +160,4 @@ console.log('OK: public pages show the publisher and the correct mail links')
 await import('./live-test.mjs')
 
 await import('./live2-test.mjs')
+await import('./ster-test.mjs')
