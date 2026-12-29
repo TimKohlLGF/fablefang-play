@@ -169,6 +169,7 @@
  /* ster-menu */
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
+  if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')
   add('Slag om de Sterfang',starMenu)
   if(code){
    note('Automatisch opslaan · '+status).id='ffSyncStatus'
@@ -396,7 +397,7 @@
   }
   if(g.live&&(g.state==='playing'||g.state==='finished')){
    revision++;clearTimeout(poll)
-   if(g.liveVersion===3){sterPlay(client,g,starMenu);return}
+   if(g.liveVersion===3){sterPlay(client,g,g.arena>=3?()=>showRoute(g.arena-3):starMenu);return}
    ffLiveArena(client,g,next=>{screen('Online duel');duel(next?.state==='finished'?{...next,live:false}:next).catch(failure)})
    return
   }

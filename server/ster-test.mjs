@@ -81,3 +81,18 @@ for(let ms=3050;ms<=33000;ms+=50){
  }
 }
 console.log('Sterfang: 600 identical ticks for each player, range boundary, shield, Heart activation, double knockout OK')
+assert.equal(S.boards.length,51)
+for(const b of S.boards.slice(3)){
+ assert(S.valid(b.order))
+ const r=S.make(D[0],b.order,b.index+3)
+ S.advance(r,3000)
+ assert.equal(S.tide(r),b.reverse?15:3)
+ assert(!S.place(r,0,{id:5,x:9,y:13,leaf:true,seq:1,match:'local'}))
+ S.advance(r,6300)
+ const u=r.units.find(u=>u.id===5)
+ assert.equal(u.path,b.reverse?15:3)
+ if(b.world===5)assert.equal(u.shield,100)
+ S.advance(r,3000+b.period*50)
+ assert.equal(S.tide(r),b.reverse?3:15)
+}
+console.log('Sterfang: all 36 chapters and 12 vaults have valid teams, crossing and reversal')

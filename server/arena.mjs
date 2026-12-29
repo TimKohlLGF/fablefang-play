@@ -99,7 +99,7 @@ export class Arena {
       if(typeof room!=='string'||(room&&!/^[A-F0-9]{10}$/.test(room)))return respond({error:'Controleer de kamercode.'},400)
       const live=data.live===true,liveVersion=live&&[2,3].includes(data.liveVersion)?data.liveVersion:1
       if(live&&data.liveVersion!==undefined&&![1,2,3].includes(data.liveVersion))return respond({error:'Onbekende spelversie.'},400)
-      if(liveVersion===3&&(!Ster.valid(data.deck)||![0,1,2].includes(data.arena)||data.size===4))return respond({error:'Controleer je Sterfang-team en arena.'},400)
+      if(liveVersion===3&&(!Ster.valid(data.deck)||!Number.isInteger(data.arena)||!Ster.boards[data.arena]||data.size===4))return respond({error:'Controleer je Sterfang-team en arena.'},400)
       const gear=liveVersion===3?equipment(data.levels):liveVersion===2?equipment(data.levels,data.gear):null
       if(liveVersion>=2&&!gear)return respond({error:'Ongeldige helden- of wapenniveaus.'},400)
       if(liveVersion===3)gear.levels=gear.levels.map(l=>Math.min(l,10))

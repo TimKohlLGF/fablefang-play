@@ -5,7 +5,7 @@
   if(Ster.valid(a?.team)&&fields[a.fieldId]){team=a.team;fieldId=a.fieldId}
  }catch{}
  function persist(){try{localStorage.setItem('ster.team',JSON.stringify({team,fieldId}))}catch{}}
- function starPicker(){
+ function starPicker(back=starMenu){
   screen('Sterfang · team')
   const select=el('select');select.add(new Option('Voorbeeldteam kiezen',''))
   Ster.decks.forEach((v,i)=>select.add(new Option(v.name,String(i))))
@@ -13,8 +13,8 @@
   try{mastery=JSON.parse(localStorage.getItem('ster.mastery')||'{}')}catch{}
   const plan=note('Tik een kaart om haar te bekijken en toe te voegen of weg te halen. De eerste vier vormen je openingshand.')
   const rack=el('div'),detail=note(''),summary=note('')
-  add('Team bewaren',()=>{if(!Ster.valid(draft)){summary.textContent='Kies acht kaarten, minstens drie troepen en maximaal twee gebouwen.';return}team=draft.slice();persist();starMenu() },'gold')
-  add('Annuleren',starMenu)
+  add('Team bewaren',()=>{if(!Ster.valid(draft)){summary.textContent='Kies acht kaarten, minstens drie troepen en maximaal twee gebouwen.';return}team=draft.slice();persist();back() },'gold')
+  add('Annuleren',back)
   function paint(){
    rack.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:7px'
    rack.replaceChildren()
@@ -43,7 +43,7 @@
   banner.append(img,label)
   for(const id of team){const a=new Image();a.src=sterIcon(id);a.alt=sc[id].name;banner.append(a)}
   const paint=id=>{
-   label.textContent=fields[id];img.getContext('2d').drawImage(bg[[0,1,3][id]],0,240,1536,512,0,0,720,240)
+   label.textContent=fields[id]||((id>=39?'Geheim '+(id-38):'Hfd. '+(id-2))+' · '+Ster.boards[id].title);img.getContext('2d').drawImage(bg[Ster.boards[id].skin],0,240,1536,512,0,0,720,240)
   }
   paint(index);return paint
  }
@@ -58,6 +58,7 @@
   const enemy=el('select');enemy.setAttribute('aria-label','Oefentegenstander')
   Ster.decks.forEach((v,i)=>enemy.add(new Option('Bot · '+v.name,String(i))))
   enemy.value='1'
+  add('Wereldkaart · '+starPath().slice(0,36).filter(Boolean).length+'/36',()=>showRoute(starCurrent()))
   add('Offline oefenen',()=>sterPlay(null,Ster.make(team,Ster.decks[Number(enemy.value)].order,fieldId),starMenu),'gold')
   add('Online 1 tegen 1',()=>code?starOnline():openCloud())
   add('Team kiezen · '+(team.reduce((v,i)=>v+sc[i].cost,0)/8).toFixed(2).replace('.',',')+' mana',starPicker)
@@ -70,15 +71,16 @@
   })
   note('Tik of sleep. Twee bakens, drie bruggen en één Hart. Offline kun je pauzeren en een zet opnieuw oefenen.')
  }
- async function starOnline(){
+ async function starOnline(arena=fieldId){
   const rev=revision,g=await client.request('duel')
   if(!showing(rev))return
   if(g.state==='playing'||g.state==='waiting')return duel(g)
-  screen('Sterfang · online',fields[fieldId]+' · Speel in dezelfde arena om elkaar te vinden. Een privékamer gebruikt de arena van de maker. Kies allebei dezelfde niveauregel.')
-  starPreview(fieldId)
+  screen('Sterfang · online',(fields[arena]||Ster.boards[arena].title)+' · Speel in dezelfde arena om elkaar te vinden. Een privékamer gebruikt de arena van de maker. Kies allebei dezelfde niveauregel.')
+  starPreview(arena)
+  if(arena>=3)note('Deze regel geldt voor beide spelers. '+Ster.boards[arena].rule+' Online vervangt de andere speler de wachter.')
   const join=async data=>{
    const r=revision
-   const next=await client.request('queue','POST',{live:true,liveVersion:3,deck:team,arena:fieldId,levels:team.map(i=>Math.max(1,Math.min(10,profile.lv[sterHero(i)]||1))),...data})
+   const next=await client.request('queue','POST',{live:true,liveVersion:3,deck:team,arena,levels:team.map(i=>Math.max(1,Math.min(10,profile.lv[sterHero(i)]||1))),...data})
    if(showing(r))return duel(next)
   }
   add('Zoek Sterfang-speler',()=>join({}),'gold')
@@ -86,6 +88,56 @@
   add('Maak Sterfang-kamer',()=>join({create:true,custom:levels.value==='own'}))
   const f=field('Kamercode')
   add('Sluit aan',()=>join({room:f.value.trim().toUpperCase()||'!',acceptCustom:levels.value==='own'}))
-  add('Terug',starMenu)
+  add('Terug',arena>=3?()=>openChapter(arena-3):starMenu)
  }
  window.ffSter=starMenu
+ // A parallel path on the existing two-book map. Classic stars and rewards stay intact.
+ const starPath=()=>Array.from({length:48},(_,i)=>Math.min(3,num(realm.ster?.[i])))
+ const starCurrent=()=>{const n=starPath().slice(0,36).indexOf(0);return n<0?35:n}
+ const secretReady=i=>starPath().slice(3*i,3*i+3).reduce((a,b)=>a+b,0)>=5
+ const chapterOpen=i=>i>=36?secretReady(i-36):i<=Math.max(starCurrent(),current())
+ const showRoute=i=>window.showProgressMap(i>=36?Number(i>=42):Number(i>=18),true)
+ function mission(i){
+  const b=Ster.boards[i+3]
+  if(b.vault)return 'Win met minstens één eigen baken.'
+  return ['Behoud beide bakens.','Verover twee zegels of meer.','Win voor de verlenging.','Houd het Hart boven 1.650 leven.','Raak beide vijandelijke bakens.','Vernietig het Hart.'][i%6]
+ }
+ function openChapter(i){
+  if(!Number.isInteger(i)||i<0||i>=48)return
+  const b=Ster.boards[3+i],st=starPath()[i],back=()=>showRoute(i)
+  if(!chapterOpen(i)){
+   screen('Verborgen spoor','Verzamel vijf Sterfang-sterren in '+regionName(b.region*3)+' om dit geheime duel te openen.')
+   add('Terug naar wereldkaart',back);return
+  }
+  screen((b.vault?'✦ ':String(i+1)+' · ')+(b.vault?vaults[b.region][0]:stages[i]))
+  starPreview(i+3)
+  note((b.boss?'♛ '+bossName(b.region)+' · ':'')+regionName(b.region*3)+' · '+b.title+' · '+b.period/20+' s · '+b.rule)
+  note('★'.repeat(st)+'☆'.repeat(3-st)+' · Win het duel. '+mission(i)+' Verspil hoogstens 3 mana.')
+  const enemy=el('div');enemy.className='ffArenaPreview'
+  const viewImage=document.createElement('canvas');viewImage.width=720;viewImage.height=240
+  const gc=viewImage.getContext('2d');gc.drawImage(bg[b.skin],0,550,1536,470,0,0,720,240);gc.fillStyle='#28082666';gc.fillRect(0,0,720,240)
+  enemy.append(viewImage)
+  const title=document.createElement('strong');title.textContent=(b.vault?'Wachter':b.boss?bossName(b.region):'Rivaal')+' · '+Ster.decks[b.deck].name
+  enemy.append(title)
+  for(const id of b.order){const a=new Image();a.src=sterIcon(id);a.alt=sc[id].name;enemy.append(a)}
+  add('Speel dit level',()=>sterPlay(null,Ster.make(team,b.order,i+3),back),'gold')
+  add('Online op deze kaart',()=>{if(code)return starOnline(i+3);pendingLevel=i;openCloud()})
+  add('Team aanpassen',()=>starPicker(()=>openChapter(i)))
+  add('Terug naar wereldkaart',back)
+ }
+ function settle(g,s,online){
+  const b=Ster.boards[g.arena],i=b.index,p=g.players[s],winner=g.crowns[s]>g.crowns[1-s]
+  if(g.practice||g.custom||!chapterOpen(i))return 'Oefenduel · geen sterren\n'
+  if(!winner)return 'Volgende poging · '+mission(i)+'\n'
+  const bonus=b.vault?g.crowns[1-s]<2:[!g.crowns[1-s],g.crowns[s]>=2,!g.extra,g.hp[s]>1650,p.damage[0]>0&&p.damage[2]>0,g.hp[1]===0][i%6]
+  const n=1+Number(bonus)+Number(p.loss<=168)
+  const record=starPath()
+  if(record[i]<n){record[i]=n;realm.ster=record;save()}
+  return '★'.repeat(n)+'☆'.repeat(3-n)+' · Beste '+record[i]+'/3\n'
+ }
+ let pendingLevel=null
+ window.ffStarRoute={stars:starPath,current:starCurrent,unlocked:chapterOpen,secret:secretReady,open:openChapter,settle,back:showRoute,
+  campaign(){
+   const b=document.createElement('button');b.textContent='Speel als Sterfang';b.onclick=()=>openChapter(current())
+   document.getElementById('goStage')?.after(b)
+  }}

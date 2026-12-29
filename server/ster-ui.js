@@ -25,7 +25,7 @@ function sterIcon(id){
 }
 function sterPlay(client,initial,exit){
  if(document.getElementById('sterHost'))return
- const S=Ster,C=S.cards,online=!!client,s=initial.side||0,clone=v=>JSON.parse(JSON.stringify(v))
+ const S=Ster,board=S.boards[initial.arena],C=S.cards,online=!!client,s=initial.side||0,clone=v=>JSON.parse(JSON.stringify(v))
  const host=document.createElement('div')
  host.id='sterHost';host.style.cssText='position:fixed;inset:0;z-index:2147483646;background:#061126;display:flex;justify-content:center;touch-action:none'
  const root=host.attachShadow({mode:'open'})
@@ -92,7 +92,10 @@ function sterPlay(client,initial,exit){
    }catch{}
   }
   const a=g.crowns[s],b=g.crowns[1-s],p=me(),total=p.damage
-  const buttons=[['Terug naar Sterfang',close]]
+  const level=board.index!==undefined
+  const report=level?window.ffStarRoute.settle(g,s,online):''
+  const buttons=[[level?'Terug naar wereldkaart':'Terug naar Sterfang',close]]
+  if(level&&a>b&&!online&&!g.practice&&board.index<35)buttons.unshift(['Volgend hoofdstuk',()=>{close();window.ffStarRoute.open(board.index+1)}])
   if(online&&checkpoint)buttons.push(['Oefen deze situatie offline',()=>{
    const saved=clone(checkpoint)
    const opponent=S.make(S.decks[1].order,S.decks[1].order).players[0]
@@ -100,7 +103,7 @@ function sterPlay(client,initial,exit){
    close();sterPlay(null,saved,exit)
   }])
   if(!online&&checkpoint)buttons.push(['Laatste zet oefenen',undo])
-  popup(a===b?'Gelijkspel':a>b?'Gewonnen':'Verloren',a+' – '+b+' zegels\nSchade links / Hart / rechts\n'+total.join('  ·  ')+'\nVerloren mana: '+(p.loss/56).toFixed(1),buttons)
+  popup(a===b?'Gelijkspel':a>b?'Gewonnen':'Verloren',report+a+' – '+b+' zegels\nSchade links / Hart / rechts\n'+total.join('  ·  ')+'\nVerloren mana: '+(p.loss/56).toFixed(1),buttons)
  }
  function undo(){
   g=clone(checkpoint);g.practice=true;done=false;paused=false;modal.hidden=true;key='';last=now();elapsed=g.sim;checkpoint=null;cancelAnimationFrame(frame);frame=requestAnimationFrame(loop)
@@ -116,7 +119,7 @@ function sterPlay(client,initial,exit){
   }])
   popup(online?'Duel opgeven?':'Gepauzeerd',online?'Het duel loopt door. Opgeven telt als verlies.':card().name+' · '+card().effect,items)
  }
- $s('#mode').textContent=online?'ONLINE':'OEFENEN'
+ $s('#mode').textContent=board.index===undefined?(online?'ONLINE':'OEFENEN'):(online?'DUEL ':'')+(board.vault?'GEHEIM '+(board.region+1):'HFD '+(board.index+1))
  $s('#quit').textContent=online?'Opgeven':'Pauze';$s('#quit').onclick=pause
  $s('#audio').onclick=()=>{window.ffOnlinePresentation.controls().audio.click();$s('#audio').textContent=window.ffMuted?.()?'×':'♫'}
  function wake(){
@@ -190,7 +193,7 @@ function sterPlay(client,initial,exit){
    })
   }
   root.querySelectorAll('#hand button').forEach((b,i)=>{b.classList.toggle('on',i===chosen);b.classList.toggle('dim',p.m<C[p.deck[i]].cost*56)})
-  const seconds=Math.max(0,Math.ceil(((g.extra?4800:3600)-Math.max(0,g.tick))/20)),period=g.arena===2?400:600
+  const seconds=Math.max(0,Math.ceil(((g.extra?4800:3600)-Math.max(0,g.tick))/20)),period=board.period
   const label=(q,v)=>{const el=$s(q);if(el.textContent!==v)el.textContent=v}
   label('#clock',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'))
   label('#score','◆ '+g.crowns[s]+' – '+g.crowns[1-s]+' ●')
@@ -200,7 +203,7 @@ function sterPlay(client,initial,exit){
  }
  const terrain=document.createElement('canvas');terrain.width=720;terrain.height=1200
  const land=terrain.getContext('2d')
- land.save();land.translate(0,1200);land.rotate(-Math.PI/2);land.drawImage(bg[[0,1,3][g.arena]],0,0,1200,720);land.restore()
+ land.save();land.translate(0,1200);land.rotate(-Math.PI/2);land.drawImage(bg[board.skin],0,0,1200,720);land.restore()
  function line(c,x1,y1,x2,y2,stroke,w){
   c.strokeStyle=stroke;c.lineWidth=w;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()
  }
@@ -217,8 +220,8 @@ function sterPlay(client,initial,exit){
   for(let k=0;k<40;k++)for(let j=0;j<2;j++)box(land,a-37+j*38,120+k*24,36,22,4,['#ffdb91','#f8ca77','#ffd88a'][(k+j)%3])
  }
  for(const v of [440,760]){line(land,120,v,600,v,'#a9744199',28);line(land,120,v,600,v,'#f7cf80',22)}
- if(g.arena===1){land.fillStyle='#c1edff4f';land.fillRect(0,0,720,1200)}
- if(g.arena===2){land.fillStyle='#200d5880';land.fillRect(0,0,720,1200)}
+ if(board.skin===1){land.fillStyle='#c1edff4f';land.fillRect(0,0,720,1200)}
+ if(board.skin===3||board.night){land.fillStyle='#200d5880';land.fillRect(0,0,720,1200)}
  land.fillStyle=river;land.fillRect(0,555,720,90)
  for(const v of [3,9,15]){
   const a=x(v)
@@ -251,10 +254,12 @@ function sterPlay(client,initial,exit){
    const a=(k*137+T*1.6+720)%720,b=565+(k*31)%68
    if(Math.abs(a%240-120)>69)line(ctx,a,b,a+14,b,'#ceffff8a',3)
   }
-  const left=S.tide(g)===3,period=g.arena===2?400:600
+  const left=S.tide(g)===3,period=board.period
   const arrow=left?'◀':'▶',soon=period-t%period<=100
   for(let i=0;i<3;i++)text(arrow,360+(left?-1:1)*(67+i*29),600,30,soon&&T%10<5?'#ff8b67':'#ffed87')
-  circle(360,600,34,'#206339','#cffe76');text('❧',360,599,47,'#d7ff83')
+  const hue=['#65ba35','#529ad3','#c63b19','#935ad2','#c48733','#3652c2'][board.world]||'#206339'
+  circle(360,600,34,hue,'#fff6b8');text(['❧','❄','✹','☾','≈','✦'][board.world]||'❧',360,599,44,'#fff9c6')
+  if(board.boss||board.vault)text('♛',360,179,38,'#ffe075')
   if(hover){
    const a=x(hover.x),b=y(hover.y),c=card()
    if(c.type==='S')circle(a,b,c.r*40,'#ffce5344','#fff4ba')
@@ -304,6 +309,7 @@ function sterPlay(client,initial,exit){
    ctx.save();ctx.globalAlpha=1-age/16
    if(f.kind==='shot'&&age<6)line(ctx,x(f.x),y(f.y),x(f.x2),y(f.y2),color(f.s),5)
    if(f.kind==='hit')text(f.value>0?'−'+f.value:'+'+(-f.value),x(f.x),y(f.y)-25-age*3,26,f.value>0?'#ffe486':'#79ff9e')
+   if(f.kind==='cross')text(['+80','IJs','Vonk','Mist','Wind','Schild'][f.value],x(f.x),y(f.y)-age*3,27,'#f9ef81')
    if(f.kind==='spell'||f.kind==='shield')circle(x(f.x),y(f.y),f.kind==='shield'?44:C[f.value].r*40,'#ffe99266','#fff3ad')
    if(f.n>fxNumber&&age<4){
     if(f.kind==='shot')window.ffOnlinePresentation.effect({})

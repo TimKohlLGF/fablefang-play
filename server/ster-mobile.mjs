@@ -21,7 +21,7 @@ async function player(w,h){
   }
   return r.fulfill({status:404})
  })
- await p.addInitScript(()=>localStorage.setItem('emberlane.1',JSON.stringify({xp:100,coins:20,lv:Array(18).fill(1),order:Array.from({length:18},(_,i)=>i)})))
+ await p.addInitScript(()=>localStorage.getItem('emberlane.1')||localStorage.setItem('emberlane.1',JSON.stringify({xp:100,coins:20,lv:Array(18).fill(1),order:Array.from({length:18},(_,i)=>i)})))
  await p.goto('https://local.test/')
  await p.waitForFunction(()=>window.ffMenuFits&&document.querySelector('#home').shadowRoot.querySelector('nav')&&!document.querySelector('#loading:not([hidden])'))
  await tap(p,'Strijd');await tap(p,'Sterfang')
@@ -35,6 +35,16 @@ try{
  mkdirSync('screen-proofs',{recursive:true})
  const a=await player(390,844)
  await a.screenshot({path:'screen-proofs/ster-menu.png'})
+ await a.locator('#ffCloud button').filter({hasText:'Wereldkaart'}).click()
+ await a.locator('.ffStarRoute .ffNode').first().waitFor()
+ assert.equal(await a.locator('.ffStarRoute .ffNode').count(),18)
+ await a.screenshot({path:'screen-proofs/ster-map.png'})
+ await a.locator('.ffStarRoute [data-level="0"]').click()
+ await a.screenshot({path:'screen-proofs/ster-level.png'})
+ await tap(a,'Speel dit level')
+ await tap(a,'Pauze');await tap(a,'Oefening stoppen')
+ await tap(a,'Sluiten')
+ await tap(a,'Sterfang')
  await a.locator('#ffCloud button').filter({hasText:'Team kiezen'}).click()
  assert.equal(await a.locator('[data-star]').count(),25)
  await a.screenshot({path:'screen-proofs/ster-cards.png'})
@@ -56,10 +66,17 @@ try{
  const code=(await a.locator('#ffCloud p').filter({hasText:'Kamercode'}).first().textContent()).match(/[A-F0-9]{10}/)[0]
  await b.locator('#ffCloud input').fill(code);await tap(b,'Sluit aan')
  for(const p of [a,b])await hand(p).first().waitFor()
- await a.waitForTimeout(3400)
- await tap(a,'Recht')
+ await a.bringToFront()
+ try{
+  await a.waitForFunction(()=>document.querySelector('#sterHost')?.shadowRoot.querySelector('#clock').textContent.startsWith('2:'))
+  await a.locator('#sterHost #leaf').tap()
+ }catch(e){
+  console.log('Sterfang UI state',await a.evaluate(()=>[document.hidden,window.ffBackground,document.querySelector('#sterHost')?.shadowRoot.querySelector('section').innerText,document.querySelector('dialog[open] h2')?.textContent]))
+  throw e
+ }
  await tap(a,'Midden')
  await a.locator('#sterHost button[data-id="16"]').waitFor()
+ await b.bringToFront()
  const card=await hand(b).nth(1).boundingBox(),canvas=await b.locator('#sterHost canvas').boundingBox()
  await b.mouse.move(card.x+card.width/2,card.y+card.height/2);await b.mouse.down();await b.mouse.move(canvas.x+canvas.width*.8,canvas.y+canvas.height*.63,{steps:10});await b.mouse.up()
  await b.locator('#sterHost button[data-id="16"]').waitFor()
@@ -67,9 +84,26 @@ try{
  await a.screenshot({path:'screen-proofs/ster-online.png'})
  await b.screenshot({path:'screen-proofs/ster-small.png'})
  await tap(b,'Opgeven');await tap(b,'Ja, opgeven')
+ await a.bringToFront()
  await a.getByText('Gewonnen',{exact:true}).waitFor()
  await tap(a,'Oefen deze situatie offline')
  await tap(a,'Pauze');await tap(a,'Oefening stoppen')
+ const old=await a.evaluate(()=>realm.stars.slice())
+ await a.evaluate(()=>{
+  for(let i=0;i<18;i++){
+   const g=Ster.make(Ster.decks[0].order,Ster.decks[1].order,3+i)
+   g.hp[1]=0;g.crowns=[3,0];g.players[0].damage=[1200,2200,1200]
+   window.ffStarRoute.settle(g,0,false)
+  }
+ })
+ await a.reload()
+ await a.waitForFunction(()=>window.ffStarRoute&&window.ffMenuFits&&document.querySelector('#home').shadowRoot.querySelector('nav')&&!document.querySelector('#loading:not([hidden])'))
+ assert.deepEqual(await a.evaluate(()=>realm.stars),old)
+ assert.equal(await a.evaluate(()=>window.ffStarRoute.current()),18)
+ assert(await a.evaluate(()=>window.ffStarRoute.secret(0)))
+ await tap(a,'Wereldkaart');await a.locator('#ffStarToggle').click()
+ await a.locator('.ffStarRoute[data-book="2"] [data-level="18"]').click()
+ await a.getByText('Speel dit level',{exact:true}).waitFor()
  assert.deepEqual(errors,[])
  console.log('Sterfang UI OK')
 }finally{await browser.close()}

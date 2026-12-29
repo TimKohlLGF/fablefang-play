@@ -1,3 +1,4 @@
+import {patchMap} from './ster-map.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 const root=new URL('../index.html',import.meta.url)
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8').trim()
@@ -16,6 +17,8 @@ else {
  after=after.replace(anchor,bridge+'\n'+anchor)
 }
 for(const [a,b] of [
+ ['let realm=profile.realm={gems:', 'let realm=profile.realm={ster:old.ster,gems:'],
+ ["$('#goStage').onclick=()=>launch('campaign')","$('#goStage').onclick=()=>launch('campaign');window.ffStarRoute?.campaign()"],
  ["group('Tegen spelers',[['Online duel'", "group('Tegen spelers',[['Sterfang',()=>window.ffSter(),'Offline of online'],['Online duel'"],
  ['const lvOf=u=>u.side||sprint||sandbox||drafting?1:up().lv[u.id]','const lvOf=u=>window.ffLivePlaying?(u.gear||1):u.side||sprint||sandbox||drafting?1:up().lv[u.id]'],
  ['function runestones(u){return u.side||','function runestones(u){if(window.ffLivePlaying)return u.id>=BASE?1:u.lv||1;return u.side||'],
@@ -24,9 +27,10 @@ for(const [a,b] of [
  ['late=fight&&active&&matchDuration-elapsed<=20','late=fight&&(active||window.ffLivePlaying)&&matchDuration-elapsed<=20'],
  ['function pollGamepad(){\n  try{','function pollGamepad(){\n  if(window.ffLivePlaying)return;\n  try{']
 ]){
- if(after.includes(a))after=after.replace(a,b)
+ if(!after.includes(b)&&after.includes(a))after=after.replace(a,b)
  else if(!after.includes(b))throw Error('Missing renderer integration: '+a)
 }
+after=patchMap(after)
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
 }else writeFileSync(root,after)

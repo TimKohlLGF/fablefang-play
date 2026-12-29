@@ -419,7 +419,7 @@ const dailyGoals=[['Speel 2 duels',2,10],['Win een duel',1,12],['Zet 12 helden i
 const prices=[35,45,50,60,65,75,85,95,115,130]
 const num=(n,f=0)=>Number.isSafeInteger(n)&&n>=0?n:f
 const old=profile.realm||{}
-let realm=profile.realm={gems:num(old.gems,50),stars:Array.from({length:36},(_,i)=>Math.min(3,num(old.stars?.[i]))),played:num(old.played),wins:num(old.wins),xpPrizes:num(old.xpPrizes,Math.floor(profile.xp/100)),daily:old.daily,guide:!!old.guide,pass:old.pass&&typeof old.pass==="object"?old.pass:undefined,up:old.up,sets:[0,1,2].map(i=>validProgress({...profile,order:old.sets?.[i]})?old.sets[i]:profile.order.slice()),preset:Math.min(2,num(old.preset))}
+let realm=profile.realm={ster:old.ster,gems:num(old.gems,50),stars:Array.from({length:36},(_,i)=>Math.min(3,num(old.stars?.[i]))),played:num(old.played),wins:num(old.wins),xpPrizes:num(old.xpPrizes,Math.floor(profile.xp/100)),daily:old.daily,guide:!!old.guide,pass:old.pass&&typeof old.pass==="object"?old.pass:undefined,up:old.up,sets:[0,1,2].map(i=>validProgress({...profile,order:old.sets?.[i]})?old.sets[i]:profile.order.slice()),preset:Math.min(2,num(old.preset))}
 let stage=-1,stageMeter=0,bossUnit=null,duelLog=[0,0,0],sessionWon=false
 const unlock=[1,1,1,1,1,1,1,1,2,3,4,6,7,9,10,12,13,16]
 const gifts=[9,11,13,15]
@@ -571,7 +571,7 @@ function allowed(m){return m==='campaign'||m==='train'||games.some(g=>g[0]===m&&
 function campaign(){
  const i=current(),world=worldAt(i)
  panel('campaign','<small>'+(i<18?'BOEK I · DE BRIEF VAN MORGEN':'BOEK II · DE VERLOREN DAG')+'</small><h2>'+regionName(i)+'</h2>'+storyProgress()+'<div class="strip">Hoofdstuk '+(i+1)+' · '+stages[i]+'　'+stars(realm.stars[i])+'</div><div class="stageBanner" style="background-image:linear-gradient(90deg,#03142aef,#07152f30),url('+maps[world]+')"><div>'+chapterHints[i]+'</div><img src="'+heroArt(escort(i)[0]??i%18).src+'"></div><p><strong>'+objective(i)+(i%3===2?'<br>'+bossSkills[Math.floor(i/3)][0]+' '+bossSkills[Math.floor(i/3)][1]+'.':'')+'</strong><br>'+(storyFinished()?'Beide boeken zijn voltooid. Speel eerdere hoofdstukken opnieuw via de route.':'Win om verder te reizen.')+' XP verhoogt je spelerslevel en opent nieuwe aanbiedingen op de markt.</p><div class="escort"><b>Hulp in dit gevecht</b>'+escort(i).map((id,k)=>'<div><img src="'+heroArt(id).src+'"><span>'+stats[id][0]+' · '+arsenal[id].name+'<br>Pad '+(1+escortLine(i,k))+' na '+(3+6*k)+' s'+(profile.lv[id]?'':' · win voor deze heldenkaart')+'</span></div>').join('')+'</div><button id="goStage" class="gold">'+(storyFinished()?'Speel de finale opnieuw':'Speel hoofdstuk '+(i+1))+'</button><button onclick="journey()">Kies een hoofdstuk</button><button onclick="window.showProgressMap()">Wereldkaart</button><p>★ Win de strijd. Verdien een extra ster binnen 45 seconden en nog één met minstens 210 leven over. Elke nieuwe ster levert 5 kristallen op.</p>')
- $('#goStage').onclick=()=>launch('campaign')
+ $('#goStage').onclick=()=>launch('campaign');window.ffStarRoute?.campaign()
 }
 function historyPage(){
  panel('log','<h2>Wedstrijden</h2><p>Huidige winstreeks '+realm.streak+' · Record '+realm.record+'</p>'+(realm.log.length?realm.log.map(r=>'<div class="mission"><b>'+(r.g===-1?(Number.isInteger(r.chapter)?'Hoofdstuk '+(r.chapter+1):'Verhaal'):games[r.g][1])+' · Spelerslevel '+r.lv+'</b><span>'+(r.win?'Gewonnen':'Gespeeld')+' · +'+r.xp+' XP</span></div>').join(''):'<p>Speel een ronde om je eerste resultaat te zien.</p>')+'<button onclick="career()">Overzicht</button>')
@@ -5853,10 +5853,11 @@ var WORLD_META=[
   {name:"Sterrenhemel", color:"#4a6aaa", x:340, y:250}
 ];
 
-window.showProgressMap=function(bookIndex){
+window.showProgressMap=function(bookIndex,sterMode=false){
   try{
     var starsArr=(typeof realm!=="undefined"&&realm.stars)?realm.stars:[];
     var cur=(typeof current==="function")?current():0;
+    if(sterMode){starsArr=window.ffStarRoute.stars();cur=window.ffStarRoute.current()}
     var offset=(bookIndex===0||bookIndex===1?bookIndex:Math.floor(cur/18))*18;
     var maxLevels=18;
     try{ if(typeof stages!=="undefined") maxLevels=Math.min(stages.length, 36); }catch(e){}
@@ -5865,7 +5866,7 @@ window.showProgressMap=function(bookIndex){
     var pct=Math.round(100*totalStars/Math.max(1,maxStars));
 
     function unlocked(i){
-      return canPlayChapter(i);
+      return sterMode?window.ffStarRoute.unlocked(i):canPlayChapter(i);
     }
 
     // Positions for the tall portrait map (castle top, forest bottom)
@@ -5894,8 +5895,19 @@ window.showProgressMap=function(bookIndex){
     if(typeof panel==="function") panel("worldmap", html);
 
     var switchBook=document.getElementById('ffSwitchBook');
-    switchBook.disabled=!offset&&cur<18;
-    switchBook.onclick=function(){window.showProgressMap(offset?0:1)};
+    switchBook.disabled=!offset&&(sterMode?!window.ffStarRoute.unlocked(18):cur<18);
+    switchBook.onclick=function(){window.showProgressMap(offset?0:1,sterMode)}
+    const toggle=document.createElement('button')
+    toggle.id='ffStarToggle';toggle.textContent=sterMode?'Verhaal':'Sterfang'
+    toggle.style.cssText='font-size:13px;padding:4px 12px;min-height:38px;margin:2px 6px'
+    switchBook.after(toggle)
+    if(sterMode&&!offset&&window.ffStarRoute.unlocked(18))switchBook.textContent='Boek II →'
+    toggle.onclick=()=>window.showProgressMap(undefined,!sterMode)
+    if(sterMode){
+      document.querySelector('.ffMagicTitle').textContent='Sterfang · '+(offset?'II':'I')
+      document.querySelector('.ffMagicLeg').textContent='♛ Wachter    •    ✦ Geheim bij vijf sterren'
+      document.getElementById('ffMapScroll').classList.add('ffStarRoute')
+    };
     var mapScroll=document.getElementById('ffMapScroll');
     mapScroll.dataset.book=offset?'2':'1';
     setTimeout(function(){
@@ -5915,16 +5927,26 @@ window.showProgressMap=function(bookIndex){
         path.setAttribute('vector-effect','non-scaling-stroke')
         path.setAttribute('stroke-dasharray','4 5');route.appendChild(path)
       }
-      nodes.forEach((n,j)=>{if(j)trail(nodes[j-1],n,n.i<=cur?'#ffdf89':'#d7e8ff80')})
+      nodes.forEach((n,j)=>{
+        if(j)trail(nodes[j-1],n,sterMode?(unlocked(n.i)?'#85fff0':'#bde6ff99'):n.i<=cur?'#ffdf89':'#d7e8ff80')
+        if(sterMode&&n.i%3===0){
+          const marker=document.createElement('div')
+          marker.style.cssText='position:absolute;transform:translate(-50%,-50%);background:#092039ec;border:1px solid #78ebda;color:#fff4b1;font:700 11px system-ui;border-radius:12px;padding:2px 6px;white-space:nowrap;pointer-events:none'
+          marker.style.left=(n.i%18===0?78:50)+'%'
+          marker.style.top=(n.i%18===0?8:n.y-5)+'%'
+          marker.textContent=Ster.boards[n.i+3].title
+          layer.appendChild(marker)
+        }
+      })
       layer.appendChild(route)
       spots.forEach(([x,y],j)=>{
-        const id=offset/3+j,seen=discovered(id),won=realm.secrets[id]
+        const id=offset/3+j,seen=sterMode?window.ffStarRoute.secret(id):discovered(id),won=sterMode?window.ffStarRoute.stars()[36+id]:realm.secrets[id]
         const btn=document.createElement('button')
         btn.className='ffSecret'+(seen?' found':'')
         btn.textContent=seen?(won?'✓':'✦'):'?'
         btn.style.left=x+'%';btn.style.top=y+'%'
         btn.setAttribute('aria-label',seen?vaults[id][0]:'Verborgen spoor · '+regionName(id*3))
-        btn.onclick=()=>visitVault(id)
+        btn.onclick=()=>sterMode?window.ffStarRoute.open(36+id):visitVault(id)
         trail(nodes[3*j+(j%2?2:1)],{x,y},seen?'#ffda79':'#dddddd88')
         layer.appendChild(btn)
       })
@@ -5932,7 +5954,7 @@ window.showProgressMap=function(bookIndex){
         var n=nodes[i];
         var st=starsArr[n.i]|0;
         var un=unlocked(n.i);
-        var isCur=n.i===cur&&!storyFinished();
+        var isCur=n.i===cur&&(sterMode?!starsArr.slice(0,36).every(Boolean):!storyFinished());
         var title=(typeof stages!=="undefined"&&stages[n.i])?stages[n.i]:("Level "+(n.i+1));
         var el=document.createElement("div");
         el.className="ffNode"+(un?"":" locked")+(isCur?" current":"");
@@ -5974,7 +5996,7 @@ window.showProgressMap=function(bookIndex){
             ev.stopPropagation();
             var lv=+this.getAttribute("data-level");
             var title=this.getAttribute("data-title")||("Level "+(lv+1));
-            if(!canPlayChapter(lv))return; var st=((typeof realm!=="undefined"&&realm.stars)?realm.stars[lv]:0)|0;
+            if(sterMode)return window.ffStarRoute.open(lv);if(!canPlayChapter(lv))return; var st=((typeof realm!=="undefined"&&realm.stars)?realm.stars[lv]:0)|0;
             var body='<div class="ffDetail" style="text-align:center">';
             body+='<canvas id="ffLevelStage" data-lv="'+lv+'" width="640" height="240" style="width:100%;height:120px;border-radius:14px;display:block;margin:0 auto 8px;border:1px solid #e6c56a"></canvas>';
             body+='<h2 style="margin:0 0 6px">'+title+'</h2>';
@@ -7857,8 +7879,8 @@ if (!window.ReactNativeWebView && location.pathname==='/spel/' && 'serviceWorker
     requestAnimationFrame(frame);
   }
   var prev = window.showProgressMap;
-  window.showProgressMap = function(bookIndex){
-    if (typeof prev === "function") prev(bookIndex);
+  window.showProgressMap = function(bookIndex,sterMode=false){
+    if (typeof prev === "function") prev(bookIndex,sterMode);
     setTimeout(dress, 80);
     setTimeout(dress, 400);
   };
@@ -8875,7 +8897,33 @@ function view(g,s){
  const {tick,started,sim,arena,extra,units,casts,fx,hp,crowns,match,custom,until,uid,serial,state}=g
  return {live:true,liveVersion:3,state,match,arena,extra,tick,started,sim,until,units,casts,fx,hp,crowns,uid,serial,custom:!!custom,side:s,players:g.players.map((p,i)=>s===i?p:{m:0,loss:0,damage:[0,0,0]})}
 }
-function tide(g){return Math.floor(Math.max(0,g.tick)/(g.arena===2?400:600))%2?15:3}
+// IDs 0–2 are the original open arenas. 3–38 are chapters, 39–50 are vaults.
+const worlds=[
+ ['Bosstroom','Na de bladoversteek herstellen troepen 80 leven.',8],
+ ['IJspad','Bij aankomst vertraagt het blad vijanden binnen 3 m voor 2 s.',6],
+ ['Vuurbrug','Bij aankomst raakt een vonk vijandelijke troepen binnen 2 m voor 90.',7],
+ ['Maanmist','Het blad verbergt aankomende troepen maximaal 2 s tot hun eerste aanval.',10],
+ ['Zandwind','Het blad geeft na aankomst 4 s lang 25% extra snelheid.',5],
+ ['Sterrenlicht','Een oversteek op het blad levert 100 schild op. Schilden stapelen niet.',3]
+]
+function board(arena){
+ if(arena<3)return {skin:[0,1,3][arena],period:arena===2?400:600,reverse:false,world:-1}
+ const index=arena-3,vault=index>=36,chapter=vault?(index-36)*3+2:index,region=Math.floor(chapter/3),world=region%6
+ const boss=!vault&&chapter%3===2,night=region>=6
+ const period=(vault?15:night?[26,22,18][chapter%3]:[30,28,24][chapter%3])*20
+ const deck=(vault?[2,3,1,4,0,5][world]:[[0,4,1],[4,2,3],[1,3,5],[2,5,4],[3,0,2],[5,1,5]][world][chapter%3])
+ const order=[...decks[deck].order],shift=(world+Number(night)*2+(vault?3:0))%4
+ order.push(...order.splice(0,shift))
+ const guardian=[3,6,7,10,5,15][world]
+ if((boss||vault)&&!order.includes(guardian))order[0]=guardian
+ return {index,world,skin:world,region,night,boss,vault,period,reverse:night!==vault,deck,order,
+  pace:vault?20:Math.max(28,85-2*chapter-(boss?10:0)),rule:worlds[world][1],title:worlds[world][0]}
+}
+const boards=Array.from({length:51},(_,i)=>board(i))
+function tide(g){
+ const b=boards[g.arena]
+ return (Math.floor(Math.max(0,g.tick)/b.period)+Number(b.reverse))%2?15:3
+}
 function event(g,kind,u,to=u,value=0){
  g.fx.push({n:++g.serial,t:g.tick,kind,x:u.x,y:u.y,x2:to.x,y2:to.y,s:u.s,value})
  if(g.fx.length>70)g.fx.shift()
@@ -9000,7 +9048,19 @@ function step(g){
   if(u.raft){
    const f=(t-u.raft)/40
    u.x=9+(u.path-9)*f;u.y=rel(u.s,14+2*f)
-   if(f>=1){u.raft=0;u.leaf=false}continue
+   if(f>=1){
+    u.raft=0;u.leaf=false
+    const w=boards[g.arena].world
+    if(w===0)add(u,u,-80)
+    if(w===1||w===2)for(const v of units)if(v.s!==u.s&&troop(v)&&v.h&&dist(u,v)<=(w===1?3:2)){
+     if(w===1)v.frost=t+40
+     else add(u,v,90)
+    }
+    if(w===3)u.hidden=t+40
+    if(w===4)u.rage=t+80
+    if(w===5)u.shield=Math.max(u.shield,100)
+    if(w>=0)event(g,'cross',u,u,w)
+   }continue
   }
   if(!choices.has(u))continue
   const v=choices.get(u)
@@ -9090,7 +9150,7 @@ function step(g){
 // Local rival uses only its own hand and visible positions.
 function bot(g,s=1){
  const p=g.players[s],t=g.tick
- if(t<12||t<(p.consider||0))return
+ if(t<12||t<(p.consider||0)||t<(boards[g.arena].pace||0))return
  p.consider=t+12
  const danger=g.units.filter(u=>u.s!==s&&troop(u)&&rel(s,u.y)<17).sort((a,b)=>rel(s,a.y)-rel(s,b.y))[0]
  const front=danger&&(rel(s,danger.y)<10||p.seq%3===0)?danger:null
@@ -9116,10 +9176,11 @@ function bot(g,s=1){
  }
  for(const o of options.sort((a,b)=>b.score-a.score)){
   if(!front&&p.m<340&&o.score<10)continue
-  if(!place(g,s,o)){p.consider=t+28;break}
+  if(boards[g.arena].index<6&&p.seq>=1&&t<p.last+Math.max(80,210-boards[g.arena].index*20))continue
+  if(!place(g,s,o)){p.consider=t+(boards[g.arena].pace||28);break}
  }
 }
-return {bot,cards,decks,valid,start,make,place,view,advance,tide,rel,lane,spots}
+return {boards,bot,cards,decks,valid,start,make,place,view,advance,tide,rel,lane,spots}
 })()
 const sterHero=id=>id<=12?id-1:id===15?46:-1
 const sterImages=new Map()
@@ -9148,7 +9209,7 @@ function sterIcon(id){
 }
 function sterPlay(client,initial,exit){
  if(document.getElementById('sterHost'))return
- const S=Ster,C=S.cards,online=!!client,s=initial.side||0,clone=v=>JSON.parse(JSON.stringify(v))
+ const S=Ster,board=S.boards[initial.arena],C=S.cards,online=!!client,s=initial.side||0,clone=v=>JSON.parse(JSON.stringify(v))
  const host=document.createElement('div')
  host.id='sterHost';host.style.cssText='position:fixed;inset:0;z-index:2147483646;background:#061126;display:flex;justify-content:center;touch-action:none'
  const root=host.attachShadow({mode:'open'})
@@ -9215,7 +9276,10 @@ function sterPlay(client,initial,exit){
    }catch{}
   }
   const a=g.crowns[s],b=g.crowns[1-s],p=me(),total=p.damage
-  const buttons=[['Terug naar Sterfang',close]]
+  const level=board.index!==undefined
+  const report=level?window.ffStarRoute.settle(g,s,online):''
+  const buttons=[[level?'Terug naar wereldkaart':'Terug naar Sterfang',close]]
+  if(level&&a>b&&!online&&!g.practice&&board.index<35)buttons.unshift(['Volgend hoofdstuk',()=>{close();window.ffStarRoute.open(board.index+1)}])
   if(online&&checkpoint)buttons.push(['Oefen deze situatie offline',()=>{
    const saved=clone(checkpoint)
    const opponent=S.make(S.decks[1].order,S.decks[1].order).players[0]
@@ -9223,7 +9287,7 @@ function sterPlay(client,initial,exit){
    close();sterPlay(null,saved,exit)
   }])
   if(!online&&checkpoint)buttons.push(['Laatste zet oefenen',undo])
-  popup(a===b?'Gelijkspel':a>b?'Gewonnen':'Verloren',a+' – '+b+' zegels\nSchade links / Hart / rechts\n'+total.join('  ·  ')+'\nVerloren mana: '+(p.loss/56).toFixed(1),buttons)
+  popup(a===b?'Gelijkspel':a>b?'Gewonnen':'Verloren',report+a+' – '+b+' zegels\nSchade links / Hart / rechts\n'+total.join('  ·  ')+'\nVerloren mana: '+(p.loss/56).toFixed(1),buttons)
  }
  function undo(){
   g=clone(checkpoint);g.practice=true;done=false;paused=false;modal.hidden=true;key='';last=now();elapsed=g.sim;checkpoint=null;cancelAnimationFrame(frame);frame=requestAnimationFrame(loop)
@@ -9239,7 +9303,7 @@ function sterPlay(client,initial,exit){
   }])
   popup(online?'Duel opgeven?':'Gepauzeerd',online?'Het duel loopt door. Opgeven telt als verlies.':card().name+' · '+card().effect,items)
  }
- $s('#mode').textContent=online?'ONLINE':'OEFENEN'
+ $s('#mode').textContent=board.index===undefined?(online?'ONLINE':'OEFENEN'):(online?'DUEL ':'')+(board.vault?'GEHEIM '+(board.region+1):'HFD '+(board.index+1))
  $s('#quit').textContent=online?'Opgeven':'Pauze';$s('#quit').onclick=pause
  $s('#audio').onclick=()=>{window.ffOnlinePresentation.controls().audio.click();$s('#audio').textContent=window.ffMuted?.()?'×':'♫'}
  function wake(){
@@ -9313,7 +9377,7 @@ function sterPlay(client,initial,exit){
    })
   }
   root.querySelectorAll('#hand button').forEach((b,i)=>{b.classList.toggle('on',i===chosen);b.classList.toggle('dim',p.m<C[p.deck[i]].cost*56)})
-  const seconds=Math.max(0,Math.ceil(((g.extra?4800:3600)-Math.max(0,g.tick))/20)),period=g.arena===2?400:600
+  const seconds=Math.max(0,Math.ceil(((g.extra?4800:3600)-Math.max(0,g.tick))/20)),period=board.period
   const label=(q,v)=>{const el=$s(q);if(el.textContent!==v)el.textContent=v}
   label('#clock',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'))
   label('#score','◆ '+g.crowns[s]+' – '+g.crowns[1-s]+' ●')
@@ -9323,7 +9387,7 @@ function sterPlay(client,initial,exit){
  }
  const terrain=document.createElement('canvas');terrain.width=720;terrain.height=1200
  const land=terrain.getContext('2d')
- land.save();land.translate(0,1200);land.rotate(-Math.PI/2);land.drawImage(bg[[0,1,3][g.arena]],0,0,1200,720);land.restore()
+ land.save();land.translate(0,1200);land.rotate(-Math.PI/2);land.drawImage(bg[board.skin],0,0,1200,720);land.restore()
  function line(c,x1,y1,x2,y2,stroke,w){
   c.strokeStyle=stroke;c.lineWidth=w;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()
  }
@@ -9340,8 +9404,8 @@ function sterPlay(client,initial,exit){
   for(let k=0;k<40;k++)for(let j=0;j<2;j++)box(land,a-37+j*38,120+k*24,36,22,4,['#ffdb91','#f8ca77','#ffd88a'][(k+j)%3])
  }
  for(const v of [440,760]){line(land,120,v,600,v,'#a9744199',28);line(land,120,v,600,v,'#f7cf80',22)}
- if(g.arena===1){land.fillStyle='#c1edff4f';land.fillRect(0,0,720,1200)}
- if(g.arena===2){land.fillStyle='#200d5880';land.fillRect(0,0,720,1200)}
+ if(board.skin===1){land.fillStyle='#c1edff4f';land.fillRect(0,0,720,1200)}
+ if(board.skin===3||board.night){land.fillStyle='#200d5880';land.fillRect(0,0,720,1200)}
  land.fillStyle=river;land.fillRect(0,555,720,90)
  for(const v of [3,9,15]){
   const a=x(v)
@@ -9374,10 +9438,12 @@ function sterPlay(client,initial,exit){
    const a=(k*137+T*1.6+720)%720,b=565+(k*31)%68
    if(Math.abs(a%240-120)>69)line(ctx,a,b,a+14,b,'#ceffff8a',3)
   }
-  const left=S.tide(g)===3,period=g.arena===2?400:600
+  const left=S.tide(g)===3,period=board.period
   const arrow=left?'◀':'▶',soon=period-t%period<=100
   for(let i=0;i<3;i++)text(arrow,360+(left?-1:1)*(67+i*29),600,30,soon&&T%10<5?'#ff8b67':'#ffed87')
-  circle(360,600,34,'#206339','#cffe76');text('❧',360,599,47,'#d7ff83')
+  const hue=['#65ba35','#529ad3','#c63b19','#935ad2','#c48733','#3652c2'][board.world]||'#206339'
+  circle(360,600,34,hue,'#fff6b8');text(['❧','❄','✹','☾','≈','✦'][board.world]||'❧',360,599,44,'#fff9c6')
+  if(board.boss||board.vault)text('♛',360,179,38,'#ffe075')
   if(hover){
    const a=x(hover.x),b=y(hover.y),c=card()
    if(c.type==='S')circle(a,b,c.r*40,'#ffce5344','#fff4ba')
@@ -9427,6 +9493,7 @@ function sterPlay(client,initial,exit){
    ctx.save();ctx.globalAlpha=1-age/16
    if(f.kind==='shot'&&age<6)line(ctx,x(f.x),y(f.y),x(f.x2),y(f.y2),color(f.s),5)
    if(f.kind==='hit')text(f.value>0?'−'+f.value:'+'+(-f.value),x(f.x),y(f.y)-25-age*3,26,f.value>0?'#ffe486':'#79ff9e')
+   if(f.kind==='cross')text(['+80','IJs','Vonk','Mist','Wind','Schild'][f.value],x(f.x),y(f.y)-age*3,27,'#f9ef81')
    if(f.kind==='spell'||f.kind==='shield')circle(x(f.x),y(f.y),f.kind==='shield'?44:C[f.value].r*40,'#ffe99266','#fff3ad')
    if(f.n>fxNumber&&age<4){
     if(f.kind==='shot')window.ffOnlinePresentation.effect({})
@@ -9634,7 +9701,7 @@ function sterPlay(client,initial,exit){
   if(Ster.valid(a?.team)&&fields[a.fieldId]){team=a.team;fieldId=a.fieldId}
  }catch{}
  function persist(){try{localStorage.setItem('ster.team',JSON.stringify({team,fieldId}))}catch{}}
- function starPicker(){
+ function starPicker(back=starMenu){
   screen('Sterfang · team')
   const select=el('select');select.add(new Option('Voorbeeldteam kiezen',''))
   Ster.decks.forEach((v,i)=>select.add(new Option(v.name,String(i))))
@@ -9642,8 +9709,8 @@ function sterPlay(client,initial,exit){
   try{mastery=JSON.parse(localStorage.getItem('ster.mastery')||'{}')}catch{}
   const plan=note('Tik een kaart om haar te bekijken en toe te voegen of weg te halen. De eerste vier vormen je openingshand.')
   const rack=el('div'),detail=note(''),summary=note('')
-  add('Team bewaren',()=>{if(!Ster.valid(draft)){summary.textContent='Kies acht kaarten, minstens drie troepen en maximaal twee gebouwen.';return}team=draft.slice();persist();starMenu() },'gold')
-  add('Annuleren',starMenu)
+  add('Team bewaren',()=>{if(!Ster.valid(draft)){summary.textContent='Kies acht kaarten, minstens drie troepen en maximaal twee gebouwen.';return}team=draft.slice();persist();back() },'gold')
+  add('Annuleren',back)
   function paint(){
    rack.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:7px'
    rack.replaceChildren()
@@ -9672,7 +9739,7 @@ function sterPlay(client,initial,exit){
   banner.append(img,label)
   for(const id of team){const a=new Image();a.src=sterIcon(id);a.alt=sc[id].name;banner.append(a)}
   const paint=id=>{
-   label.textContent=fields[id];img.getContext('2d').drawImage(bg[[0,1,3][id]],0,240,1536,512,0,0,720,240)
+   label.textContent=fields[id]||((id>=39?'Geheim '+(id-38):'Hfd. '+(id-2))+' · '+Ster.boards[id].title);img.getContext('2d').drawImage(bg[Ster.boards[id].skin],0,240,1536,512,0,0,720,240)
   }
   paint(index);return paint
  }
@@ -9687,6 +9754,7 @@ function sterPlay(client,initial,exit){
   const enemy=el('select');enemy.setAttribute('aria-label','Oefentegenstander')
   Ster.decks.forEach((v,i)=>enemy.add(new Option('Bot · '+v.name,String(i))))
   enemy.value='1'
+  add('Wereldkaart · '+starPath().slice(0,36).filter(Boolean).length+'/36',()=>showRoute(starCurrent()))
   add('Offline oefenen',()=>sterPlay(null,Ster.make(team,Ster.decks[Number(enemy.value)].order,fieldId),starMenu),'gold')
   add('Online 1 tegen 1',()=>code?starOnline():openCloud())
   add('Team kiezen · '+(team.reduce((v,i)=>v+sc[i].cost,0)/8).toFixed(2).replace('.',',')+' mana',starPicker)
@@ -9699,15 +9767,16 @@ function sterPlay(client,initial,exit){
   })
   note('Tik of sleep. Twee bakens, drie bruggen en één Hart. Offline kun je pauzeren en een zet opnieuw oefenen.')
  }
- async function starOnline(){
+ async function starOnline(arena=fieldId){
   const rev=revision,g=await client.request('duel')
   if(!showing(rev))return
   if(g.state==='playing'||g.state==='waiting')return duel(g)
-  screen('Sterfang · online',fields[fieldId]+' · Speel in dezelfde arena om elkaar te vinden. Een privékamer gebruikt de arena van de maker. Kies allebei dezelfde niveauregel.')
-  starPreview(fieldId)
+  screen('Sterfang · online',(fields[arena]||Ster.boards[arena].title)+' · Speel in dezelfde arena om elkaar te vinden. Een privékamer gebruikt de arena van de maker. Kies allebei dezelfde niveauregel.')
+  starPreview(arena)
+  if(arena>=3)note('Deze regel geldt voor beide spelers. '+Ster.boards[arena].rule+' Online vervangt de andere speler de wachter.')
   const join=async data=>{
    const r=revision
-   const next=await client.request('queue','POST',{live:true,liveVersion:3,deck:team,arena:fieldId,levels:team.map(i=>Math.max(1,Math.min(10,profile.lv[sterHero(i)]||1))),...data})
+   const next=await client.request('queue','POST',{live:true,liveVersion:3,deck:team,arena,levels:team.map(i=>Math.max(1,Math.min(10,profile.lv[sterHero(i)]||1))),...data})
    if(showing(r))return duel(next)
   }
   add('Zoek Sterfang-speler',()=>join({}),'gold')
@@ -9715,11 +9784,62 @@ function sterPlay(client,initial,exit){
   add('Maak Sterfang-kamer',()=>join({create:true,custom:levels.value==='own'}))
   const f=field('Kamercode')
   add('Sluit aan',()=>join({room:f.value.trim().toUpperCase()||'!',acceptCustom:levels.value==='own'}))
-  add('Terug',starMenu)
+  add('Terug',arena>=3?()=>openChapter(arena-3):starMenu)
  }
  window.ffSter=starMenu
+ // A parallel path on the existing two-book map. Classic stars and rewards stay intact.
+ const starPath=()=>Array.from({length:48},(_,i)=>Math.min(3,num(realm.ster?.[i])))
+ const starCurrent=()=>{const n=starPath().slice(0,36).indexOf(0);return n<0?35:n}
+ const secretReady=i=>starPath().slice(3*i,3*i+3).reduce((a,b)=>a+b,0)>=5
+ const chapterOpen=i=>i>=36?secretReady(i-36):i<=Math.max(starCurrent(),current())
+ const showRoute=i=>window.showProgressMap(i>=36?Number(i>=42):Number(i>=18),true)
+ function mission(i){
+  const b=Ster.boards[i+3]
+  if(b.vault)return 'Win met minstens één eigen baken.'
+  return ['Behoud beide bakens.','Verover twee zegels of meer.','Win voor de verlenging.','Houd het Hart boven 1.650 leven.','Raak beide vijandelijke bakens.','Vernietig het Hart.'][i%6]
+ }
+ function openChapter(i){
+  if(!Number.isInteger(i)||i<0||i>=48)return
+  const b=Ster.boards[3+i],st=starPath()[i],back=()=>showRoute(i)
+  if(!chapterOpen(i)){
+   screen('Verborgen spoor','Verzamel vijf Sterfang-sterren in '+regionName(b.region*3)+' om dit geheime duel te openen.')
+   add('Terug naar wereldkaart',back);return
+  }
+  screen((b.vault?'✦ ':String(i+1)+' · ')+(b.vault?vaults[b.region][0]:stages[i]))
+  starPreview(i+3)
+  note((b.boss?'♛ '+bossName(b.region)+' · ':'')+regionName(b.region*3)+' · '+b.title+' · '+b.period/20+' s · '+b.rule)
+  note('★'.repeat(st)+'☆'.repeat(3-st)+' · Win het duel. '+mission(i)+' Verspil hoogstens 3 mana.')
+  const enemy=el('div');enemy.className='ffArenaPreview'
+  const viewImage=document.createElement('canvas');viewImage.width=720;viewImage.height=240
+  const gc=viewImage.getContext('2d');gc.drawImage(bg[b.skin],0,550,1536,470,0,0,720,240);gc.fillStyle='#28082666';gc.fillRect(0,0,720,240)
+  enemy.append(viewImage)
+  const title=document.createElement('strong');title.textContent=(b.vault?'Wachter':b.boss?bossName(b.region):'Rivaal')+' · '+Ster.decks[b.deck].name
+  enemy.append(title)
+  for(const id of b.order){const a=new Image();a.src=sterIcon(id);a.alt=sc[id].name;enemy.append(a)}
+  add('Speel dit level',()=>sterPlay(null,Ster.make(team,b.order,i+3),back),'gold')
+  add('Online op deze kaart',()=>{if(code)return starOnline(i+3);pendingLevel=i;openCloud()})
+  add('Team aanpassen',()=>starPicker(()=>openChapter(i)))
+  add('Terug naar wereldkaart',back)
+ }
+ function settle(g,s,online){
+  const b=Ster.boards[g.arena],i=b.index,p=g.players[s],winner=g.crowns[s]>g.crowns[1-s]
+  if(g.practice||g.custom||!chapterOpen(i))return 'Oefenduel · geen sterren\n'
+  if(!winner)return 'Volgende poging · '+mission(i)+'\n'
+  const bonus=b.vault?g.crowns[1-s]<2:[!g.crowns[1-s],g.crowns[s]>=2,!g.extra,g.hp[s]>1650,p.damage[0]>0&&p.damage[2]>0,g.hp[1]===0][i%6]
+  const n=1+Number(bonus)+Number(p.loss<=168)
+  const record=starPath()
+  if(record[i]<n){record[i]=n;realm.ster=record;save()}
+  return '★'.repeat(n)+'☆'.repeat(3-n)+' · Beste '+record[i]+'/3\n'
+ }
+ let pendingLevel=null
+ window.ffStarRoute={stars:starPath,current:starCurrent,unlocked:chapterOpen,secret:secretReady,open:openChapter,settle,back:showRoute,
+  campaign(){
+   const b=document.createElement('button');b.textContent='Speel als Sterfang';b.onclick=()=>openChapter(current())
+   document.getElementById('goStage')?.after(b)
+  }}
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
+  if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')
   add('Slag om de Sterfang',starMenu)
   if(code){
    note('Automatisch opslaan · '+status).id='ffSyncStatus'
@@ -9947,7 +10067,7 @@ function sterPlay(client,initial,exit){
   }
   if(g.live&&(g.state==='playing'||g.state==='finished')){
    revision++;clearTimeout(poll)
-   if(g.liveVersion===3){sterPlay(client,g,starMenu);return}
+   if(g.liveVersion===3){sterPlay(client,g,g.arena>=3?()=>showRoute(g.arena-3):starMenu);return}
    ffLiveArena(client,g,next=>{screen('Online duel');duel(next?.state==='finished'?{...next,live:false}:next).catch(failure)})
    return
   }

@@ -53,7 +53,33 @@ function view(g,s){
  const {tick,started,sim,arena,extra,units,casts,fx,hp,crowns,match,custom,until,uid,serial,state}=g
  return {live:true,liveVersion:3,state,match,arena,extra,tick,started,sim,until,units,casts,fx,hp,crowns,uid,serial,custom:!!custom,side:s,players:g.players.map((p,i)=>s===i?p:{m:0,loss:0,damage:[0,0,0]})}
 }
-function tide(g){return Math.floor(Math.max(0,g.tick)/(g.arena===2?400:600))%2?15:3}
+// IDs 0–2 are the original open arenas. 3–38 are chapters, 39–50 are vaults.
+const worlds=[
+ ['Bosstroom','Na de bladoversteek herstellen troepen 80 leven.',8],
+ ['IJspad','Bij aankomst vertraagt het blad vijanden binnen 3 m voor 2 s.',6],
+ ['Vuurbrug','Bij aankomst raakt een vonk vijandelijke troepen binnen 2 m voor 90.',7],
+ ['Maanmist','Het blad verbergt aankomende troepen maximaal 2 s tot hun eerste aanval.',10],
+ ['Zandwind','Het blad geeft na aankomst 4 s lang 25% extra snelheid.',5],
+ ['Sterrenlicht','Een oversteek op het blad levert 100 schild op. Schilden stapelen niet.',3]
+]
+function board(arena){
+ if(arena<3)return {skin:[0,1,3][arena],period:arena===2?400:600,reverse:false,world:-1}
+ const index=arena-3,vault=index>=36,chapter=vault?(index-36)*3+2:index,region=Math.floor(chapter/3),world=region%6
+ const boss=!vault&&chapter%3===2,night=region>=6
+ const period=(vault?15:night?[26,22,18][chapter%3]:[30,28,24][chapter%3])*20
+ const deck=(vault?[2,3,1,4,0,5][world]:[[0,4,1],[4,2,3],[1,3,5],[2,5,4],[3,0,2],[5,1,5]][world][chapter%3])
+ const order=[...decks[deck].order],shift=(world+Number(night)*2+(vault?3:0))%4
+ order.push(...order.splice(0,shift))
+ const guardian=[3,6,7,10,5,15][world]
+ if((boss||vault)&&!order.includes(guardian))order[0]=guardian
+ return {index,world,skin:world,region,night,boss,vault,period,reverse:night!==vault,deck,order,
+  pace:vault?20:Math.max(28,85-2*chapter-(boss?10:0)),rule:worlds[world][1],title:worlds[world][0]}
+}
+const boards=Array.from({length:51},(_,i)=>board(i))
+function tide(g){
+ const b=boards[g.arena]
+ return (Math.floor(Math.max(0,g.tick)/b.period)+Number(b.reverse))%2?15:3
+}
 function event(g,kind,u,to=u,value=0){
  g.fx.push({n:++g.serial,t:g.tick,kind,x:u.x,y:u.y,x2:to.x,y2:to.y,s:u.s,value})
  if(g.fx.length>70)g.fx.shift()
@@ -178,7 +204,19 @@ function step(g){
   if(u.raft){
    const f=(t-u.raft)/40
    u.x=9+(u.path-9)*f;u.y=rel(u.s,14+2*f)
-   if(f>=1){u.raft=0;u.leaf=false}continue
+   if(f>=1){
+    u.raft=0;u.leaf=false
+    const w=boards[g.arena].world
+    if(w===0)add(u,u,-80)
+    if(w===1||w===2)for(const v of units)if(v.s!==u.s&&troop(v)&&v.h&&dist(u,v)<=(w===1?3:2)){
+     if(w===1)v.frost=t+40
+     else add(u,v,90)
+    }
+    if(w===3)u.hidden=t+40
+    if(w===4)u.rage=t+80
+    if(w===5)u.shield=Math.max(u.shield,100)
+    if(w>=0)event(g,'cross',u,u,w)
+   }continue
   }
   if(!choices.has(u))continue
   const v=choices.get(u)
@@ -268,7 +306,7 @@ function step(g){
 // Local rival uses only its own hand and visible positions.
 function bot(g,s=1){
  const p=g.players[s],t=g.tick
- if(t<12||t<(p.consider||0))return
+ if(t<12||t<(p.consider||0)||t<(boards[g.arena].pace||0))return
  p.consider=t+12
  const danger=g.units.filter(u=>u.s!==s&&troop(u)&&rel(s,u.y)<17).sort((a,b)=>rel(s,a.y)-rel(s,b.y))[0]
  const front=danger&&(rel(s,danger.y)<10||p.seq%3===0)?danger:null
@@ -294,8 +332,9 @@ function bot(g,s=1){
  }
  for(const o of options.sort((a,b)=>b.score-a.score)){
   if(!front&&p.m<340&&o.score<10)continue
-  if(!place(g,s,o)){p.consider=t+28;break}
+  if(boards[g.arena].index<6&&p.seq>=1&&t<p.last+Math.max(80,210-boards[g.arena].index*20))continue
+  if(!place(g,s,o)){p.consider=t+(boards[g.arena].pace||28);break}
  }
 }
-return {bot,cards,decks,valid,start,make,place,view,advance,tide,rel,lane,spots}
+return {boards,bot,cards,decks,valid,start,make,place,view,advance,tide,rel,lane,spots}
 })()
