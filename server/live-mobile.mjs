@@ -30,6 +30,12 @@ async function player(w,h){
 }
 try{
  const a=await player(390,844),b=await player(320,568)
+ await tap(a,'Team en arena · Zonnewoud')
+ assert.equal(await a.locator('.ffTeamGrid button').count(),47)
+ await a.locator('.ffTeamGrid button[data-hero="7"]').tap()
+ await a.locator('.ffTeamGrid button[data-hero="46"]').tap()
+ await a.locator('#ffCloud select').selectOption('2')
+ await tap(a,'Team opslaan')
  const before=await a.evaluate(()=>JSON.stringify(profile))
  await tap(a,'Privéduel maken')
  const code=(await a.locator('#ffCloud p').filter({hasText:'Kamercode'}).first().textContent()).match(/[A-F0-9]{10}/)[0]
@@ -42,7 +48,7 @@ try{
   assert.equal(await p.evaluate(()=>active),false)
   assert.equal(await p.evaluate(()=>over),true)
   assert.equal(await p.evaluate(()=>window.ffLivePlaying),true)
-  assert.equal(await p.locator('#ffEmotes').isVisible(),false)
+  assert.equal(await p.locator('#ffEmotes').isVisible(),true);assert.equal(await p.locator('.ffLiveSpellBar').isVisible(),true);assert.equal(await p.evaluate(()=>window.ffOnlinePresentation.inspect().towers.length),6);assert.equal(await p.evaluate(()=>level),2)
   assert.equal(await p.locator('#arena .ffLiveHidden:visible').count(),0)
   assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#hand .card')].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1})))
  }
@@ -54,6 +60,14 @@ try{
  await b.mouse.move(card.x+card.width/2,card.y+card.height/2);await b.mouse.down();await b.mouse.move(canvas.x+canvas.width/2,canvas.y+canvas.height*.6,{steps:10});await b.mouse.up()
  await a.waitForFunction(()=>units.some(u=>u.id===1&&u.side===1))
  await a.waitForFunction(()=>units.some(u=>u.side===0&&u.x>264))
+ await a.locator('.ffLiveSpellBar button').nth(1).tap()
+ await a.locator('.route').last().tap()
+ await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().towers.some(t=>t.kind==='wall'&&t.side===0))
+ await b.waitForFunction(()=>window.ffOnlinePresentation.inspect().towers.some(t=>t.kind==='wall'&&t.side===1))
+ await b.locator('#ffEmotes button').filter({hasText:'GG'}).tap()
+ await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().bubbles.some(b=>b.text==='GG'&&b.side===1))
+ await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().towers.some(t=>t.h<t.max))
+
  mkdirSync('screen-proofs',{recursive:true})
  await a.screenshot({path:'screen-proofs/live-arena-390.png'})
  await b.screenshot({path:'screen-proofs/live-arena-320.png'})
@@ -70,6 +84,8 @@ try{
  assert.equal(await a.evaluate(()=>over),false)
  await a.locator('.route').first().tap()
  await a.waitForFunction(()=>active===true)
+ await a.waitForTimeout(2400)
+ await a.screenshot({path:'screen-proofs/offline-arena-390.png'})
  assert.deepEqual(errors,[])
  console.log('OK: real illustrated arena at 390×844 and 320×568, both opponents, tap and drag, synchronized movement, surrender, offline unchanged')
 }finally{await browser.close()}

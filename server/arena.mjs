@@ -1,10 +1,13 @@
 import {startLive,advanceLive,placeLive,liveView} from './live.mjs'
+import {startLive2,advanceLive2,placeLive2,liveView2,validateLoadout} from './live2.mjs'
+const modern=g=>g.liveVersion===2
+const viewOf=(g,i)=>modern(g)?liveView2(g,i):liveView(g,i)
 // The Worker supplies the authenticated player ID. Only the server scores a round.
 const cost=[2,3,4,4,3,4,5,2], power=[20,18,19,25,22,24,26,15]
 const respond=(obj,status=200)=>Response.json(obj,{status})
 const inactive={state:'idle'}
 const ttl=60000
-const lobby=g=>g.room?'room:'+g.room:g.live?'waiting:live':'waiting'
+const lobby=g=>g.room?'room:'+g.room:g.live?(modern(g)?'waiting:live:2':'waiting:live'):'waiting'
 const team=i=>i%2
 
 export class Arena {
@@ -19,12 +22,13 @@ export class Arena {
     })
   }
   async save(g){
-    if(await this.store.getAlarm()==null) await this.store.setAlarm(g.until)
+    const alarm=await this.store.getAlarm()
+    if(alarm==null||alarm>g.until)await this.store.setAlarm(g.until)
     const entries={}
     for(const [i,id] of g.ids.entries()){
       // Finished records are private, with no remaining link to an opponent.
       entries['p:'+id]=g.state==='finished'
-        ?{state:'finished',ids:[id],until:g.until,match:g.match,turn:g.turn,hp:[g.hp[team(i)],g.hp[1-team(i)]],moves:[null],...(g.live?{live:true,final:{...liveView(g,i),state:'finished',until:g.until}}:{})}
+        ?{state:'finished',ids:[id],until:g.until,match:g.match,turn:g.turn,hp:[g.hp[team(i)],g.hp[1-team(i)]],moves:[null],...(g.live?{live:true,final:{...viewOf(g,i),state:'finished',until:g.until}}:{})}
         :g
     }
     if(g.state==='waiting') entries[lobby(g)]=g.ids[0]
@@ -46,8 +50,9 @@ export class Arena {
   async expire(g,id){
     if(!g)return g
     if(g.state==='playing'&&g.live){
-      if(advanceLive(g,Date.now())){await this.finish(g);return this.store.get('p:'+id)}
-      await this.save(g);return g
+      const before=g.sim,until=g.until,done=modern(g)?advanceLive2(g,Date.now()):advanceLive(g,Date.now())
+      if(done){await this.finish(g);return this.store.get('p:'+id)}
+      if(g.sim!==before||g.until!==until)await this.save(g);return g
     }
     if(g.until>Date.now())return g
     if(g.state==='finished'){await this.store.delete('p:'+id);return null}
@@ -89,31 +94,35 @@ export class Arena {
     if(op==='join'&&(!g||g.state==='finished')){
       const room=data.create===true?crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase():data.room??''
       if(typeof room!=='string'||(room&&!/^[A-F0-9]{10}$/.test(room)))return respond({error:'Controleer de kamercode.'},400)
-      const live=data.live===true
-      const other=await this.store.get(lobby({room,live}))
+      const live=data.live===true,liveVersion=live&&data.liveVersion===2?2:1
+      if(live&&data.liveVersion!==undefined&&![1,2].includes(data.liveVersion))return respond({error:'Onbekende spelversie.'},400)
+      const loadout=liveVersion===2?validateLoadout(data.deck):null
+      if(liveVersion===2&&(!loadout||data.arena!==undefined&&(!Number.isInteger(data.arena)||data.arena<0||data.arena>5)))return respond({error:'Kies acht verschillende helden en een arena.'},400)
+      const other=await this.store.get(lobby({room,live,liveVersion}))
       const pending=other&&other!==id&&await this.expire(await this.store.get('p:'+other),other)
       if(pending?.state==='waiting'&&(pending.room||'')===room){
         if(data.create)return respond({error:'Maak een nieuwe kamer.'},409)
-        if(!!pending.live!==live)return respond({error:'Deze kamer gebruikt een andere spelversie.'},409)
+        if(!!pending.live!==live||live&&(pending.liveVersion||1)!==liveVersion)return respond({error:'Deze kamer gebruikt een andere spelversie.'},409)
         g=pending
         g.ids.push(id)
+        if(modern(g))g.loadouts.push(loadout)
         if(g.ids.length===(g.size||2)){
           await this.store.delete(lobby(g))
           const hp=g.size===4?160:100
           Object.assign(g,{state:'playing',match:crypto.randomUUID(),hp:[hp,hp],moves:g.ids.map(()=>null),turn:1,until:Date.now()+ttl})
-          if(g.live)startLive(g,Date.now())
+          if(g.live){if(modern(g))startLive2(g,Date.now());else startLive(g,Date.now())}
         }
       }else{
         if(room&&!data.create)return respond({error:'Kamer gesloten of onbekend.'},404)
-        g={state:'waiting',ids:[id],room,live,size:room&&data.size===4?4:2,until:Date.now()+(room?180000:ttl)}
+        g={state:'waiting',ids:[id],room,live,...(liveVersion===2?{liveVersion,loadouts:[loadout],arena:data.arena??0}:{}),size:room&&data.size===4?4:2,until:Date.now()+(room?180000:ttl)}
       }
       await this.save(g)
     }
     if(op==='move'&&g?.state==='playing'&&g.live){
-      const err=placeLive(g,g.ids.indexOf(id),data)
+      const err=modern(g)?placeLive2(g,g.ids.indexOf(id),data):placeLive(g,g.ids.indexOf(id),data)
       if(err)return respond({error:err.error},err.status)
       await this.save(g)
-      return respond(liveView(g,g.ids.indexOf(id)))
+      return respond(viewOf(g,g.ids.indexOf(id)))
     }
     if(op==='move'){
       const i=g?.ids.indexOf(id),{hero,lane,turn,match}=data
@@ -134,9 +143,9 @@ export class Arena {
     }
     if(!g) return respond(inactive)
     const i=g.ids.indexOf(id)
-    if(g.state==='waiting') return respond({state:g.state,until:g.until,room:g.room||'',size:g.size||2,joined:g.ids.length,team:team(i)+1,...(g.live?{live:true}:{})})
+    if(g.state==='waiting') return respond({state:g.state,until:g.until,room:g.room||'',size:g.size||2,joined:g.ids.length,team:team(i)+1,...(g.live?{live:true,...(modern(g)?{liveVersion:2,arena:g.arena}:{})}:{})})
     if(g.final)return respond(g.final)
-    if(g.live&&g.state==='playing')return respond(liveView(g,i))
+    if(g.live&&g.state==='playing')return respond(viewOf(g,i))
     return respond({state:g.state,match:g.match,turn:g.turn,hp:g.hp[team(i)],enemy:g.hp[1-team(i)],submitted:!!g.moves[i],until:g.until,size:g.size||2,team:team(i)+1})
   }
 }

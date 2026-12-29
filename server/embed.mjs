@@ -6,7 +6,23 @@ const start='<!-- ff-cloud-start -->',end='<!-- ff-cloud-end -->'
 if(before.split(start).length!==2||before.split(end).length!==2)throw Error('Missing cloud block')
 const info=read('info.mjs').split('export function infoPage')[0].replace('export const info=', 'const ffInfo=')
 const block=[start,'<script>',info,read('client.js'),read('live-ui.js'),read('panel.js'),'</script>',end].join('\n')
-const after=before.slice(0,before.indexOf(start))+block+before.slice(before.indexOf(end)+end.length)
+let after=before.slice(0,before.indexOf(start))+block+before.slice(before.indexOf(end)+end.length)
+const bridgeStart='// ff-live-render-start',bridgeEnd='// ff-live-render-end'
+const bridge=[bridgeStart,read('renderer-bridge.js'),bridgeEnd].join('\n')
+if(after.includes(bridgeStart))after=after.slice(0,after.indexOf(bridgeStart))+bridge+after.slice(after.indexOf(bridgeEnd)+bridgeEnd.length)
+else {
+ const anchor='window.ffMuted=function(){ return mode2>1 }'
+ if(!after.includes(anchor))throw Error('Missing renderer anchor')
+ after=after.replace(anchor,bridge+'\n'+anchor)
+}
+for(const [a,b] of [
+ ['live||pointer||now-rendered>=50','live||window.ffLivePlaying||pointer||now-rendered>=50'],
+ ['late=fight&&active&&matchDuration-elapsed<=20','late=fight&&(active||window.ffLivePlaying)&&matchDuration-elapsed<=20'],
+ ['function pollGamepad(){\n  try{','function pollGamepad(){\n  if(window.ffLivePlaying)return;\n  try{']
+]){
+ if(after.includes(a))after=after.replace(a,b)
+ else if(!after.includes(b))throw Error('Missing renderer integration: '+a)
+}
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
 }else writeFileSync(root,after)

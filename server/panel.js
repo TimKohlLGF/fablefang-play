@@ -16,6 +16,11 @@
  #ffCloud textarea{font:15px/1.45 monospace!important;resize:vertical;min-height:140px!important;white-space:pre-wrap!important}
  #ffCloud a{display:block;color:#ffdd91;text-decoration:underline;text-underline-offset:3px;text-align:center;font:650 16px system-ui;min-height:44px;padding:12px 0}
  #ffCloud .playerId{user-select:text!important;-webkit-user-select:text!important}
+ #ffCloud .ffTeamGrid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+ #ffCloud .ffTeamGrid button{min-width:0!important;padding:4px!important;display:flex;flex-direction:column;align-items:center;font-size:10px!important;line-height:1.15!important;overflow-wrap:anywhere;white-space:normal!important}
+ #ffCloud .ffTeamGrid img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+ #ffCloud .ffTeamGrid button[aria-pressed=true]{border:2px solid #ffdc72!important;background:#54402a!important}
+ #ffCloud select{padding:10px;background:#102842;color:#fff4d3;border:1px solid #d5b057;border-radius:10px;min-height:44px;font:16px system-ui}
  #ffCloud progress{display:block;height:14px!important;accent-color:#ffc94a}
  #ffCloud button.danger{background:#7d2138!important;border:2px solid #ff9a9f!important;color:white!important}
  `
@@ -319,10 +324,32 @@
  }
  function duelOutcome(g){return g.crowns&&g.hp>0&&g.enemy>0?Math.sign(g.crowns[0]-g.crowns[1])||Math.sign(g.hp-g.enemy):Math.sign(g.hp-g.enemy)}
  function clock(g){const n=document.getElementById('ffClock');if(n)n.textContent='Nog '+Math.max(0,Math.ceil((g.until-Date.now())/1000))+' seconden'}
+ const arenaNames=['Zonnewoud','IJsrug','Vuurketel','Maantempel','Woestijnspiegel','Sterrenhemel']
+ function localTeam(){return [...new Set([...profile.order.filter(i=>profile.lv[i]),...Array.from({length:8},(_,i)=>i)])].filter(i=>Number.isInteger(i)&&i>=0&&i<stats.length).slice(0,8)}
+ let onlineDeck=localTeam(),onlineArena=Math.max(0,Math.min(5,worldAt(current())))
+ try{const saved=JSON.parse(localStorage.getItem('ff.online.loadout.v2')||'null');if(saved?.deck?.length===8&&new Set(saved.deck).size===8&&saved.deck.every(i=>Number.isInteger(i)&&i>=0&&i<stats.length))onlineDeck=saved.deck;if(Number.isInteger(saved?.arena)&&saved.arena>=0&&saved.arena<6)onlineArena=saved.arena}catch{}
+ function teamPicker(){
+  screen('Online team','Kies acht helden en een arena. Iedereen speelt op level 1; je offline voortgang blijft intact.')
+  let draft=onlineDeck.slice()
+  const label=note(''),select=el('select');select.setAttribute('aria-label','Arena')
+  arenaNames.forEach((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=name;select.append(o)});select.value=onlineArena
+  const grid=el('div');grid.className='ffTeamGrid'
+  function render(){
+   label.textContent=draft.length+'/8 · '+draft.map(i=>stats[i][0]).join(' · ')
+   grid.replaceChildren()
+   stats.forEach(([name,cost],i)=>{
+    const b=document.createElement('button');b.type='button';b.dataset.hero=i;b.setAttribute('aria-pressed',String(draft.includes(i)));const img=document.createElement('img');img.src=heroArt(i).src;img.alt='';b.append(img,document.createTextNode(name+' · '+cost));b.onclick=()=>{if(draft.includes(i))draft=draft.filter(x=>x!==i);else if(draft.length<8)draft.push(i);render()};grid.append(b)
+   });save.disabled=draft.length!==8
+  }
+  add('Gebruik offline team',()=>{draft=localTeam();render()})
+  add('Team opslaan',()=>{if(draft.length!==8)return;onlineDeck=draft;onlineArena=Number(select.value);try{localStorage.setItem('ff.online.loadout.v2',JSON.stringify({deck:onlineDeck,arena:onlineArena}))}catch{};return duel()},'gold')
+  const save=box().lastElementChild
+  add('Annuleren',()=>duel());render()
+ }
  async function duel(state){
   const rev=revision,g=state||await client.request('duel')
   if(!showing(rev))return
-  const join=async data=>duel(await client.request('queue','POST',{...data,live:true}))
+  const join=async data=>duel(await client.request('queue','POST',{...data,live:true,liveVersion:2,deck:onlineDeck,arena:onlineArena}))
   if(g.live&&(g.state==='playing'||g.state==='finished')){
    revision++;clearTimeout(poll)
    ffLiveArena(client,g,next=>{screen('Online duel');duel(next?.state==='finished'?{...next,live:false}:next).catch(failure)})
@@ -330,6 +357,7 @@
   }
   if(g.state==='idle'||g.state==='finished'){
    screen('Online duel',g.state==='finished'?(duelOutcome(g)===0?'Gelijkspel':duelOutcome(g)>0?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'Speel 90 seconden in de echte arena. Kies of sleep een held naar een pad. Verover kristallen, breek torens en vernietig het vijandelijke kasteel.')
+   add('Team en arena · '+arenaNames[onlineArena],teamPicker)
    add('Zoek tegenstander',()=>join({}),'gold')
    add('Privéduel maken',()=>join({create:true,size:2}))
    add('2 tegen 2 maken',()=>join({create:true,size:4}))

@@ -15,6 +15,7 @@ async function page(path) {
 }
 for(let n=0;;n++){
   try {
+    const latest=JSON.parse(await page('/health'));assert.ok(latest.features.includes('live-arena-v2'),'Waiting for online v2')
     const policy=await page('/privacy')
     assert.ok(policy.includes('mailto:privacy@timsapp.nl')&&policy.includes('Timsapp'),'Waiting for privacy page')
     for(const key of ['terms','support']){
@@ -84,6 +85,20 @@ try{
   assert.equal((await c.request('duel')).state,'finished')
   assert.equal((await c.request('me')).wins,1)
   console.log('Private 2v2, concurrent moves, server damage, surrender and results OK.')
+  for(const p of created)await p.request('queue','DELETE')
+  const deck=[46,1,2,3,4,5,6,7],modern={live:true,liveVersion:2,deck,arena:5}
+  const lobby=await a.request('queue','POST',{...modern,create:true})
+  const online=await b.request('queue','POST',{...modern,room:lobby.room})
+  assert.equal(online.arena,5);assert.equal(online.liveVersion,2)
+  const blue=await a.request('duel')
+  const deployed=await a.request('move','POST',{match:blue.match,seq:blue.seq+1,hero:46,lane:1})
+  assert.equal(deployed.units[0].id,46)
+  assert.equal((await b.request('duel')).units[0].side,1)
+  await b.request('move','POST',{match:blue.match,seq:online.seq+1,kind:'spell',spell:1,lane:2})
+  assert.ok((await a.request('duel')).towers.some(t=>t.kind==='wall'&&t.side===1))
+  await b.request('queue','DELETE')
+  assert.equal((await a.request('duel')).state,'finished')
+  console.log('Staging online v2: 47-hero roster, arena, mirrored deployment, spells and surrender OK.')
 }finally{
   const statuses=await Promise.allSettled(created.map(async c=>{
     assert.equal((await c.request('me','DELETE')).deleted,true)
