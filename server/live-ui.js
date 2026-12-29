@@ -14,7 +14,7 @@ function ffLiveArena(client,initial,onExit){
  css.textContent=`
  main.ffLive header>*:not(#clock):not(#ffLiveBadge):not(#ffLiveExit):not(.ffLiveAudio){display:none!important}
  main.ffLive header{display:flex!important;align-items:center!important;justify-content:space-between!important;padding-inline:8px!important;gap:6px!important}
- main.ffLive #clock{position:relative!important;left:auto!important;top:auto!important;transform:none!important;margin:0!important;min-width:76px;text-align:center}
+ main.ffLive #ffLiveBadge{margin-right:auto}
  main.ffLive #ffLiveBadge{color:#ffe7a4;font:800 clamp(10px,2.7vw,15px)/1.15 system-ui;max-width:31%;white-space:normal;text-align:center}
  main.ffLive #ffLiveExit{min-width:59px;min-height:36px;font-size:clamp(11px,3vw,16px)!important;margin:0!important}
  main.ffLive #routes,main.ffLive #routes .route{display:block!important;visibility:visible!important}
@@ -128,7 +128,7 @@ function ffLiveArena(client,initial,onExit){
   renderHand();queue.style.display=''
   const available=playing&&!locked&&remaining>0&&!countdown
   ;[...$('#hand').children].forEach((b,i)=>{
-   b.classList.toggle('on',i===chosen&&action==='deploy');b.classList.toggle('enhanced',!!state.enhanced?.[i]);b.classList.toggle('dim',stats[state.hand[i]][1]>mana[0]);b.setAttribute('aria-pressed',String(i===chosen&&action==='deploy'));b.disabled=!available
+   b.classList.toggle('on',i===chosen&&action==='deploy');b.classList.toggle('enhanced',!!state.enhanced?.[i]);b.classList.toggle('dim',stats[state.hand[i]][1]>mana[0]);b.setAttribute('aria-pressed',String(i===chosen&&action==='deploy'));b.disabled=!available&&!pending
    const lv=b.querySelector('sup');if(lv)lv.textContent='Lv '+(state.handLevels?.[i]||1)
   })
   routes.forEach(r=>r.disabled=!available)
@@ -140,14 +140,65 @@ function ffLiveArena(client,initial,onExit){
   badge.textContent=(state.size===4?'ONLINE · 2 tegen 2':'ONLINE · 1 tegen 1')+(state.extra?' · extra':'')
   exit.textContent=playing?'Opgeven':'Terug'
   if(!playing||message||action!=='deploy'||elapsed>=callUntil)$('#ffCall').hidden=true
-  $('#hint').textContent=message||(countdown?'Bereid je voor…':locked?'Zet versturen…':!playing?'Duel afgelopen':remaining===0?'Uitslag ophalen…':tip())
+  $('#hint').textContent=message||(countdown?'Bereid je voor…':locked&&pending===null?'Zet versturen…':!playing?'Duel afgelopen':remaining===0?'Uitslag ophalen…':tip())
   if(!playing&&!$('#ffLiveResult')){
    $('#ffLiveConfirm')?.remove()
    const outcome=state.hp===0||state.enemy===0?Math.sign(state.hp-state.enemy):Math.sign(state.crowns[0]-state.crowns[1])||Math.sign(state.hp-state.enemy)
    presentation.result(outcome,state,()=>finish(state),()=>finish(state,false))
   }
  }
- let opening=true,started=false
+ let opening=true,started=false,pending=null
+ // Placement preview is purely visual. A rejected request never consumes mana or rotates cards.
+ function preview(data){
+  if(data.kind||!modern)return
+  const i=state.hand.indexOf(data.hero),h=stats[data.hero],lv=state.handLevels?.[i]||1
+  const max=Math.round(Math.round(h[2]*heroMul(lv))*(state.enhanced?.[i]?1.35:1))
+  pending={uid:-1,id:data.hero,l:data.lane,side:0,mine:true,lv,gear:state.custom?realm.up?.lv?.[data.hero]||1:1,
+   x:264,prev:264,h:max,max,age:0,walk:true,ice:0,hit:0,cd:.25,struck:-100,star:!!state.enhanced?.[i],hits:0,power:1}
+  units.push(pending)
+ }
+ function discard(){if(pending){units=units.filter(u=>u!==pending);pending=null}}
+ function reconcile(u,old){
+  const confirmed=old.get(u.uid)
+  const prior=confirmed||(pending&&u.mine&&u.id===pending.id&&u.l===pending.l?pending:null)
+  const x=prior?.x??u.x,age=Math.max(u.age,prior?.age||0)
+  return {...u,age,prev:x,x,serverX:u.x,serverAge:u.age,serverWalk:u.walk,
+   struck:confirmed&&confirmed.hits===u.hits?confirmed.struck:u.hits?age:u.struck,
+   power:u.power||1,hits:u.hits||0}
+ }
+ function walkFrame(t,dt,playing){
+  const horizon=Math.min(t,modern?2.3:3.6)
+  for(const u of units){
+   u.hit=Math.max(0,u.hit-dt);u.ice=Math.max(0,u.ice-dt)
+   if(!playing)continue
+   if(u===pending){
+    u.age+=dt;continue
+   }
+   u.age=Math.max(u.age+dt,u.serverAge+horizon)
+   const dir=u.side?-1:1,range=stats[u.id][5]
+   const speed=u.serverWalk?(Math.abs(u.vx)||(u.serverAge===0?stats[u.id][4]:0)):0
+   let target=dir*u.serverX+speed*horizon
+   if(speed){
+    target=Math.min(target,dir*(u.side?210:1326)-Math.min(range,155))
+    for(const tower of state.towers){
+     if(tower.side===u.side||tower.l!==u.l||tower.h<=0||tower.kind==='well'||dir*(tower.x-u.serverX)<0)continue
+     target=Math.min(target,dir*tower.x-Math.max(70,Math.min(range,150)))
+    }
+    for(const v of units){
+     if(v===pending||v===u||v.l!==u.l)continue
+     const ahead=dir*(v.serverX-u.serverX)
+     if(ahead<0||ahead===0&&v.uid>u.uid)continue
+     target=Math.min(target,dir*v.x-(v.side===u.side?72:range))
+    }
+    target=Math.max(dir*u.serverX,target)
+   }
+   // Steer continuously to the authoritative path. No pause on each snapshot.
+   const delta=target-dir*u.x,step=Math.min(Math.max(0,delta),speed*dt)
+   const change=step+(delta-step)*(1-Math.exp(-dt*13))
+   u.walk=!!speed&&change>.01
+   u.x+=dir*change
+  }
+ }
  function accept(next){
   if(stopped)return
   if(next.state==='idle'||!next.live||!Array.isArray(next.units)||!Array.isArray(next.hand)||!next.owners||next.match!==state.match){finish(next);return}
@@ -162,7 +213,7 @@ function ffLiveArena(client,initial,onExit){
   }
   presentation.state(state)
   const old=new Map(units.map(u=>[u.uid,u]))
-  units=state.units.map(u=>({...u,struck:old.get(u.uid)?.hits!==u.hits&&u.hits?u.age:u.struck,prev:old.get(u.uid)?.x??u.x,serverX:u.x,serverAge:u.age,power:u.power||1,hits:u.hits||0}))
+  units=state.units.map(u=>reconcile(u,old));pending=null
   for(const f of state.effects.filter(f=>!f.eid||f.eid>lastEffect).slice(-12)){
    fx.push({...f,y:ys[f.l],col:f.color||colors[f.side],t:.42});presentation.effect(f)
   }
@@ -175,14 +226,7 @@ function ffLiveArena(client,initial,onExit){
  function animate(now){
   if(stopped)return
   const t=since(),dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000)),playing=state.state==='playing';lastFrame=now
-  for(const u of units){
-   const fraction=Math.min(1,t/.22),base=u.prev+(u.serverX-u.prev)*fraction,dir=u.side?-1:1
-   const barriers=state.units.filter(v=>v.uid!==u.uid&&v.l===u.l&&dir*(v.x-u.serverX)>0).map(v=>Math.max(0,Math.abs(v.x-u.serverX)-(v.side===u.side?72:stats[u.id][5])))
-   const tower=state.towers.find(v=>v.side!==u.side&&v.l===u.l&&v.h>0&&v.kind!=='well'&&dir*(v.x-u.serverX)>0)
-   if(tower)barriers.push(Math.max(0,Math.abs(tower.x-u.serverX)-Math.max(70,Math.min(stats[u.id][5],150))))
-   const distance=Math.min(Math.abs(u.vx)*Math.min(modern?1.6:3.6,Math.max(0,t-.22)),...barriers,Math.max(0,dir*((u.side?210:1326)-u.serverX)-Math.min(stats[u.id][5],155)))
-   u.x=base+(playing&&u.walk?dir*distance:0);u.age=u.serverAge+(playing?Math.min(t,2):0);u.hit=Math.max(0,u.hit-dt);u.ice=Math.max(0,u.ice-dt)
-  }
+  walkFrame(t,dt,playing)
   fx=fx.filter(f=>(f.t-=dt)>0);casts=casts.filter(m=>(m.t+=dt)<1.85);sparks=sparks.filter(p=>(p.t+=dt)<.72);presentation.frame(dt)
   if(playing){elapsed=Math.max(0,Math.min(matchDuration,(state.serverTime-state.started)/1000+t));if(state.started<=state.serverTime+t*1000)$('#ffOnlineIntro')?.remove();if(modern&&state.serverTime>=state.started){mana[0]=Math.min(10,state.mana+(.79*(elapsed>=60?2:1)*(elapsed>=70&&state.hp<state.enemy?1.45:1)+.35*state.towers.filter(v=>!v.side&&v.kind==='well'&&v.h>0).length)*Math.min(t,2));charge=Math.min(100,state.charge+3.4*Math.min(t,2))}}
   mix=1
@@ -205,9 +249,9 @@ function ffLiveArena(client,initial,onExit){
  document.addEventListener('visibilitychange',wake);window.addEventListener('ffforeground',wake);window.addEventListener('online',wake)
  async function sendMove(data){
   if(stopped||locked||state.state!=='playing'||state.started>state.serverTime+since()*1000)return
-  locked=true;requestId++;clearTimeout(pollId);message='';redraw();let retry
+  locked=true;requestId++;clearTimeout(pollId);message='';preview(data);redraw();let retry
   try{accept(await client.request('move','POST',{match:state.match,seq:state.seq+1,...data}));action='deploy'}
-  catch(e){message=e.message;retry=e.status===429?5000:e.status===400?1300:350}
+  catch(e){discard();message=e.message;retry=e.status===429?5000:e.status===400?1300:350}
   finally{locked=false;redraw();schedule(retry)}
  }
  async function deploy(lane){

@@ -7,7 +7,9 @@ const engine=process.argv[2]||'chromium'
 const browser=await (engine==='webkit'?webkit:chromium).launch(process.env.FF_CHROMIUM&&engine==='chromium'?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}: {})
 const source=readFileSync(new URL('../index.html',import.meta.url)),errors=[]
 const realNow=Date.now
-let offset=0,dropNext=false,dropped=false
+let offset=0,dropNext=false,dropped=false,rejectNext=false
+let releaseReject
+const rejection=new Promise(resolve=>{releaseReject=resolve})
 Date.now=()=>realNow()+offset
 const tap=(p,t)=>p.getByText(t,{exact:true}).filter({visible:true}).first().click()
 async function player(w,h){
@@ -20,6 +22,11 @@ async function player(w,h){
   if(url.startsWith('https://fablefang-test.tim-kohl.workers.dev/v1/')){
    if(url.endsWith('/duel')&&dropNext){dropNext=false;dropped=true;return r.abort()}
    if(url.endsWith('/move'))await new Promise(resolve=>setTimeout(resolve,300))
+   if(url.endsWith('/move')&&rejectNext){
+    rejectNext=false
+    await rejection
+    return r.fulfill({status:400,headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json',body:JSON.stringify({error:'Pad vol.'})})
+   }
    const result=await api.fetch(new Request(url,{method:req.method(),headers:req.headers(),body:req.postData()}),env)
    return r.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:await result.text()})
   }
@@ -35,7 +42,11 @@ async function player(w,h){
 }
 try{
  const a=await player(390,844),b=await player(320,568)
+ mkdirSync('screen-proofs',{recursive:true})
+ assert.equal(await a.locator('.ffArenaPreview img').count(),8)
+ await a.screenshot({path:'screen-proofs/online-lobby.png'})
  await tap(a,'Team en arena · Zonnewoud')
+ await a.screenshot({path:'screen-proofs/online-team.png'})
  assert.equal(await a.locator('.ffTeamGrid button').count(),47)
  await a.locator('.ffTeamGrid button[data-hero="7"]').tap()
  await a.locator('.ffTeamGrid button[data-hero="46"]').tap()
@@ -60,8 +71,13 @@ try{
  }
  assert.equal(await a.locator('#hand .card sup').first().textContent(),'Lv 5')
  await a.locator('#hand .card').first().tap()
+ rejectNext=true
  await a.locator('.route').first().tap()
- await a.waitForFunction(()=>units.some(u=>u.id===0&&u.side===0))
+ await a.waitForFunction(()=>units.some(u=>u.uid===-1)).finally(releaseReject)
+ await a.waitForFunction(()=>units.length===0&&document.querySelector('#hint').textContent==='Pad vol.')
+ assert.equal(await a.locator('#hand .card').first().getAttribute('data-hero'),'0')
+ await a.locator('.route').first().tap()
+ await a.waitForFunction(()=>units.some(u=>u.id===0&&u.side===0&&u.uid>0))
  await b.waitForFunction(()=>units.some(u=>u.id===0&&u.side===1))
  assert.ok(await b.evaluate(()=>units.some(u=>u.lv===5&&u.gear===7&&u.max===93)))
  const card=await b.locator('#hand .card').nth(1).boundingBox(),canvas=await b.locator('#arena canvas').boundingBox()

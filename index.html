@@ -8562,7 +8562,7 @@ function ffLiveArena(client,initial,onExit){
  css.textContent=`
  main.ffLive header>*:not(#clock):not(#ffLiveBadge):not(#ffLiveExit):not(.ffLiveAudio){display:none!important}
  main.ffLive header{display:flex!important;align-items:center!important;justify-content:space-between!important;padding-inline:8px!important;gap:6px!important}
- main.ffLive #clock{position:relative!important;left:auto!important;top:auto!important;transform:none!important;margin:0!important;min-width:76px;text-align:center}
+ main.ffLive #ffLiveBadge{margin-right:auto}
  main.ffLive #ffLiveBadge{color:#ffe7a4;font:800 clamp(10px,2.7vw,15px)/1.15 system-ui;max-width:31%;white-space:normal;text-align:center}
  main.ffLive #ffLiveExit{min-width:59px;min-height:36px;font-size:clamp(11px,3vw,16px)!important;margin:0!important}
  main.ffLive #routes,main.ffLive #routes .route{display:block!important;visibility:visible!important}
@@ -8676,7 +8676,7 @@ function ffLiveArena(client,initial,onExit){
   renderHand();queue.style.display=''
   const available=playing&&!locked&&remaining>0&&!countdown
   ;[...$('#hand').children].forEach((b,i)=>{
-   b.classList.toggle('on',i===chosen&&action==='deploy');b.classList.toggle('enhanced',!!state.enhanced?.[i]);b.classList.toggle('dim',stats[state.hand[i]][1]>mana[0]);b.setAttribute('aria-pressed',String(i===chosen&&action==='deploy'));b.disabled=!available
+   b.classList.toggle('on',i===chosen&&action==='deploy');b.classList.toggle('enhanced',!!state.enhanced?.[i]);b.classList.toggle('dim',stats[state.hand[i]][1]>mana[0]);b.setAttribute('aria-pressed',String(i===chosen&&action==='deploy'));b.disabled=!available&&!pending
    const lv=b.querySelector('sup');if(lv)lv.textContent='Lv '+(state.handLevels?.[i]||1)
   })
   routes.forEach(r=>r.disabled=!available)
@@ -8688,14 +8688,65 @@ function ffLiveArena(client,initial,onExit){
   badge.textContent=(state.size===4?'ONLINE · 2 tegen 2':'ONLINE · 1 tegen 1')+(state.extra?' · extra':'')
   exit.textContent=playing?'Opgeven':'Terug'
   if(!playing||message||action!=='deploy'||elapsed>=callUntil)$('#ffCall').hidden=true
-  $('#hint').textContent=message||(countdown?'Bereid je voor…':locked?'Zet versturen…':!playing?'Duel afgelopen':remaining===0?'Uitslag ophalen…':tip())
+  $('#hint').textContent=message||(countdown?'Bereid je voor…':locked&&pending===null?'Zet versturen…':!playing?'Duel afgelopen':remaining===0?'Uitslag ophalen…':tip())
   if(!playing&&!$('#ffLiveResult')){
    $('#ffLiveConfirm')?.remove()
    const outcome=state.hp===0||state.enemy===0?Math.sign(state.hp-state.enemy):Math.sign(state.crowns[0]-state.crowns[1])||Math.sign(state.hp-state.enemy)
    presentation.result(outcome,state,()=>finish(state),()=>finish(state,false))
   }
  }
- let opening=true,started=false
+ let opening=true,started=false,pending=null
+ // Placement preview is purely visual. A rejected request never consumes mana or rotates cards.
+ function preview(data){
+  if(data.kind||!modern)return
+  const i=state.hand.indexOf(data.hero),h=stats[data.hero],lv=state.handLevels?.[i]||1
+  const max=Math.round(Math.round(h[2]*heroMul(lv))*(state.enhanced?.[i]?1.35:1))
+  pending={uid:-1,id:data.hero,l:data.lane,side:0,mine:true,lv,gear:state.custom?realm.up?.lv?.[data.hero]||1:1,
+   x:264,prev:264,h:max,max,age:0,walk:true,ice:0,hit:0,cd:.25,struck:-100,star:!!state.enhanced?.[i],hits:0,power:1}
+  units.push(pending)
+ }
+ function discard(){if(pending){units=units.filter(u=>u!==pending);pending=null}}
+ function reconcile(u,old){
+  const confirmed=old.get(u.uid)
+  const prior=confirmed||(pending&&u.mine&&u.id===pending.id&&u.l===pending.l?pending:null)
+  const x=prior?.x??u.x,age=Math.max(u.age,prior?.age||0)
+  return {...u,age,prev:x,x,serverX:u.x,serverAge:u.age,serverWalk:u.walk,
+   struck:confirmed&&confirmed.hits===u.hits?confirmed.struck:u.hits?age:u.struck,
+   power:u.power||1,hits:u.hits||0}
+ }
+ function walkFrame(t,dt,playing){
+  const horizon=Math.min(t,modern?2.3:3.6)
+  for(const u of units){
+   u.hit=Math.max(0,u.hit-dt);u.ice=Math.max(0,u.ice-dt)
+   if(!playing)continue
+   if(u===pending){
+    u.age+=dt;continue
+   }
+   u.age=Math.max(u.age+dt,u.serverAge+horizon)
+   const dir=u.side?-1:1,range=stats[u.id][5]
+   const speed=u.serverWalk?(Math.abs(u.vx)||(u.serverAge===0?stats[u.id][4]:0)):0
+   let target=dir*u.serverX+speed*horizon
+   if(speed){
+    target=Math.min(target,dir*(u.side?210:1326)-Math.min(range,155))
+    for(const tower of state.towers){
+     if(tower.side===u.side||tower.l!==u.l||tower.h<=0||tower.kind==='well'||dir*(tower.x-u.serverX)<0)continue
+     target=Math.min(target,dir*tower.x-Math.max(70,Math.min(range,150)))
+    }
+    for(const v of units){
+     if(v===pending||v===u||v.l!==u.l)continue
+     const ahead=dir*(v.serverX-u.serverX)
+     if(ahead<0||ahead===0&&v.uid>u.uid)continue
+     target=Math.min(target,dir*v.x-(v.side===u.side?72:range))
+    }
+    target=Math.max(dir*u.serverX,target)
+   }
+   // Steer continuously to the authoritative path. No pause on each snapshot.
+   const delta=target-dir*u.x,step=Math.min(Math.max(0,delta),speed*dt)
+   const change=step+(delta-step)*(1-Math.exp(-dt*13))
+   u.walk=!!speed&&change>.01
+   u.x+=dir*change
+  }
+ }
  function accept(next){
   if(stopped)return
   if(next.state==='idle'||!next.live||!Array.isArray(next.units)||!Array.isArray(next.hand)||!next.owners||next.match!==state.match){finish(next);return}
@@ -8710,7 +8761,7 @@ function ffLiveArena(client,initial,onExit){
   }
   presentation.state(state)
   const old=new Map(units.map(u=>[u.uid,u]))
-  units=state.units.map(u=>({...u,struck:old.get(u.uid)?.hits!==u.hits&&u.hits?u.age:u.struck,prev:old.get(u.uid)?.x??u.x,serverX:u.x,serverAge:u.age,power:u.power||1,hits:u.hits||0}))
+  units=state.units.map(u=>reconcile(u,old));pending=null
   for(const f of state.effects.filter(f=>!f.eid||f.eid>lastEffect).slice(-12)){
    fx.push({...f,y:ys[f.l],col:f.color||colors[f.side],t:.42});presentation.effect(f)
   }
@@ -8723,14 +8774,7 @@ function ffLiveArena(client,initial,onExit){
  function animate(now){
   if(stopped)return
   const t=since(),dt=Math.max(0,Math.min(.1,(now-lastFrame)/1000)),playing=state.state==='playing';lastFrame=now
-  for(const u of units){
-   const fraction=Math.min(1,t/.22),base=u.prev+(u.serverX-u.prev)*fraction,dir=u.side?-1:1
-   const barriers=state.units.filter(v=>v.uid!==u.uid&&v.l===u.l&&dir*(v.x-u.serverX)>0).map(v=>Math.max(0,Math.abs(v.x-u.serverX)-(v.side===u.side?72:stats[u.id][5])))
-   const tower=state.towers.find(v=>v.side!==u.side&&v.l===u.l&&v.h>0&&v.kind!=='well'&&dir*(v.x-u.serverX)>0)
-   if(tower)barriers.push(Math.max(0,Math.abs(tower.x-u.serverX)-Math.max(70,Math.min(stats[u.id][5],150))))
-   const distance=Math.min(Math.abs(u.vx)*Math.min(modern?1.6:3.6,Math.max(0,t-.22)),...barriers,Math.max(0,dir*((u.side?210:1326)-u.serverX)-Math.min(stats[u.id][5],155)))
-   u.x=base+(playing&&u.walk?dir*distance:0);u.age=u.serverAge+(playing?Math.min(t,2):0);u.hit=Math.max(0,u.hit-dt);u.ice=Math.max(0,u.ice-dt)
-  }
+  walkFrame(t,dt,playing)
   fx=fx.filter(f=>(f.t-=dt)>0);casts=casts.filter(m=>(m.t+=dt)<1.85);sparks=sparks.filter(p=>(p.t+=dt)<.72);presentation.frame(dt)
   if(playing){elapsed=Math.max(0,Math.min(matchDuration,(state.serverTime-state.started)/1000+t));if(state.started<=state.serverTime+t*1000)$('#ffOnlineIntro')?.remove();if(modern&&state.serverTime>=state.started){mana[0]=Math.min(10,state.mana+(.79*(elapsed>=60?2:1)*(elapsed>=70&&state.hp<state.enemy?1.45:1)+.35*state.towers.filter(v=>!v.side&&v.kind==='well'&&v.h>0).length)*Math.min(t,2));charge=Math.min(100,state.charge+3.4*Math.min(t,2))}}
   mix=1
@@ -8753,9 +8797,9 @@ function ffLiveArena(client,initial,onExit){
  document.addEventListener('visibilitychange',wake);window.addEventListener('ffforeground',wake);window.addEventListener('online',wake)
  async function sendMove(data){
   if(stopped||locked||state.state!=='playing'||state.started>state.serverTime+since()*1000)return
-  locked=true;requestId++;clearTimeout(pollId);message='';redraw();let retry
+  locked=true;requestId++;clearTimeout(pollId);message='';preview(data);redraw();let retry
   try{accept(await client.request('move','POST',{match:state.match,seq:state.seq+1,...data}));action='deploy'}
-  catch(e){message=e.message;retry=e.status===429?5000:e.status===400?1300:350}
+  catch(e){discard();message=e.message;retry=e.status===429?5000:e.status===400?1300:350}
   finally{locked=false;redraw();schedule(retry)}
  }
  async function deploy(lane){
@@ -8799,6 +8843,17 @@ function ffLiveArena(client,initial,onExit){
  #ffCloud .ffTeamGrid img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}
  #ffCloud .ffTeamGrid button[aria-pressed=true]{border:2px solid #ffdc72!important;background:#54402a!important}
  #ffCloud select{padding:10px;background:#102842;color:#fff4d3;border:1px solid #d5b057;border-radius:10px;min-height:44px;font:16px system-ui}
+ #ffCloud .ffArenaPreview{display:flex;align-items:end;justify-content:center;position:relative!important;isolation:isolate;border-radius:15px;overflow:hidden;border:2px solid #e6b762;box-shadow:0 4px 0 #071129;background:#122947;min-height:120px;padding:8px 4px}
+ #ffCloud .ffArenaPreview canvas{position:absolute!important;inset:0;width:100%!important;height:100%!important;z-index:-2}
+ #ffCloud .ffArenaPreview:before{content:'';position:absolute;inset:0;background:linear-gradient(transparent 25%,#041330ee);z-index:-1}
+ #ffCloud .ffArenaPreview img{width:12%;height:auto;object-fit:contain;filter:drop-shadow(0 3px 2px #000b)}
+ #ffCloud .ffArenaPreview strong{position:absolute;top:7px;left:8px;color:#ffe7a4;padding:4px 9px;border-radius:10px;background:#041329e6;font:bold 16px Georgia}
+ #ffCloud .ffTeamGrid button{border:2px solid var(--rarity,#7198d4)!important;background:radial-gradient(#347ac4,#0d2746)!important;border-radius:10px!important;position:relative;min-height:76px!important;color:white}
+ #ffCloud .ffTeamGrid button[aria-pressed=true]{background:radial-gradient(#47a6c4,#183674)!important;box-shadow:inset 0 0 8px #fbc75d,0 2px 0 #020b1a!important}
+ #ffCloud .ffTeamGrid b,#ffCloud .ffTeamGrid i{position:absolute;top:2px;border-radius:100%;width:18px;height:18px;line-height:18px;font-size:12px;font-style:normal;text-align:center;border:1px solid #ffdc72}
+ #ffCloud .ffTeamGrid b{left:2px;color:white;background:#9921d8}
+ #ffCloud .ffTeamGrid i{right:2px;color:#14203b;background:#ffdc72}
+ #ffCloud .ffTeamGrid img{max-height:76px;object-fit:contain}
  #ffCloud progress{display:block;height:14px!important;accent-color:#ffc94a}
  #ffCloud button.danger{background:#7d2138!important;border:2px solid #ff9a9f!important;color:white!important}
  `
@@ -9106,19 +9161,47 @@ function ffLiveArena(client,initial,onExit){
  function localTeam(){return [...new Set([...profile.order.filter(i=>profile.lv[i]),...Array.from({length:8},(_,i)=>i)])].filter(i=>Number.isInteger(i)&&i>=0&&i<stats.length).slice(0,8)}
  let onlineDeck=localTeam(),onlineArena=Math.max(0,Math.min(5,worldAt(current())))
  try{const saved=JSON.parse(localStorage.getItem('ff.online.loadout.v2')||'null');if(saved?.deck?.length===8&&new Set(saved.deck).size===8&&saved.deck.every(i=>Number.isInteger(i)&&i>=0&&i<stats.length))onlineDeck=saved.deck;if(Number.isInteger(saved?.arena)&&saved.arena>=0&&saved.arena<6)onlineArena=saved.arena}catch{}
+ function arenaPreview(arena,ids){
+  const scene=el('div');scene.className='ffArenaPreview'
+  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=240
+  const label=document.createElement('strong')
+  function paint(index,team){
+   const ctx=canvas.getContext('2d')
+   ctx.drawImage(bg[index],0,240,1536,512,0,0,720,240)
+   label.textContent=arenaNames[index];scene.replaceChildren(canvas,label)
+   for(const i of team){const img=document.createElement('img');img.src=heroArt(i).src;img.alt=stats[i][0];scene.append(img)}
+  }
+  paint(arena,ids);return paint
+ }
  function teamPicker(){
   screen('Online team','Kies acht helden en een arena. Openbare duels spelen op level 1. In een privékamer kun je je eigen niveaus gebruiken.')
   let draft=onlineDeck.slice()
+  const paint=arenaPreview(onlineArena,draft)
   const label=note(''),select=el('select');select.setAttribute('aria-label','Arena')
-  arenaNames.forEach((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=name;select.append(o)});select.value=onlineArena
+  arenaNames.forEach((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=name;select.append(o)});select.value=onlineArena;select.onchange=()=>paint(Number(select.value),draft)
   const grid=el('div');grid.className='ffTeamGrid'
   function render(){
-   label.textContent=draft.length+'/8 · '+draft.map(i=>stats[i][0]).join(' · ')
-   grid.replaceChildren()
-   stats.forEach(([name,cost],i)=>{
-    const b=document.createElement('button');b.type='button';b.dataset.hero=i;b.setAttribute('aria-pressed',String(draft.includes(i)));const img=document.createElement('img');img.src=heroArt(i).src;img.alt='';b.append(img,document.createTextNode(name+' · '+cost));b.onclick=()=>{if(draft.includes(i))draft=draft.filter(x=>x!==i);else if(draft.length<8)draft.push(i);render()};grid.append(b)
-   });save.disabled=draft.length!==8
+   label.textContent=draft.length+'/8 helden · Tik om te kiezen of te wisselen'
+   paint(Number(select.value),draft)
+   for(const b of grid.children){
+    const order=draft.indexOf(Number(b.dataset.hero))
+    b.setAttribute('aria-pressed',String(order>=0));const marker=b.querySelector('i');marker.hidden=order<0;marker.textContent=order+1
+   }
+   save.disabled=draft.length!==8
   }
+  stats.forEach(([name,cost],i)=>{
+   const b=document.createElement('button');b.type='button';b.dataset.hero=i;b.setAttribute('aria-label',name+', '+cost+' mana')
+   b.style.setProperty('--rarity',stats[i][7])
+   const img=document.createElement('img');img.src=heroArt(i).src;img.alt=''
+   const price=document.createElement('b');price.textContent=cost
+   b.append(img,document.createTextNode(name),price,document.createElement('i'))
+   b.onclick=()=>{
+    if(draft.includes(i))draft=draft.filter(x=>x!==i)
+    else if(draft.length<8)draft.push(i)
+    else {label.textContent='Kies eerst een van de acht helden om te vervangen.';return}
+    render()
+   };grid.append(b)
+  })
   add('Gebruik offline team',()=>{draft=localTeam();render()})
   add('Team opslaan',()=>{if(draft.length!==8)return;onlineDeck=draft;onlineArena=Number(select.value);try{localStorage.setItem('ff.online.loadout.v2',JSON.stringify({deck:onlineDeck,arena:onlineArena}))}catch{};return duel()},'gold')
   const save=box().lastElementChild
@@ -9137,7 +9220,8 @@ function ffLiveArena(client,initial,onExit){
    return
   }
   if(g.state==='idle'||g.state==='finished'){
-   screen('Online duel',g.state==='finished'?(duelOutcome(g)===0?'Gelijkspel':duelOutcome(g)>0?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'Speel 90 seconden in de echte arena. Kies of sleep een held naar een pad. Verover kristallen, breek torens en vernietig het vijandelijke kasteel.')
+   screen('Online duel',g.state==='finished'?(duelOutcome(g)===0?'Gelijkspel':duelOutcome(g)>0?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'')
+   arenaPreview(onlineArena,onlineDeck)
    add('Team en arena · '+arenaNames[onlineArena],teamPicker)
    add('Zoek tegenstander',()=>join({}),'gold')
    const rules=el('select');rules.setAttribute('aria-label','Niveaus privékamer')
@@ -9151,6 +9235,7 @@ function ffLiveArena(client,initial,onExit){
   }
   const waiting=g.state==='waiting',mana=Math.min(5,g.turn+1)
   screen(waiting?'Spelers zoeken':'Beurt '+g.turn+' · '+g.hp+' tegen '+g.enemy,waiting?(g.room?'Kamercode '+g.room+' · '+g.joined+' / '+g.size:'Even wachten op je tegenstander.'):(g.submitted?'Zet verstuurd. Wacht op de andere spelers.':'Kies een held · '+mana+' mana.'))
+  if(waiting&&g.liveVersion===2)arenaPreview(g.arena,onlineDeck)
   note('').id='ffClock';clock(g)
   if(g.custom)note('Oefenduel met eigen niveaus · telt niet mee voor je statistieken.')
   if(g.size===4)note('Je speelt in team '+g.team+'. Spelers 1 en 3 tegen spelers 2 en 4.')
