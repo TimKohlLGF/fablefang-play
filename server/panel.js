@@ -118,7 +118,24 @@
   }
   screen('Hulp en privacy','Fablefang van Timsapp · Je kunt zonder account op dit apparaat spelen.')
   for(const [k,v] of Object.entries(ffInfo))add(v[0],()=>pages(k))
+  if(!native&&location.pathname==='/spel/')add('Op je iPhone en offline spelen',offlineHelp)
   add('Speler en cloud',openCloud)
+ }
+ async function offlineHelp(){
+  screen('Fablefang op je iPhone','Open dit spel in Safari. Tik op Deel en daarna op Zet op beginscherm. Schakel Open als webapp in als je die keuze ziet en tik op Voeg toe.')
+  note('Open het nieuwe symbool één keer met internet. Wacht tot de installatie klaar is. Controleer hieronder of de offline versie beschikbaar is.')
+  const state=note('Offline versie controleren…')
+  note('Zonder internet kun je de verhalen met de menumuziek spelen. Voor online duels, cloudopslag, clans en sommige stemmen is internet nodig.')
+  note('De webapp en Safari kunnen aparte spelstanden hebben. Bewaar eerst je herstelcode en maak een cloudkopie als je wilt overstappen. Bij het wissen van websitegegevens of ruimtegebrek kan de offline versie verdwijnen.')
+  add('Opnieuw controleren',offlineHelp)
+  add('Terug',()=>pages())
+  let ready=false
+  try{
+   const url=new URL('/spel/',location.origin).href
+   const reg=await navigator.serviceWorker?.getRegistration(url)
+   ready=!!reg?.active&&!!(await caches.match(url))
+  }catch{}
+  state.textContent=ready?'De offline versie staat op dit apparaat.':'Nog geen offline versie gevonden. Blijf even online en controleer opnieuw.'
  }
  function showCode(){
   screen('Je herstelcode','Bewaar deze code nu in je wachtwoordmanager. Wie de code heeft, kan je profiel openen én verwijderen. Bij verlies is herstel onmogelijk.')

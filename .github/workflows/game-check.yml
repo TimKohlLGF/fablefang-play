@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [spelcontrole-dec-2026]
-    paths: [index.html, server/mobile.mjs, server/screens.mjs, .github/workflows/game-check.yml]
+    paths: [index.html, server/mobile.mjs, server/screens.mjs, server/stage.mjs, server/offline.js, server/offline-test.mjs, .github/workflows/game-check.yml]
 permissions:
   contents: read
 jobs:
@@ -26,6 +26,8 @@ jobs:
       - run: npm install --no-save --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node server/mobile.mjs ${{ matrix.browser }}
+      - if: matrix.browser == 'chromium'
+        run: node server/stage.mjs && node server/offline-test.mjs
       - if: matrix.browser == 'chromium'
         run: node server/screens.mjs
       - if: matrix.browser == 'chromium' && !cancelled()

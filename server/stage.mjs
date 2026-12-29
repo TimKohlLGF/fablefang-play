@@ -2,6 +2,7 @@
 import {mkdirSync,readFileSync,writeFileSync,copyFileSync,readdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
+import {createHash} from 'node:crypto'
 const root=fileURLToPath(new URL('../',import.meta.url))
 const dist=join(root,'server','stage-assets')
 const game=join(dist,'spel')
@@ -22,5 +23,10 @@ writeFileSync(join(dist,'manifest.json'),JSON.stringify({
   display:'standalone',background_color:'#071528',theme_color:'#071528',
   icons:[{src:'/icon-180.png',type:'image/png',sizes:'180x180'}]
 }))
-writeFileSync(join(dist,'_headers'),'/spel/*\n  X-Robots-Tag: noindex, nofollow\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n/spel/\n  Cache-Control: no-cache\n')
+const revision=createHash('sha256')
+for(const part of ['spel/index.html','manifest.json','icon-180.png','spel/voices/manifest.json'])revision.update(readFileSync(join(dist,part)))
+const script=readFileSync(join(root,'server','offline.js'),'utf8')
+const version=revision.update(script).digest('hex').slice(0,20)
+writeFileSync(join(game,'sw.js'),script.replace('FF_REVISION',version))
+writeFileSync(join(dist,'_headers'),'/spel/*\n  X-Robots-Tag: noindex, nofollow\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n/spel/\n  Cache-Control: no-cache\n/spel/sw.js\n  Cache-Control: no-cache\n')
 console.log('Staging web game with',readdirSync(voices).length-1,'voice clips')

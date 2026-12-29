@@ -6,6 +6,12 @@ De Worker op [de testomgeving](https://fablefang-test.tim-kohl.workers.dev/healt
 
 Timsapp is de uitgever. Voor spelvragen is er [support@timsapp.nl](mailto:support@timsapp.nl). Voor privacyvragen is er [privacy@timsapp.nl](mailto:privacy@timsapp.nl). Deel nooit een herstelcode. Je spelersnummer staat onder **Mijn account**.
 
+## Spelen vanaf het iPhone-beginscherm
+
+Open [de testversie](https://fablefang-test.tim-kohl.workers.dev/spel/) in Safari en kies **Deel → Zet op beginscherm → Open als webapp → Voeg toe**. Open het nieuwe symbool met internet. Ga na de eerste training naar **Meer → Hulp en privacy → Op je iPhone en offline spelen**. Wacht op de melding dat de offline versie beschikbaar is. De website en de geïnstalleerde webapp kunnen eigen lokale opslag hebben.
+
+Alleen openbare bestanden worden door de serviceworker opgeslagen. De drie muzieknummers zitten in het spelbestand. Gesproken tekst kan een internetverbinding vereisen. De serviceworker slaat antwoorden over accounts, duels en cloudopslag nooit op. Browseropslag kan bij ruimtegebrek of het wissen van gegevens verdwijnen. Test de eerste start en het heropenen in vliegtuigstand op het toestel. Zie [Apple over webapps op iPhone](https://support.apple.com/nl-nl/guide/iphone/iphea86e5236/ios).
+
 ## In het spel
 
 **Meer → Speler en cloud** biedt een optioneel profiel. Bewaar de herstelcode direct op een veilige plaats. Een speler kan lokaal verder zonder aanmelding. De code bestaat uit een toegangssleutel en een aparte sleutel voor de versleuteling van spelstanden. De server bewaart alleen de hash van de toegangssleutel, de versleutelde kopie en beperkte spelgegevens. De app verstuurt de tweede sleutel niet. Wie de code bezit kan het account beheren. Er is geen herstel via e-mail.
@@ -27,6 +33,7 @@ Voer de opdrachten uit vanuit de map `server`.
 | `node embed.mjs` | Werkt de client, het accountmenu en de gedeelde teksten in het spel bij |
 | `node embed.mjs --check` | Controleert of het ingesloten spel dezelfde client heeft |
 | `node mobile.mjs webkit` | Test de spelinterface met een lokale serveradapter en Playwright. Gebruik ook chromium. De workflow installeert de browsers |
+| `node stage.mjs && node offline-test.mjs` | Test opnieuw openen zonder verbinding in Chromium en controleert de inhoud van de offline opslag |
 | `node smoke.mjs` | Controleert de spelpagina, het stemmenoverzicht en de contactkoppelingen. Maakt op de vaste testserver vier tijdelijke profielen, speelt een privéduel en een teamwedstrijd en verwijdert de vier profielen. Bevestigt dat de toegangen daarna geweigerd worden |
 
 De test voor de openbare spelcode op iOS gebruikt een klein afzonderlijk WebKit-testprogramma. De volledige app en de test voor apparaatopslag hebben een eigen build nodig. Controleer bij elke wijziging of de ingebedde iOS-kopie dezelfde git-bestandshash heeft als de webgame.

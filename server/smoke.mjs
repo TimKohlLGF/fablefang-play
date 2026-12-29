@@ -23,9 +23,11 @@ for(let n=0;;n++){
     }
     const manifest=JSON.parse(await page('/spel/voices/manifest.json'))
     assert.ok(Object.keys(manifest.lines).length>=327)
+    const sw=await page('/spel/sw.js')
+    assert.ok(sw.includes('ff-play-')&&!sw.includes('FF_REVISION'),'Missing offline version')
     const html=await page('/spel/')
-    assert.ok(html.includes('ffWelcome')&&html.includes('Bewaarde code beheren')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
-    console.log('Staging web game, voice manifest, Timsapp privacy, rules and support links OK.')
+    assert.ok(html.includes('ffWelcome')&&html.includes('Op je iPhone en offline spelen')&&html.includes('Bewaarde code beheren')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
+    console.log('Staging web game, offline worker, voice manifest, Timsapp privacy, rules and support links OK.')
     break
   } catch(e) {
     if(n===10)throw e
