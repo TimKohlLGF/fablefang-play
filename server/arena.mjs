@@ -1,47 +1,67 @@
-// A short simultaneous-turn duel for testing. No client-supplied scores or decks.
+// The Worker supplies the authenticated player ID. Only the server scores a round.
 const cost=[2,3,4,4,3,4,5,2], power=[20,18,19,25,22,24,26,15]
 const respond=(obj,status=200)=>Response.json(obj,{status})
 const inactive={state:'idle'}
 const ttl=60000
+const lobby=g=>g.room?'room:'+g.room:'waiting'
+const team=i=>i%2
+
 export class Arena {
   constructor(ctx,env){this.ctx=ctx;this.store=ctx.storage;this.db=env.DB}
   async fetch(req){
     const {id,data}=await req.json()
-    return this.ctx.blockConcurrencyWhile(()=>this.handle(id,new URL(req.url).pathname.slice(1),data))
+    return this.ctx.blockConcurrencyWhile(async()=>{
+      // A request authenticated just before erasure must not recreate its queue entry.
+      if(!await this.db.prepare('SELECT id FROM players WHERE id=?').bind(id).first())
+        return respond({error:'Onbekende spelerssleutel.'},401)
+      return this.handle(id,new URL(req.url).pathname.slice(1),data)
+    })
   }
-  async save(game){
-    if(await this.store.getAlarm()==null) await this.store.setAlarm(game.until)
-    await this.store.put(Object.fromEntries(game.ids.map(id=>['p:'+id,game])))
+  async save(g){
+    if(await this.store.getAlarm()==null) await this.store.setAlarm(g.until)
+    const entries={}
+    for(const [i,id] of g.ids.entries()){
+      // Finished records are private, with no remaining link to an opponent.
+      entries['p:'+id]=g.state==='finished'
+        ?{state:'finished',ids:[id],until:g.until,match:g.match,turn:g.turn,hp:[g.hp[team(i)],g.hp[1-team(i)]],moves:[null]}
+        :g
+    }
+    if(g.state==='waiting') entries[lobby(g)]=g.ids[0]
+    await this.store.put(entries)
   }
-  async finish(game){
-    // Retrying a failed storage write cannot create duplicate victories.
-    await this.db.batch(game.ids.map((id,i)=>this.db.prepare(
+  async finish(g){
+    await this.db.batch(g.ids.map((id,i)=>this.db.prepare(
       'INSERT OR IGNORE INTO results(player,match,outcome) SELECT id,?,? FROM players WHERE id=?'
-    ).bind(game.match,Math.sign(game.hp[i]-game.hp[1-i]),id)))
-    game.state='finished'
-    game.until=Date.now()+ttl
-    game.moves=[null,null]
-    await this.save(game)
+    ).bind(g.match,Math.sign(g.hp[team(i)]-g.hp[1-team(i)]),id)))
+    g.state='finished'
+    g.until=Date.now()+ttl
+    g.moves=g.ids.map(()=>null)
+    await this.save(g)
   }
-  async expire(game){
-    if(game&&game.until<=Date.now()){
-      if(game.state==='playing'&&game.moves.some(Boolean)){
-        game.hp[game.moves.indexOf(null)]=0
-        await this.finish(game)
-      }else{
-        await this.store.delete('p:'+game.ids[0])
-        if(game.state==='waiting'&&await this.store.get('waiting')===game.ids[0]) await this.store.delete('waiting')
-        if(game.state==='playing') await this.store.delete('p:'+game.ids[1])
-        return null
+  async remove(g){
+    if(g.state==='waiting'&&await this.store.get(lobby(g))===g.ids[0]) await this.store.delete(lobby(g))
+    for(const id of g.ids) await this.store.delete('p:'+id)
+  }
+  async expire(g,id){
+    if(!g||g.until>Date.now())return g
+    if(g.state==='finished'){await this.store.delete('p:'+id);return null}
+    if(g.state==='playing'&&g.moves.some(Boolean)){
+      const late=[false,false]
+      g.moves.forEach((move,i)=>{if(!move)late[team(i)]=true})
+      if(late[0]!==late[1]){
+        g.hp[late.indexOf(true)]=0
+        await this.finish(g)
+        return g
       }
     }
-    return game
+    await this.remove(g)
+    return null
   }
   async alarm(){
     await this.ctx.blockConcurrencyWhile(async()=>{
       let next=Infinity
       for(const key of (await this.store.list({prefix:'p:'})).keys()){
-        const g=await this.expire(await this.store.get(key))
+        const g=await this.expire(await this.store.get(key),key.slice(2))
         if(g) next=Math.min(next,g.until)
       }
       if(next<Infinity) await this.store.setAlarm(next)
@@ -49,22 +69,34 @@ export class Arena {
   }
   async handle(id,op,data){
     const key='p:'+id
-    let g=await this.expire(await this.store.get(key))
-    if(op==='leave'){
-      if(g?.state==='playing'){g.hp[g.ids.indexOf(id)]=0;await this.finish(g)}
+    let g=await this.expire(await this.store.get(key),id)
+    if(op==='leave'||op==='erase'){
+      if(g?.state==='playing'){g.hp[team(g.ids.indexOf(id))]=0;await this.finish(g)}
+      if(g?.state==='waiting')await this.remove(g)
       await this.store.delete(key)
-      if(await this.store.get('waiting')===id) await this.store.delete('waiting')
+      if(op==='erase'){
+        await this.db.prepare('DELETE FROM players WHERE id=?').bind(id).run()
+        return respond({deleted:true})
+      }
       return respond(inactive)
     }
     if(op==='join'&&(!g||g.state==='finished')){
-      const other=await this.store.get('waiting')
-      const pending=other&&other!==id&&await this.store.get('p:'+other)
-      if(pending?.state==='waiting'&&pending.until>Date.now()){
-        await this.store.delete("waiting")
-        g={state:'playing',match:crypto.randomUUID(),ids:[other,id],hp:[100,100],moves:[null,null],turn:1,until:Date.now()+ttl}
+      const room=data.create===true?crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase():data.room??''
+      if(typeof room!=='string'||(room&&!/^[A-F0-9]{10}$/.test(room)))return respond({error:'Controleer de kamercode.'},400)
+      const other=await this.store.get(lobby({room}))
+      const pending=other&&other!==id&&await this.expire(await this.store.get('p:'+other),other)
+      if(pending?.state==='waiting'&&(pending.room||'')===room){
+        if(data.create)return respond({error:'Maak een nieuwe kamer.'},409)
+        g=pending
+        g.ids.push(id)
+        if(g.ids.length===(g.size||2)){
+          await this.store.delete(lobby(g))
+          const hp=g.size===4?160:100
+          Object.assign(g,{state:'playing',match:crypto.randomUUID(),hp:[hp,hp],moves:g.ids.map(()=>null),turn:1,until:Date.now()+ttl})
+        }
       }else{
-        g={state:'waiting',ids:[id],until:Date.now()+ttl}
-        await this.store.put('waiting',id)
+        if(room&&!data.create)return respond({error:'Kamer gesloten of onbekend.'},404)
+        g={state:'waiting',ids:[id],room,size:room&&data.size===4?4:2,until:Date.now()+(room?180000:ttl)}
       }
       await this.save(g)
     }
@@ -74,18 +106,20 @@ export class Arena {
       if(!Number.isInteger(hero)||hero<0||hero>=cost.length||cost[hero]>Math.min(5,turn+1)||![0,1,2].includes(lane)) return respond({error:'Ongeldige held of baan.'},400)
       g.moves[i]={hero,lane}
       if(g.moves.every(Boolean)){
-        const [a,b]=g.moves,same=a.lane===b.lane
-        const hits=[a,b].map((m,j)=>Math.max(0,power[m.hero]-(same?power[g.moves[1-j].hero]:0)))
-        g.hp=g.hp.map((n,j)=>Math.max(0,n-hits[1-j]))
-        g.last=g.moves
-        g.moves=[null,null]
+        const lanes=[0,0,0]
+        g.moves.forEach((m,j)=>lanes[m.lane]+=(team(j)?-1:1)*power[m.hero])
+        for(const n of lanes){
+          const victim=n>0?1:0
+          g.hp[victim]=Math.max(0,g.hp[victim]-Math.abs(n))
+        }
+        g.moves=g.ids.map(()=>null)
         if(g.hp.includes(0)||g.turn===10) await this.finish(g)
         else {g.turn++;g.until=Date.now()+ttl;await this.save(g)}
       }else await this.save(g)
     }
     if(!g) return respond(inactive)
-    if(g.state==='waiting') return respond({state:g.state,until:g.until})
     const i=g.ids.indexOf(id)
-    return respond({state:g.state,match:g.match,turn:g.turn,hp:g.hp[i],enemy:g.hp[1-i],submitted:!!g.moves[i],last:g.last?[g.last[i],g.last[1-i]]:null,until:g.until})
+    if(g.state==='waiting') return respond({state:g.state,until:g.until,room:g.room||'',size:g.size||2,joined:g.ids.length,team:team(i)+1})
+    return respond({state:g.state,match:g.match,turn:g.turn,hp:g.hp[team(i)],enemy:g.hp[1-team(i)],submitted:!!g.moves[i],until:g.until,size:g.size||2,team:team(i)+1})
   }
 }

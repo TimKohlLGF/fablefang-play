@@ -1,27 +1,5 @@
-import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
-import api,{Arena} from './worker.mjs'
-const sql=new DatabaseSync(':memory:')
-sql.exec('PRAGMA foreign_keys=ON')
-const DB={
-  prepare(q){const s=sql.prepare(q);let params=[]
-    return {bind(...args){params=args;return this},first(){return s.get(...params)},run(){return {meta:s.run(...params)}}}},
-  batch(items){return Promise.resolve(items.map(x=>x.run()))}
-}
-let alarm
-const map=new Map(),storage={
-  get:k=>structuredClone(map.get(k)), put:(k,v)=>{for(const [a,b] of Object.entries(typeof k==='string'?{[k]:v}:k))map.set(a,structuredClone(b))},
-  delete:k=>map.delete(k),list:()=>new Map([...map].filter(([k])=>k.startsWith('p:'))),
-  getAlarm:()=>alarm,setAlarm:x=>alarm=x
-}
-const room=new Arena({storage,blockConcurrencyWhile:f=>f()},{DB})
-const env={DB,LIMIT:{limit:()=>({success:true})},ARENA:{idFromName:x=>x,get:()=>({fetch:(url,opt)=>room.fetch(new Request(url,opt))})}}
-async function call(method,path,token,data,expected=200){
-  const res=await api.fetch(new Request('https://test/'+path,{method,headers:{authorization:'Bearer '+token},body:data==null?undefined:JSON.stringify(data)}),env)
-  const out=await res.json()
-  assert.equal(res.status,expected,JSON.stringify(out))
-  return out
-}
+import {api,env,sql,map,room,call} from './harness.mjs'
 await call('GET','health')
 await call('GET','v1/me','bad',null,401)
 const {token:a,id}=await call('POST','v1/players',null,null,201)
@@ -79,3 +57,64 @@ await assert.rejects(second.read())
 first.clear()
 await assert.rejects(first.request('me'))
 console.log('OK: encrypted copy, second device, incorrect key, logout')
+const group = await Promise.all(Array.from({length:5},()=>call('POST','v1/players',null,null,201)))
+const [host,guest,third,fourth,extra]=group.map(x=>x.token)
+const invite=await call('POST','v1/queue',host,{create:true,size:4})
+assert.equal(invite.size,4)
+for(const who of [guest,third,fourth])await call('POST','v1/queue',who,{room:invite.room})
+await call('POST','v1/queue',extra,{room:invite.room},404)
+const match4=await status(third)
+assert.equal(match4.team,1)
+assert.equal((await status(guest)).team,2)
+for(const [i,t] of [host,guest,third,fourth].entries()){
+  await call('POST','v1/move',t,{turn:1,match:match4.match,hero:i%2?7:0,lane:i%2,damage:999})
+}
+assert.equal((await status(guest)).hp,120)
+assert.equal((await status(third)).hp,130)
+const event=t=>call('GET','v1/event',t)
+const createClan=t=>call('POST','v1/clan',t,{create:true})
+const clanState=await createClan(host)
+assert.equal(clanState.members,1)
+const clan=clanState.clan
+await call('POST','v1/clan',guest,{code:clan})
+await call('POST','v1/clan',extra,{code:'bad'},400)
+assert.equal((await event(host)).members,2)
+const strike=(t,s,expected=200)=>call('POST','v1/strike',t,{turn:s.attempts,path:s.path,hero:s.hero,day:s.day,clan:s.clan,damage:1e9},expected)
+const hit=await strike(host,clanState)
+assert.ok(hit.damage>=43&&hit.damage<=54)
+await strike(host,clanState,409)
+assert.equal((await event(guest)).total,hit.damage)
+const race=await Promise.all([0,1].map(()=>api.fetch(new Request('https://test/v1/strike',{method:'POST',headers:{authorization:'Bearer '+host},body:JSON.stringify({turn:1,path:hit.path,hero:hit.hero,day:hit.day,clan})}),env)))
+assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+const end=await strike(host,await event(host))
+await strike(host,end,400)
+const victory=await strike(guest,await event(guest))
+assert.ok(victory.total>=victory.target)
+await strike(guest,victory,409)
+await call('DELETE','v1/clan',host)
+const other=await createClan(host)
+assert.ok(other.locked)
+await strike(host,{...other,attempts:0},409)
+const solo=await strike(extra,await event(extra))
+assert.equal(solo.total,solo.damage)
+Date.now=()=>now()+86400000
+await strike(extra,solo,409)
+const tomorrow=await event(extra)
+assert.equal(tomorrow.attempts,0)
+assert.notEqual(solo.boss,tomorrow.boss)
+assert.equal((await strike(extra,tomorrow)).attempts,1)
+Date.now=now
+await call('DELETE','v1/me',host)
+assert.equal((await status(guest)).state,'finished')
+assert.ok(!JSON.stringify([...map]).includes(group[0].id))
+for(const table of ['players','results','members','strikes']){
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM '+table+' WHERE '+(table==='players'?'id':'player')+'=?').get(group[0].id).n,0)
+}
+await call('GET','v1/event',host,null,401)
+assert.equal((await call('GET','v1/me',guest)).wins,1)
+await call('DELETE','v1/me',guest)
+await call('POST','v1/clan',extra,{code:clan},409)
+const wait=await call('POST','v1/queue',third,{create:true})
+await call('DELETE','v1/me',third)
+assert.equal(map.has('room:'+wait.room),false)
+console.log('OK: 2v2, invites, strikes, duplicate clicks, clan switching, UTC rollover, erasure')

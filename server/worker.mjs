@@ -1,3 +1,4 @@
+import {setup,quests} from './quests.mjs'
 import {Arena} from './arena.mjs'
 export {Arena}
 const json=(data,status=200)=>Response.json(data,{status})
@@ -7,7 +8,8 @@ const databases=new WeakMap()
 async function init(db){
   if(!databases.has(db)) databases.set(db, db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, credential TEXT NOT NULL UNIQUE, version INTEGER NOT NULL DEFAULT 0, backup TEXT, updated INTEGER)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS results (player TEXT REFERENCES players(id) ON DELETE CASCADE, match TEXT, outcome INTEGER CHECK(outcome IN (-1,0,1)), PRIMARY KEY(player,match))')
+    db.prepare('CREATE TABLE IF NOT EXISTS results (player TEXT REFERENCES players(id) ON DELETE CASCADE, match TEXT, outcome INTEGER CHECK(outcome IN (-1,0,1)), PRIMARY KEY(player,match))'),
+    ...setup.map(sql=>db.prepare(sql))
   ]).catch(e=>{databases.delete(db);throw e}))
   await databases.get(db)
 }
@@ -31,7 +33,7 @@ async function route(req,env){
   await init(db)
   if(action==='GET /health'||action==='GET /'){
     await db.prepare('SELECT id FROM players LIMIT 1').first()
-    return json({service:'fablefang-test',version:1,database:'ok'})
+    return json({service:'fablefang-test',version:2,database:'ok',features:['duels','clans','daily','backup']})
   }
   if(action==='POST /v1/players'){
     const token=crypto.randomUUID()+crypto.randomUUID(),id=crypto.randomUUID()
@@ -47,14 +49,20 @@ async function route(req,env){
   }
   const arena=async(op,data={})=>env.ARENA.get(env.ARENA.idFromName('duels-v1')).fetch('https://arena/'+op,{method:'POST',body:JSON.stringify({id:p.id,data})})
   if(action==='DELETE /v1/me'){
-    const left=await arena('leave')
-    if(!left.ok) return error(503,'Probeer verwijderen opnieuw.')
-    await db.prepare('DELETE FROM players WHERE id=?').bind(p.id).run()
-    return json({deleted:true})
+    return arena('erase')
+  }
+  if(['GET /v1/event','POST /v1/clan','DELETE /v1/clan','POST /v1/strike'].includes(action)){
+    const data=req.method==='POST'?await body(req).catch(()=>null):{}
+    if(!data || Array.isArray(data) || typeof data!=='object')return error(400,'Ongeldige invoer.')
+    return quests(db,p.id,action,data)
   }
   if(action==='GET /v1/save') return json(await db.prepare('SELECT version,backup,updated FROM players WHERE id=?').bind(p.id).first())
   if(action==='GET /v1/duel') return arena('status')
-  if(action==='POST /v1/queue') return arena('join')
+  if(action==='POST /v1/queue') {
+    const data=req.body ? await body(req).catch(()=>null) : {}
+    if(!data||typeof data!=='object'||Array.isArray(data))return error(400,'Ongeldige kamer.')
+    return arena('join',data)
+  }
   if(action==='DELETE /v1/queue') return arena('leave')
   if(action==='PUT /v1/save'||action==='POST /v1/move'){
     const data=await body(req).catch(()=>null)
