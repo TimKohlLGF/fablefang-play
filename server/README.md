@@ -27,7 +27,7 @@ Voer de opdrachten uit vanuit de map `server`.
 | `node embed.mjs` | Werkt de client, het accountmenu en de gedeelde teksten in het spel bij |
 | `node embed.mjs --check` | Controleert of het ingesloten spel dezelfde client heeft |
 | `node mobile.mjs webkit` | Test de spelinterface met een lokale serveradapter en Playwright. Gebruik ook chromium. De workflow installeert de browsers |
-| `node smoke.mjs` | Controleert de spelpagina, het stemmenoverzicht en de contactkoppelingen. Maakt op de vaste testserver twee tijdelijke profielen, speelt uitsluitend in een privékamer en verwijdert beide profielen. Bevestigt dat de toegangen daarna geweigerd worden |
+| `node smoke.mjs` | Controleert de spelpagina, het stemmenoverzicht en de contactkoppelingen. Maakt op de vaste testserver vier tijdelijke profielen, speelt een privéduel en een teamwedstrijd en verwijdert de vier profielen. Bevestigt dat de toegangen daarna geweigerd worden |
 
 De test voor de openbare spelcode op iOS gebruikt een klein afzonderlijk WebKit-testprogramma. De volledige app en de test voor apparaatopslag hebben een eigen build nodig. Controleer bij elke wijziging of de ingebedde iOS-kopie dezelfde git-bestandshash heeft als de webgame.
 

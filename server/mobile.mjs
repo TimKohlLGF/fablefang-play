@@ -33,6 +33,7 @@ async function fits(p){
  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))))
  const issue=await p.evaluate(()=>{
   if(!ffMenuFits())return 'menu collision'
+  if(document.querySelector('#ffEmotes')?.offsetWidth)return 'battle controls on main menu'
   const box=document.querySelector('#ffCloud')
   if(!box)return ''
   if(box.scrollWidth>box.clientWidth+1||dlg.scrollWidth>dlg.clientWidth+1)return 'horizontal overflow'
@@ -144,6 +145,7 @@ try{
  await fresh.waitForFunction(()=>profile.meta?.welcomeDone,null,{timeout:35000})
  await fresh.locator('dialog .close').click()
  await fresh.waitForFunction(()=>ffMenuFits())
- console.log('Interactive training completed, no card overlaps')
+ await fits(fresh)
+ console.log('Interactive training completed, no card overlaps or battle controls on home screen')
  assert.deepEqual(errors,[])
 } finally {await browser.close()}

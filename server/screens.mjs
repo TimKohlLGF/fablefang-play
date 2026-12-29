@@ -35,6 +35,7 @@ try{
   await p.waitForFunction(()=>profile.meta?.welcomeDone,null,{timeout:45000})
   await p.locator('dialog .close').click()
   await p.waitForFunction(()=>ffMenuFits())
+  assert.ok(!await p.locator('#ffEmotes').isVisible())
   await capture('03-avontuur')
   await p.getByText('Wereldkaart',{exact:true}).filter({visible:true}).first().click()
   await p.locator('#ffMapLive').waitFor()

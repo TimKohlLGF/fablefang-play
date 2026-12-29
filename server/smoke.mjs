@@ -24,7 +24,7 @@ for(let n=0;;n++){
     const manifest=JSON.parse(await page('/spel/voices/manifest.json'))
     assert.ok(Object.keys(manifest.lines).length>=327)
     const html=await page('/spel/')
-    assert.ok(html.includes('ffWelcome')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
+    assert.ok(html.includes('ffWelcome')&&html.includes('Bewaarde code beheren')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
     console.log('Staging web game, voice manifest, Timsapp privacy, rules and support links OK.')
     break
   } catch(e) {
@@ -60,6 +60,28 @@ try{
   await assert.rejects(a.request('move','POST',move),e=>e.status===409)
   assert.equal((await b.request('move','POST',{...move,lane:2})).hp,80)
   console.log('Staging DB, encrypted backup, conflicts, clan, daily strike and private duel OK.')
+  // Finish the first room and exercise a real four-player private turn.
+  await a.request('queue','DELETE')
+  const c=make(origin),d=make(origin)
+  for(const player of [c,d]){
+    await player.create()
+    created.push(player)
+  }
+  const group=await a.request('queue','POST',{create:true,size:4})
+  let last
+  for(const player of [b,c,d])last=await player.request('queue','POST',{room:group.room})
+  assert.equal(last.state,'playing')
+  assert.equal(last.size,4)
+  const actions=await Promise.allSettled(created.map((player,i)=>player.request('move','POST',{match:last.match,turn:1,hero:0,lane:i%2})))
+  assert.ok(actions.every(x=>x.status==='fulfilled'))
+  const status=await a.request('duel')
+  assert.equal(status.turn,2)
+  assert.equal(status.hp,120)
+  assert.equal(status.enemy,120)
+  await b.request('queue','DELETE')
+  assert.equal((await c.request('duel')).state,'finished')
+  assert.equal((await c.request('me')).wins,1)
+  console.log('Private 2v2, concurrent moves, server damage, surrender and results OK.')
 }finally{
   const statuses=await Promise.allSettled(created.map(async c=>{
     assert.equal((await c.request('me','DELETE')).deleted,true)

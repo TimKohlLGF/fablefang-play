@@ -146,7 +146,18 @@
    note('Meld je aan met je eigen herstelcode. Een nieuwe speler krijgt een aparte code.')
    const f=field('Plak je herstelcode',true)
    add('Aanmelden',()=>login(f.value))
-   if(window.ffVault)add('Code uit iOS-sleutelhanger',async()=>login(await device('recall')))
+   if(window.ffVault){
+    add('Code uit iOS-sleutelhanger',async()=>login(await device('recall')))
+    add('Bewaarde code beheren',()=>{
+     screen('Code van dit apparaat wissen?','Bewaar eerst je herstelcode op een veilige plek. Zonder die code kun je niet opnieuw aanmelden. Je online profiel en de spelstand blijven bestaan.')
+     add('Annuleren',openCloud)
+     add('Lokale code wissen',async()=>{
+      await device('clearSaved')
+      screen('Lokale code gewist','Op dit apparaat is geen herstelcode meer bewaard.')
+      add('Terug',openCloud)
+     },'danger')
+    })
+   }
    add('Nieuwe speler',function signup(){
     screen('Online profiel maken','Je online uitslagen en clanactiviteit worden opgeslagen. Je bepaalt zelf of je ook een versleutelde kopie van je spel bewaart. Gebruik alleen testgegevens.')
     add('Privacy in Fablefang',()=>pages('privacy',signup))
@@ -162,7 +173,10 @@
  async function logout(deleted){
   const oldCode=code
   await sync.stop();code='';client.clear();status='uit'
-  if(window.ffVault)await device('forget',oldCode)
+  if(window.ffVault)try{await device('forget',oldCode)}catch{
+   screen(deleted?'Account verwijderd':'Afgemeld','Het wissen van de lokale code is niet bevestigd. Controleer die via Bewaarde code beheren. Je lokale spelstand is behouden.')
+   add('Terug',openCloud);return
+  }
   if(deleted){screen('Account verwijderd','De server heeft het online profiel verwijderd. Je lokale spelstand is behouden.');add('Terug',openCloud)}
   else openCloud()
  }

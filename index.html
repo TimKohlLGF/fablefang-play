@@ -8092,12 +8092,7 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
     })
     arena.appendChild(el)
   }
-  setInterval(function(){
-    bar()
-    var el=document.getElementById('ffEmotes')
-    var home=document.getElementById('home')
-    if(el&&home) el.style.display=home.hidden?'flex':'none'
-  }, 1200)
+  bar()
 })();
 </script>
 <script>setTimeout(function(){if(typeof grantArrivals==='function')grantArrivals()},600)</script>
@@ -8276,7 +8271,7 @@ footer:has(#ffCall:not([hidden])) #hint{visibility:hidden}
 #ffMapScroll[data-book="2"]>img{filter:hue-rotate(32deg) saturate(.8) brightness(.78)}
 .ffDrill #clock{top:0!important;font-size:clamp(12px,3.5vw,16px)!important}
 .ffDrill #ffSkip{position:relative;z-index:4}
-.ffDrill #ffEmotes{display:none!important}
+body:not(.ffDrill) main:has(#home[hidden]) #arena #ffEmotes{display:flex!important}
 #hand .card.on{translate:none!important;transform:none!important;outline:2px solid #ffe08a;outline-offset:-2px}
 footer #hand{padding:5px 0;box-sizing:border-box;align-items:stretch}
 footer #hand .card{margin:0!important;height:auto!important;min-height:0!important;min-width:0!important}
@@ -8699,7 +8694,18 @@ function ffSync(client,notify,delay=1800){
    note('Meld je aan met je eigen herstelcode. Een nieuwe speler krijgt een aparte code.')
    const f=field('Plak je herstelcode',true)
    add('Aanmelden',()=>login(f.value))
-   if(window.ffVault)add('Code uit iOS-sleutelhanger',async()=>login(await device('recall')))
+   if(window.ffVault){
+    add('Code uit iOS-sleutelhanger',async()=>login(await device('recall')))
+    add('Bewaarde code beheren',()=>{
+     screen('Code van dit apparaat wissen?','Bewaar eerst je herstelcode op een veilige plek. Zonder die code kun je niet opnieuw aanmelden. Je online profiel en de spelstand blijven bestaan.')
+     add('Annuleren',openCloud)
+     add('Lokale code wissen',async()=>{
+      await device('clearSaved')
+      screen('Lokale code gewist','Op dit apparaat is geen herstelcode meer bewaard.')
+      add('Terug',openCloud)
+     },'danger')
+    })
+   }
    add('Nieuwe speler',function signup(){
     screen('Online profiel maken','Je online uitslagen en clanactiviteit worden opgeslagen. Je bepaalt zelf of je ook een versleutelde kopie van je spel bewaart. Gebruik alleen testgegevens.')
     add('Privacy in Fablefang',()=>pages('privacy',signup))
@@ -8715,7 +8721,10 @@ function ffSync(client,notify,delay=1800){
  async function logout(deleted){
   const oldCode=code
   await sync.stop();code='';client.clear();status='uit'
-  if(window.ffVault)await device('forget',oldCode)
+  if(window.ffVault)try{await device('forget',oldCode)}catch{
+   screen(deleted?'Account verwijderd':'Afgemeld','Het wissen van de lokale code is niet bevestigd. Controleer die via Bewaarde code beheren. Je lokale spelstand is behouden.')
+   add('Terug',openCloud);return
+  }
   if(deleted){screen('Account verwijderd','De server heeft het online profiel verwijderd. Je lokale spelstand is behouden.');add('Terug',openCloud)}
   else openCloud()
  }
