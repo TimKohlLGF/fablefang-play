@@ -14,6 +14,8 @@
  #ffCloud button,#ffCloud input,#ffCloud textarea{min-height:48px!important;padding:11px!important;font:650 16px/1.35 system-ui!important;touch-action:manipulation}
  #ffCloud input,#ffCloud textarea{background:#06152a;color:#fff4d3;border:1px solid #7295c2;border-radius:12px;user-select:text!important;-webkit-user-select:text!important}
  #ffCloud textarea{font:15px/1.45 monospace!important;resize:vertical;min-height:140px!important;white-space:pre-wrap!important}
+ #ffCloud a{display:block;color:#ffdd91;text-decoration:underline;text-underline-offset:3px;text-align:center;font:650 16px system-ui;min-height:44px;padding:12px 0}
+ #ffCloud .playerId{user-select:text!important;-webkit-user-select:text!important}
  #ffCloud progress{display:block;height:14px!important;accent-color:#ffc94a}
  #ffCloud button.danger{background:#7d2138!important;border:2px solid #ff9a9f!important;color:white!important}
  `
@@ -99,12 +101,22 @@
   f.autocapitalize='off';f.maxLength=secret?130:10
   return f
  }
- function pages(page){
+ function destination(label,key,url){
+  if(native){add(label,()=>send('publicInfo',key));return}
+  const link=el('a',label)
+  link.href=url
+  if(url.startsWith('https://')){link.target='_blank';link.rel='noopener noreferrer'}
+ }
+ function pages(page,back=()=>pages()){
   if(page){
-   const [title,...lines]=ffInfo[page];screen(title);lines.forEach(note)
-   add('Terug',()=>pages());return
+   const [title,...lines]=ffInfo[page];screen(title)
+   destination('Open de webpagina',page,origin+'/'+page)
+   const privacy=page==='privacy'
+   destination(privacy?'Mail over privacy':'Mail de helpdesk',privacy?'privacyMail':'supportMail',privacy?'mailto:privacy@timsapp.nl':'mailto:support@timsapp.nl')
+   lines.forEach(note)
+   add('Terug',back);return
   }
-  screen('Hulp en privacy','Je kunt zonder account op dit apparaat spelen.')
+  screen('Hulp en privacy','Fablefang van Timsapp · Je kunt zonder account op dit apparaat spelen.')
   for(const [k,v] of Object.entries(ffInfo))add(v[0],()=>pages(k))
   add('Speler en cloud',openCloud)
  }
@@ -135,8 +147,10 @@
    const f=field('Plak je herstelcode',true)
    add('Aanmelden',()=>login(f.value))
    if(window.ffVault)add('Code uit iOS-sleutelhanger',async()=>login(await device('recall')))
-   add('Nieuwe speler',()=>{
+   add('Nieuwe speler',function signup(){
     screen('Online profiel maken','Je online uitslagen en clanactiviteit worden opgeslagen. Je bepaalt zelf of je ook een versleutelde kopie van je spel bewaart. Gebruik alleen testgegevens.')
+    add('Privacy in Fablefang',()=>pages('privacy',signup))
+    add('Spelregels en gebruik',()=>pages('terms',signup))
     add('Profiel aanmaken',async()=>{code=await client.create();showCode()},'gold')
     add('Annuleren',openCloud)
    })
@@ -156,6 +170,7 @@
   const rev=revision,p=await client.request('me')
   if(!showing(rev))return
   screen('Mijn account',p.wins+' gewonnen van '+p.games+' duels. '+(p.version?'Kopie '+p.version+' · '+new Date(p.updated).toLocaleString('nl-NL'):'Nog geen kopie.'))
+  note('Spelersnummer · '+p.id).className='playerId'
   add('Herstelcode bekijken',showCode)
   add('Account verwijderen',()=>{
    screen('Definitief verwijderen?','Je verwijdert je online profiel, uitslagen, clanlidmaatschap, dagbijdrage en cloudkopie. Je herstelcode vervalt. Je lokale spel blijft behouden.')

@@ -4,6 +4,8 @@ De [speelbare webtest](https://fablefang-test.tim-kohl.workers.dev/spel/) gebrui
 
 De Worker op [de testomgeving](https://fablefang-test.tim-kohl.workers.dev/health) meldt versie 2 en controleert de databaseverbinding. Dit is een aparte omgeving op de tak `spelcontrole-dec-2026`. Gebruik uitsluitend tijdelijke gegevens. De websites voor [privacy](https://fablefang-test.tim-kohl.workers.dev/privacy), [spelregels](https://fablefang-test.tim-kohl.workers.dev/terms) en [hulp](https://fablefang-test.tim-kohl.workers.dev/support) zijn concepten.
 
+Timsapp is de uitgever. Voor spelvragen is er [support@timsapp.nl](mailto:support@timsapp.nl). Voor privacyvragen is er [privacy@timsapp.nl](mailto:privacy@timsapp.nl). Deel nooit een herstelcode. Je spelersnummer staat onder **Mijn account**.
+
 ## In het spel
 
 **Meer → Speler en cloud** biedt een optioneel profiel. Bewaar de herstelcode direct op een veilige plaats. Een speler kan lokaal verder zonder aanmelding. De code bestaat uit een toegangssleutel en een aparte sleutel voor de versleuteling van spelstanden. De server bewaart alleen de hash van de toegangssleutel, de versleutelde kopie en beperkte spelgegevens. De app verstuurt de tweede sleutel niet. Wie de code bezit kan het account beheren. Er is geen herstel via e-mail.
@@ -25,7 +27,7 @@ Voer de opdrachten uit vanuit de map `server`.
 | `node embed.mjs` | Werkt de client, het accountmenu en de gedeelde teksten in het spel bij |
 | `node embed.mjs --check` | Controleert of het ingesloten spel dezelfde client heeft |
 | `node mobile.mjs webkit` | Test de spelinterface met een lokale serveradapter en Playwright. Gebruik ook chromium. De workflow installeert de browsers |
-| `node smoke.mjs` | Maakt op de vaste testserver twee tijdelijke profielen, speelt uitsluitend in een privékamer en verwijdert beide profielen. Bevestigt dat de toegangen daarna geweigerd worden |
+| `node smoke.mjs` | Controleert de spelpagina, het stemmenoverzicht en de contactkoppelingen. Maakt op de vaste testserver twee tijdelijke profielen, speelt uitsluitend in een privékamer en verwijdert beide profielen. Bevestigt dat de toegangen daarna geweigerd worden |
 
 De test voor de openbare spelcode op iOS gebruikt een klein afzonderlijk WebKit-testprogramma. De volledige app en de test voor apparaatopslag hebben een eigen build nodig. Controleer bij elke wijziging of de ingebedde iOS-kopie dezelfde git-bestandshash heeft als de webgame.
 

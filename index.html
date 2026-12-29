@@ -5950,7 +5950,7 @@ window.showProgressMap=function(bookIndex){
         }
       }
       function fitNodes(){
-        layer.style.height=Math.max(mapScroll.clientHeight,mapScroll.querySelector('img').offsetHeight,mapScroll.clientWidth*1.65,720)+'px';
+        layer.style.height=mapScroll.querySelector('img').offsetHeight+'px';
       }
       fitNodes();
       var here=layer.querySelector('.current');
@@ -7810,12 +7810,16 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
     function fit(){
       var iw = scroll.clientWidth || 360;
       var ih = (img && img.offsetHeight) || scroll.scrollHeight || 800;
+      if(sky.dataset.size===iw+'x'+ih)return;
+      sky.dataset.size=iw+'x'+ih;
       sky.width = Math.max(320, Math.min(720, Math.round(iw * 2)));
       sky.height = Math.max(400, Math.round(sky.width * (ih / Math.max(1, iw))));
       sky.style.height = ih + "px";
     }
     fit();
     if (img && !img.complete) img.addEventListener("load", fit, {once:true});
+    var skyObserver=img&&window.ResizeObserver?new ResizeObserver(fit):null;
+    if(skyObserver)skyObserver.observe(img);
     layer.querySelectorAll(".ffNode").forEach(function(el){
       var lv = +el.getAttribute("data-level");
       el.classList.add("ffZone" + Math.floor((lv % 18) / 3));
@@ -7837,7 +7841,7 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
         var cur = (typeof current === "function") ? current() : 0;
         zi = Math.floor((cur % 18) / 3);
       } else {
-        var mid = scroll.scrollTop / ih;
+        var mid = scroll.scrollTop / Math.max(1,scroll.scrollHeight-scroll.clientHeight);
         zi = mid < .2 ? 0 : mid < .36 ? 1 : mid < .52 ? 2 : mid < .68 ? 3 : mid < .84 ? 4 : 5;
       }
       if (cap) cap.textContent = worlds[zi] || worlds[0];
@@ -7846,7 +7850,7 @@ h1,h2,h3,#home .brand span,.ffPick h1{font-family:var(--ff-display)!important;fo
     region();
     var t0 = performance.now();
     function frame(){
-      if (!sky.isConnected) return;
+      if (!sky.isConnected) { if(skyObserver)skyObserver.disconnect(); return; }
       paintBands(sky, (performance.now() - t0) / 1000);
       requestAnimationFrame(frame);
     }
@@ -8256,7 +8260,7 @@ if(dlg) dlg.addEventListener("close", function(){
 .ffDrill #routes{display:block!important;visibility:visible!important}
 .ffDrill .route{display:block!important;opacity:1!important}
 .ffDrill #hand button:not(:first-child){opacity:.42}
-dialog:has(.ffPortraitMap){width:min(96vw,530px)!important;height:92dvh!important;max-height:92dvh!important;padding:8px!important;overflow:hidden!important}
+dialog:has(.ffPortraitMap){width:min(96vw,660px)!important;height:92dvh!important;max-height:92dvh!important;padding:8px!important;overflow:hidden!important}
 dialog:has(.ffPortraitMap) .dlgBar{display:none!important}
 dialog .ffPortraitMap{height:calc(100% - 55px)!important;min-height:0}
 .ffPortraitMap .ffMagicScroll{min-height:0;max-height:none!important}
@@ -8268,7 +8272,7 @@ dialog .ffPortraitMap{height:calc(100% - 55px)!important;min-height:0}
 #ffNodeLayer .ffSecret.found{background:#24404c;color:#ffe891;border:2px solid #ffda7a;box-shadow:0 0 13px #ffcc50}
 footer:has(#ffCall:not([hidden])) #hint{visibility:hidden}
 #ffCall{z-index:1}
-#ffMapScroll>img{min-height:720px}
+#ffMapScroll>img{min-height:max(720px,100%);object-fit:fill}
 #ffMapScroll[data-book="2"]>img{filter:hue-rotate(32deg) saturate(.8) brightness(.78)}
 .ffDrill #clock{top:0!important;font-size:clamp(12px,3.5vw,16px)!important}
 .ffDrill #ffSkip{position:relative;z-index:4}
@@ -8419,25 +8423,29 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
 </script>
 <!-- ff-cloud-start -->
 <script>
-// Shared by the offline game and the public test pages.
+// The same Dutch text is available in the offline game and on the staging site.
 const ffInfo={
  privacy:['Privacy in Fablefang',
- 'Testversie · speel alleen met testgegevens. Offline kun je zonder online profiel spelen. Je voortgang, spelinstellingen en een eventuele vorige spelstand blijven op je apparaat.',
- 'Als je een online profiel maakt, verwerkt de testserver een willekeurig spelersnummer, een controlewaarde voor je toegangscode, je uitslagen, clanlidmaatschap en je laatste dagbijdrage. Voor een duel onthoudt de server tijdelijk de spelers, teams en zetten. Andere spelers zien de stand en het aantal deelnemers. Er is geen vrije chat.',
- 'Cloudopslag is optioneel. Het spel versleutelt de kopie op je apparaat. De server bewaart de laatste kopie met versienummer en tijdstip. Alleen met je volledige herstelcode kun je die openen. Je kunt automatisch opslaan op elk moment stoppen.',
- 'Cloudflare levert de server, database en netwerkbeveiliging. Voor de verbinding en het begrenzen van verkeer verwerkt Cloudflare ook netwerkgegevens zoals je IP-adres. Fablefang gebruikt geen advertentietrackers. Het spel gebruikt deze gegevens voor de gevraagde spelfuncties en bescherming tegen misbruik.',
- 'Je kunt je gegevens bekijken en je online profiel verwijderen via Meer → Speler en cloud → Mijn account. Je actieve gegevens, uitslagen, clanlidmaatschap en cloudkopie verdwijnen daarmee. Tot die tijd blijven ze opgeslagen. Een lokaal spel blijft op je apparaat. Verwijder lokale gegevens zo nodig apart. Deel je herstelcode nooit met de helpdesk.',
- 'Dit is een concept voor de besloten test. Voor uitgave moeten de verantwoordelijke, contactroute, rechtsgronden, verwerking buiten de EER en bewaartermijnen van infrastructuur en back-ups worden bevestigd.'],
+ 'Timsapp geeft Fablefang uit. Vragen over je gegevens kun je sturen naar privacy@timsapp.nl. Dit is een concept voor de testversie van 29 december 2026. Gebruik alleen testgegevens.',
+ 'Je kunt de verhalen zonder account spelen. Je spelstand, instellingen en de lokale kopie van vóór een herstel blijven op je apparaat. In de volledige iOS-app kun je je herstelcode apart in de sleutelhanger bewaren. Bij verlies van je apparaat of het wissen van de app kun je lokale gegevens kwijtraken.',
+ 'Maak je een online profiel, dan bewaart de server een willekeurig spelersnummer en een controlewaarde voor het inloggen. Voor de online spelonderdelen bewaart de server ook je uitslagen, clanlidmaatschap en je laatste bijdrage aan de dagbaas. Voor een duel verwerkt de server tijdelijk de deelnemers, teams en zetten. Andere spelers kunnen de stand en het aantal deelnemers zien. Er is geen vrije chat.',
+ 'Cloudopslag is optioneel. Het spel versleutelt de kopie op je apparaat. De server bewaart de laatste kopie met versienummer en tijdstip. Om de kopie te openen heb je de volledige herstelcode nodig. Automatisch opslaan geldt per sessie. Als je het uitzet, blijft de laatste kopie bewaard.',
+ 'Cloudflare verzorgt de testwebsite, server en database. Bij verbinding verwerkt Cloudflare netwerkgegevens zoals je IP-adres om verkeer af te handelen en misbruik te beperken. Dat gebeurt ook als je de website zonder profiel opent. Fablefang bevat geen advertentietrackers.',
+ 'Ga naar Meer → Speler en cloud → Mijn account voor je spelersnummer en uitslagen. Kies Account verwijderen en bevestig om je profiel, cloudkopie, clanlidmaatschap, dagbijdrage en eigen uitslagen uit de actieve database te wissen. Tot verwijdering blijven die gegevens bewaard, tenzij de test eerder wordt gewist. De uitslagen van andere spelers blijven bestaan. Je lokale spelstand blijft behouden.',
+ 'Na verwijdering kunnen gegevens tijdelijk in herstelkopieën van Cloudflare staan. Voor de D1-database op het gratis abonnement is de herstelperiode zeven dagen. Dat is geen bewaartermijn voor alle technische logboeken of andere systemen.',
+ 'Als je ons mailt, gebruiken we je e-mailadres en bericht om je vraag te beantwoorden. Stuur nooit je herstelcode. Je kunt ons om inzage, correctie of verwijdering vragen. Afhankelijk van je situatie kun je ook bezwaar maken of beperking of overdracht van gegevens vragen. Je kunt een klacht indienen bij je privacytoezichthouder, in Nederland de Autoriteit Persoonsgegevens.',
+ 'Voor de definitieve versie moet Timsapp de volledige identiteit van de verantwoordelijke, rechtsgronden, eventuele verwerking buiten de EER en bewaartermijnen van mail, logboeken en overige herstelkopieën nog bevestigen.'],
  terms:['Spelregels en gebruik',
- 'Fablefang is een gratis strategiespel. Goud, kristallen, kisten en helden zijn spelonderdelen zonder geldwaarde. Je kunt ze niet inwisselen voor geld.',
- 'Gebruik alleen je eigen herstelcode. Deel kamercodes en clancodes uitsluitend met de spelers die je wilt uitnodigen. Automatiseer geen zetten en omzeil geen limieten. Gebruik de dienst zonder andere spelers te hinderen.',
- 'In deze test kunnen spelregels wijzigen en online gegevens worden gewist. Bewaar een eigen herstelcode en houd een lokale spelstand. Je kunt op elk moment stoppen en je online profiel in de app verwijderen.',
- 'Deze testregels laten je wettelijke rechten onverlet. Bij publicatie gelden ook de toepasselijke licentievoorwaarden van de App Store.'],
+ 'Fablefang is een gratis strategiespel van Timsapp. Dit zijn de spelregels voor de testversie van 29 december 2026. Goud, kristallen, kisten en helden zijn spelonderdelen zonder geldwaarde. Je kunt ze niet inwisselen voor geld.',
+ 'Gebruik alleen je eigen herstelcode en bewaar die veilig. Deel kamer- en clancodes uitsluitend met de spelers die je wilt uitnodigen. Automatiseer geen zetten en omzeil geen limieten. Laat andere spelers ongestoord spelen.',
+ 'Tijdens de test kunnen spelregels wijzigen en online gegevens worden gewist. Houd een lokale spelstand. Je kunt op elk moment stoppen en je online profiel in de app verwijderen.',
+ 'Deze testregels laten je wettelijke rechten onverlet. Vragen of een probleem melden? Neem contact op met Timsapp via support@timsapp.nl.'],
  support:['Hulp bij Fablefang',
- 'Start je eerste oefenwedstrijd via Meer → Spelschool. Voor de verhaallijn heb je geen account nodig.',
+ 'Voor hulp bij het spel bereik je Timsapp via support@timsapp.nl. Vermeld het toestel, de systeemversie en de stappen waardoor het probleem optrad. Stuur nooit je herstelcode of een afbeelding daarvan.',
+ 'Start een oefenwedstrijd via Meer → Spelschool. Voor de verhaallijn heb je geen account nodig.',
  'Ga voor herstel naar Meer → Speler en cloud. Meld je met je herstelcode aan en vergelijk beide spelstanden bij Spelstand beheren. Je kunt de laatste terugzetactie op dit apparaat ongedaan maken. Zonder herstelcode kunnen we een versleutelde kopie niet openen.',
  'Bij een verbindingsfout kun je lokaal verder spelen. Controleer je kopie zodra je weer online bent. Bij een conflict kies je zelf welke stand je bewaart.',
- 'Vermeld bij een probleem het toestel, de systeemversie en de stappen. Stuur nooit je herstelcode mee. Er is nog geen openbaar supportadres voor deze test bevestigd.']
+ 'Je online profiel verwijderen kan via Meer → Speler en cloud → Mijn account → Account verwijderen. Bevestig dit alleen als je de online gegevens definitief wilt wissen. Je lokale spel blijft behouden. Voor privacyvragen kun je mailen naar privacy@timsapp.nl.']
 }
 
 // The recovery code is never sent as a whole. Only its first half authenticates.
@@ -8559,6 +8567,8 @@ function ffSync(client,notify,delay=1800){
  #ffCloud button,#ffCloud input,#ffCloud textarea{min-height:48px!important;padding:11px!important;font:650 16px/1.35 system-ui!important;touch-action:manipulation}
  #ffCloud input,#ffCloud textarea{background:#06152a;color:#fff4d3;border:1px solid #7295c2;border-radius:12px;user-select:text!important;-webkit-user-select:text!important}
  #ffCloud textarea{font:15px/1.45 monospace!important;resize:vertical;min-height:140px!important;white-space:pre-wrap!important}
+ #ffCloud a{display:block;color:#ffdd91;text-decoration:underline;text-underline-offset:3px;text-align:center;font:650 16px system-ui;min-height:44px;padding:12px 0}
+ #ffCloud .playerId{user-select:text!important;-webkit-user-select:text!important}
  #ffCloud progress{display:block;height:14px!important;accent-color:#ffc94a}
  #ffCloud button.danger{background:#7d2138!important;border:2px solid #ff9a9f!important;color:white!important}
  `
@@ -8644,12 +8654,22 @@ function ffSync(client,notify,delay=1800){
   f.autocapitalize='off';f.maxLength=secret?130:10
   return f
  }
- function pages(page){
+ function destination(label,key,url){
+  if(native){add(label,()=>send('publicInfo',key));return}
+  const link=el('a',label)
+  link.href=url
+  if(url.startsWith('https://')){link.target='_blank';link.rel='noopener noreferrer'}
+ }
+ function pages(page,back=()=>pages()){
   if(page){
-   const [title,...lines]=ffInfo[page];screen(title);lines.forEach(note)
-   add('Terug',()=>pages());return
+   const [title,...lines]=ffInfo[page];screen(title)
+   destination('Open de webpagina',page,origin+'/'+page)
+   const privacy=page==='privacy'
+   destination(privacy?'Mail over privacy':'Mail de helpdesk',privacy?'privacyMail':'supportMail',privacy?'mailto:privacy@timsapp.nl':'mailto:support@timsapp.nl')
+   lines.forEach(note)
+   add('Terug',back);return
   }
-  screen('Hulp en privacy','Je kunt zonder account op dit apparaat spelen.')
+  screen('Hulp en privacy','Fablefang van Timsapp · Je kunt zonder account op dit apparaat spelen.')
   for(const [k,v] of Object.entries(ffInfo))add(v[0],()=>pages(k))
   add('Speler en cloud',openCloud)
  }
@@ -8680,8 +8700,10 @@ function ffSync(client,notify,delay=1800){
    const f=field('Plak je herstelcode',true)
    add('Aanmelden',()=>login(f.value))
    if(window.ffVault)add('Code uit iOS-sleutelhanger',async()=>login(await device('recall')))
-   add('Nieuwe speler',()=>{
+   add('Nieuwe speler',function signup(){
     screen('Online profiel maken','Je online uitslagen en clanactiviteit worden opgeslagen. Je bepaalt zelf of je ook een versleutelde kopie van je spel bewaart. Gebruik alleen testgegevens.')
+    add('Privacy in Fablefang',()=>pages('privacy',signup))
+    add('Spelregels en gebruik',()=>pages('terms',signup))
     add('Profiel aanmaken',async()=>{code=await client.create();showCode()},'gold')
     add('Annuleren',openCloud)
    })
@@ -8701,6 +8723,7 @@ function ffSync(client,notify,delay=1800){
   const rev=revision,p=await client.request('me')
   if(!showing(rev))return
   screen('Mijn account',p.wins+' gewonnen van '+p.games+' duels. '+(p.version?'Kopie '+p.version+' · '+new Date(p.updated).toLocaleString('nl-NL'):'Nog geen kopie.'))
+  note('Spelersnummer · '+p.id).className='playerId'
   add('Herstelcode bekijken',showCode)
   add('Account verwijderen',()=>{
    screen('Definitief verwijderen?','Je verwijdert je online profiel, uitslagen, clanlidmaatschap, dagbijdrage en cloudkopie. Je herstelcode vervalt. Je lokale spel blijft behouden.')

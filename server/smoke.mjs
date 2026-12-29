@@ -7,6 +7,32 @@ const make=runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'
 const http=await fetch(origin+'/health',{redirect:'error',signal:AbortSignal.timeout(10000)})
 const health=await http.json()
 assert.ok(http.ok&&health.service==='fablefang-test'&&health.version===2&&health.database==='ok')
+// Workers Builds can still be uploading the game when the Actions job starts.
+async function page(path) {
+  const r=await fetch(origin+path,{redirect:'error',signal:AbortSignal.timeout(18000),cache:'no-store'})
+  assert.ok(r.ok,path+' returned '+r.status)
+  return r.text()
+}
+for(let n=0;;n++){
+  try {
+    const policy=await page('/privacy')
+    assert.ok(policy.includes('mailto:privacy@timsapp.nl')&&policy.includes('Timsapp'),'Waiting for privacy page')
+    for(const key of ['terms','support']){
+      const text=await page('/'+key)
+      assert.ok(text.includes('mailto:support@timsapp.nl')&&text.includes('href="/spel/"'),key)
+    }
+    const manifest=JSON.parse(await page('/spel/voices/manifest.json'))
+    assert.ok(Object.keys(manifest.lines).length>=327)
+    const html=await page('/spel/')
+    assert.ok(html.includes('ffWelcome')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
+    console.log('Staging web game, voice manifest, Timsapp privacy, rules and support links OK.')
+    break
+  } catch(e) {
+    if(n===10)throw e
+    console.log('Waiting for staging deployment',n+1)
+    await new Promise(resolve=>setTimeout(resolve,12000))
+  }
+}
 const created=[]
 try{
   const a=make(origin),b=make(origin),device=make(origin)

@@ -147,5 +147,11 @@ console.log('OK: retry, coalescing, in-flight change, second-device conflict')
 for(const path of ['privacy','support','terms']){
  const r=await api.fetch(new Request('https://test/'+path),env)
  assert.ok(r.ok&&r.headers.get('Content-Type').includes('text/html'))
- assert.match(await r.text(),/Fablefang/)
+ const html=await r.text()
+ assert.match(html,/Fablefang/)
+ assert.match(html,/Timsapp/)
+ assert.ok(html.includes('href="mailto:'+(path==='privacy'?'privacy':'support')+'@timsapp.nl"'))
+ assert.equal(r.headers.get('Referrer-Policy'),'no-referrer')
+ assert.ok(html.includes('href="/spel/"'))
 }
+console.log('OK: public pages show the publisher and the correct mail links')
