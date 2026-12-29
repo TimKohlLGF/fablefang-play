@@ -27,7 +27,7 @@ for(let n=0;;n++){
     const sw=await page('/spel/sw.js')
     assert.ok(sw.includes('ff-play-')&&!sw.includes('FF_REVISION'),'Missing offline version')
     const html=await page('/spel/')
-    assert.ok(html.includes('ffWelcome')&&html.includes('Op je iPhone en offline spelen')&&html.includes('Bewaarde code beheren')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
+    assert.ok(html.includes('window.ffSter=starMenu')&&html.includes('ffWelcome')&&html.includes('Op je iPhone en offline spelen')&&html.includes('Bewaarde code beheren')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
     console.log('Staging web game, offline worker, voice manifest, Timsapp privacy, rules and support links OK.')
     break
   } catch(e) {
@@ -109,6 +109,25 @@ try{
   await a.request('queue','DELETE')
   console.log('Private level-5 hero and level-7 weapon confirmed after shared intro.')
   console.log('Staging online v2: 47-hero roster, arena, mirrored deployment, spells and surrender OK.')
+  const config={live:true,liveVersion:3,deck:[1,5,2,13,16,21,14,20],arena:0}
+  const invite3=await a.request('queue','POST',{...config,create:true})
+  const duel3=await b.request('queue','POST',{...config,room:invite3.room})
+  assert.equal(duel3.liveVersion,3)
+  assert.equal(duel3.side,1)
+  assert.equal(duel3.players[0].deck,undefined)
+  await new Promise(resolve=>setTimeout(resolve,3300))
+  const command={match:duel3.match,seq:1,id:1,x:9,y:13,leaf:true}
+  await assert.rejects(a.request('move','POST',{...command,y:17}),e=>e.status===400)
+  const left=await a.request('move','POST',command)
+  assert.equal(left.players[0].deck[0],16)
+  const right=await b.request('move','POST',{...command,id:5,y:17,x:15,leaf:false})
+  assert.equal(right.players[1].deck[1],16)
+  const snapshot=await a.request('duel')
+  assert(snapshot.units.some(u=>u.id===5&&u.s===1))
+  assert(right.units.some(u=>u.id===1&&u.s===0))
+  await b.request('queue','DELETE')
+  assert.deepEqual((await a.request('duel')).crowns,[3,0])
+  console.log('Sterfang staging OK: web client, two players, legal placement, private hands, rotation and final score.')
 }finally{
   const statuses=await Promise.allSettled(created.map(async c=>{
     assert.equal((await c.request('me','DELETE')).deleted,true)
