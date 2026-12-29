@@ -144,3 +144,8 @@ assert.equal(sync.enabled,false)
 assert.equal((await second.read()).profile.xp,500)
 await sync.stop()
 console.log('OK: retry, coalescing, in-flight change, second-device conflict')
+for(const path of ['privacy','support','terms']){
+ const r=await api.fetch(new Request('https://test/'+path),env)
+ assert.ok(r.ok&&r.headers.get('Content-Type').includes('text/html'))
+ assert.match(await r.text(),/Fablefang/)
+}

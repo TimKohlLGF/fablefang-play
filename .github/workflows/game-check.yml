@@ -1,0 +1,28 @@
+name: Test game on mobile screens
+on:
+  workflow_dispatch:
+  push:
+    branches: [spelcontrole-dec-2026]
+    paths: [index.html, server/mobile.mjs, .github/workflows/game-check.yml]
+permissions:
+  contents: read
+jobs:
+  game:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node server/embed.mjs --check
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node server/mobile.mjs ${{ matrix.browser }}

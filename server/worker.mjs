@@ -1,3 +1,4 @@
+import {infoPage} from './info.mjs'
 import {setup,quests} from './quests.mjs'
 import {Arena} from './arena.mjs'
 export {Arena}
@@ -30,6 +31,7 @@ async function route(req,env){
   const action=req.method+' '+path
   if(req.method==='OPTIONS') return new Response(null,{status:204})
   if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'test'})).success) return error(429,'Probeer het over een minuut opnieuw.')
+  if(req.method==='GET'&&['/privacy','/terms','/support'].includes(path))return infoPage(path.slice(1))
   await init(db)
   if(action==='GET /health'||action==='GET /'){
     await db.prepare('SELECT id FROM players LIMIT 1').first()
