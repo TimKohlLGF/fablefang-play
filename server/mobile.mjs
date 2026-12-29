@@ -101,8 +101,26 @@ try{
  await fresh.locator('#ffToHeroes').click()
  await fresh.locator('#ffChoose').click()
  await fresh.locator('#ffGuide').waitFor()
- await fresh.locator('#ffSkip').click()
+ for(const [w,h] of [[320,568],[375,667],[390,844],[440,956],[768,1024],[1032,1376]]){
+  await fresh.setViewportSize({width:w,height:h})
+  await fresh.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))))
+  assert.ok(await fresh.evaluate(()=>{
+   const line=document.querySelector('#ffGuide').getBoundingClientRect()
+   return [...document.querySelectorAll('#hand .card')].every(c=>{
+    const rect=c.getBoundingClientRect()
+    return rect.top>=line.bottom && rect.bottom<=innerHeight+1 && rect.right<=innerWidth
+   }) && !document.querySelector('#ffEmotes')?.offsetWidth
+  }),'training overlap at '+w)
+ }
+ await fresh.setViewportSize({width:375,height:667})
+ for(const path of [1,0,2]){
+  await fresh.locator('#hand .ffAim').first().click()
+  await fresh.locator('.route').nth(path).click()
+ }
+ await fresh.waitForFunction(()=>drill?.step===3||profile.meta?.welcomeDone)
+ await fresh.waitForFunction(()=>profile.meta?.welcomeDone,null,{timeout:35000})
+ await fresh.locator('dialog .close').click()
  await fresh.waitForFunction(()=>ffMenuFits())
- console.log('Interactive first training available')
+ console.log('Interactive training completed, no card overlaps')
  assert.deepEqual(errors,[])
 } finally {await browser.close()}

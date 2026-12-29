@@ -146,8 +146,9 @@
  }
  function hasUndo(){try{return !!localStorage.getItem(key+'.undo')}catch{return false}}
  async function logout(deleted){
+  const oldCode=code
   await sync.stop();code='';client.clear();status='uit'
-  if(window.ffVault)await device('forget')
+  if(window.ffVault)await device('forget',oldCode)
   if(deleted){screen('Account verwijderd','De server heeft het online profiel verwijderd. Je lokale spelstand is behouden.');add('Terug',openCloud)}
   else openCloud()
  }

@@ -4149,7 +4149,7 @@ button{border-width:2px!important;box-shadow:inset 0 2px #fff5,inset 0 -4px #000
 document.head.append(fine)
 function banner(text){const b=document.createElement('div');b.className='banner';b.textContent=text;$('#arena').append(b);setTimeout(()=>b.remove(),1400)}
 const _rs=reset;let had=0
-reset=function(){_rs();had=0;setTimeout(()=>{if($('#home').hidden){banner('Vecht!');noise(.5,900,.5);seq([392,523,784],.1,.3,'square',.22)}},2100)}
+reset=function(){_rs();had=0;setTimeout(()=>{if(!drill&&$('#home').hidden){banner('Vecht!');noise(.5,900,.5);seq([392,523,784],.1,.3,'square',.22)}},2100)}
 const _u3=update
 update=function(dt){
  _u3(dt);const total=crowns[0]+crowns[1]
@@ -8272,6 +8272,19 @@ footer:has(#ffCall:not([hidden])) #hint{visibility:hidden}
 #ffMapScroll[data-book="2"]>img{filter:hue-rotate(32deg) saturate(.8) brightness(.78)}
 .ffDrill #clock{top:0!important;font-size:clamp(12px,3.5vw,16px)!important}
 .ffDrill #ffSkip{position:relative;z-index:4}
+.ffDrill #ffEmotes{display:none!important}
+#hand .card.on{transform:none!important;outline:2px solid #ffe08a;outline-offset:-2px}
+footer #hand{padding:5px 0;box-sizing:border-box;align-items:stretch}
+footer #hand .card{margin:0!important;height:auto!important;min-height:0!important;min-width:0!important}
+footer #hand .card b{left:1px;top:1px;width:1.55em;height:1.55em;box-sizing:border-box}
+footer #hand .card sup{right:1px;top:1px;max-width:62%;font-size:clamp(7px,1.9cqw,13px)}
+footer #hand .card span{font-size:clamp(9px,2.4cqw,16px);line-height:1.25}
+footer #hand .card img{top:18%;height:62%}
+footer #ffGuide,footer #ffCall{box-sizing:border-box;margin:0!important;white-space:normal!important}
+.ffDrill #hand .card.ffAim{outline-offset:-3px!important}
+#arena #ffEmotes{right:1%!important;bottom:30%!important;flex-direction:column;gap:2px!important}
+#arena #ffEmotes button{height:clamp(27px,5dvh,40px)!important;width:clamp(27px,5dvh,40px)!important;min-height:0!important}
+
 #ffNodeLayer .ffNodeCore{width:42px;height:42px;box-sizing:border-box}
 #ffNodeLayer .ffSecret{box-sizing:border-box;min-height:0!important}
 </style>
@@ -8287,7 +8300,7 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
  if(!home||!home.attachShadow)return
  const root=home.attachShadow({mode:'open'})
  const css=document.createElement('style'),main=document.createElement('main')
- css.textContent="*{box-sizing:border-box;min-width:0}\nmain{width:min(100%,520px);margin:auto;min-height:100%;display:flex;flex-direction:column;gap:12px;padding:8px clamp(10px,4vw,22px) 14px;color:#fff4d6;font:600 16px/1.35 system-ui,sans-serif;overflow-wrap:anywhere;white-space:normal;text-align:center;letter-spacing:normal}\nmain>*{flex:none}\nbutton{color:inherit;font:inherit;line-height:1.35;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;cursor:pointer;border:1px solid #7694b7;border-radius:16px;background:linear-gradient(#203d63,#10213f);box-shadow:inset 0 1px #ffffff38,0 3px 6px #02091665;min-height:48px;padding:12px 10px;display:grid;align-content:center;justify-items:center;gap:5px;width:100%;touch-action:manipulation}\nbutton:hover,button:focus-visible{border-color:#ffe6a1;outline:2px solid #ffdc84;outline-offset:1px}\nbutton:active{filter:brightness(.91)}\nh1,h2,p{margin:0}\nh1,h2{font:bold clamp(28px,8.5vw,43px)/1.16 Georgia,serif;color:#ffdf91;text-shadow:0 2px 3px #050c21,0 3px 10px #000}\nh2{font-size:26px}\nsmall{font:600 13px/1.4 system-ui;color:#d0e7ff;display:block}\nheader,nav,.pair,.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:10px}\nheader{grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr))}\nheader button{background:#071a34f2;text-align:left;border-color:#cfaa68;padding:9px 12px;font-size:14px;align-content:center}\nheader span{font-variant-numeric:tabular-nums}\nprogress{display:block;width:100%;height:8px;appearance:none;border:0;background:#030d22;border-radius:6px;overflow:hidden}\nprogress::-webkit-progress-bar{background:#030d22}\nprogress::-webkit-progress-value{background:linear-gradient(90deg,#27bfca,#a2f9ed)}\nprogress::-moz-progress-bar{background:#70dbde}\n.wallet{grid-template-columns:repeat(auto-fit,minmax(min(100%,48px),1fr));align-items:center;text-align:center;color:#ffdb78}\n.wallet span+span{color:#8ce6ff}\n.title{padding:clamp(8px,2vh,28px) 0}\n.title small{color:#fff3c9;letter-spacing:.13em;text-shadow:0 1px 5px #000}\n.space{flex:1 0 clamp(16px,11vh,125px)}\n.story{background:linear-gradient(115deg,#102a50fa,#10354ef5);border:2px solid #f3cb76;grid-template-columns:min(23%,74px) minmax(0,1fr);align-items:center;gap:14px;text-align:left;padding:13px}\n.story img{width:100%;height:auto;aspect-ratio:1;object-fit:contain}\n.story div{width:100%;display:grid;gap:4px}\n.story strong,.gold{font:bold 20px/1.24 Georgia,serif}\n.story small{color:#ffdc8a}\n.gold{background:linear-gradient(#ffe49d,#eab04f);color:#32220c;border:2px solid #fff0bc}\nnav{grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:8px}\nnav button{font-size:14px;padding:10px 4px}\nnav img{width:34px;height:34px;object-fit:contain}\n.event{background:#123d47;border-color:#61cfc6}\n.event small{color:#b9f4e3}\n.choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr))}\n.choices button{min-height:62px;font-size:15px}\n.group{background:#071730eb;border:1px solid #6884a2;border-radius:18px;padding:12px;display:grid;gap:12px}\n.group small{font-size:14px}\n.back{width:auto;justify-self:start;align-self:start;padding:9px 16px}\n@media(max-height:690px){main{gap:9px}.title{padding:0}.space{flex-basis:8px}.story{padding:9px}.story img{max-width:54px}.pair button{padding:9px 6px}}\n@media(max-width:305px){nav{grid-template-columns:1fr}.story{grid-template-columns:1fr}.story img{display:none}}\n.stack header,.stack nav,.stack .pair,.stack .choices,.stack button{grid-template-columns:minmax(0,1fr);gap:12px}\n.stack button,.stack strong,.stack small,.stack h1,.stack h2{line-height:1.55;word-break:break-word}\n.stack .space,.stack img{display:none}\n.stack button{padding:14px 8px}"
+ css.textContent="*{box-sizing:border-box;min-width:0}\nmain{width:min(100%,520px);margin:auto;min-height:100%;display:flex;flex-direction:column;gap:12px;padding:8px clamp(10px,4vw,22px) 14px;color:#fff4d6;font:600 16px/1.35 system-ui,sans-serif;overflow-wrap:anywhere;white-space:normal;text-align:center;letter-spacing:normal}\nmain>*{flex:none}\nbutton{color:inherit;font:inherit;line-height:1.35;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;cursor:pointer;border:1px solid #7694b7;border-radius:16px;background:linear-gradient(#203d63,#10213f);box-shadow:inset 0 1px #ffffff38,0 3px 6px #02091665;min-height:48px;padding:12px 10px;display:grid;align-content:center;justify-items:center;gap:5px;width:100%;touch-action:manipulation}\nbutton:hover,button:focus-visible{border-color:#ffe6a1;outline:2px solid #ffdc84;outline-offset:1px}\nbutton:active{filter:brightness(.91)}\nh1,h2,p{margin:0}\nh1,h2{font:bold clamp(28px,8.5vw,43px)/1.16 Georgia,serif;color:#ffdf91;text-shadow:0 2px 3px #050c21,0 3px 10px #000}\nh2{font-size:26px}\nsmall{font:600 13px/1.4 system-ui;color:#d0e7ff;display:block}\nheader,nav,.pair,.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:10px}\nheader{grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr))}\nheader button{background:#071a34f2;text-align:left;border-color:#cfaa68;padding:9px 12px;font-size:14px;align-content:center}\nheader span{font-variant-numeric:tabular-nums}\nprogress{display:block;width:100%;height:8px;appearance:none;border:0;background:#030d22;border-radius:6px;overflow:hidden}\nprogress::-webkit-progress-bar{background:#030d22}\nprogress::-webkit-progress-value{background:linear-gradient(90deg,#27bfca,#a2f9ed)}\nprogress::-moz-progress-bar{background:#70dbde}\n.wallet{grid-template-columns:1fr;gap:2px;align-items:center;text-align:center;color:#ffdb78}.wallet span{white-space:nowrap;font-size:clamp(12px,3.8vw,15px)}.wallet span+span{color:#8ce6ff}\n.title{padding:clamp(8px,2vh,28px) 0}\n.title small{color:#fff3c9;letter-spacing:.13em;text-shadow:0 1px 5px #000}\n.space{flex:1 0 clamp(16px,11vh,125px)}\n.story{background:linear-gradient(115deg,#102a50fa,#10354ef5);border:2px solid #f3cb76;grid-template-columns:min(23%,74px) minmax(0,1fr);align-items:center;gap:14px;text-align:left;padding:13px}\n.story img{width:100%;height:auto;aspect-ratio:1;object-fit:contain}\n.story div{width:100%;display:grid;gap:4px}\n.story strong,.gold{font:bold 20px/1.24 Georgia,serif}\n.story small{color:#ffdc8a}\n.gold{background:linear-gradient(#ffe49d,#eab04f);color:#32220c;border:2px solid #fff0bc}\nnav{grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:8px}\nnav button{font-size:14px;padding:10px 4px}\nnav img{width:34px;height:34px;object-fit:contain}\n.event{background:#123d47;border-color:#61cfc6}\n.event small{color:#b9f4e3}\n.choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr))}\n.choices button{min-height:62px;font-size:15px}\n.group{background:#071730eb;border:1px solid #6884a2;border-radius:18px;padding:12px;display:grid;gap:12px}\n.group small{font-size:14px}\n.back{width:auto;justify-self:start;align-self:start;padding:9px 16px}\n@media(max-height:690px){main{gap:9px}.title{padding:0}.space{flex-basis:8px}.story{padding:9px}.story img{max-width:54px}.pair button{padding:9px 6px}}\n@media(max-width:305px){nav{grid-template-columns:1fr}.story{grid-template-columns:1fr}.story img{display:none}}\n.stack header,.stack nav,.stack .pair,.stack .choices,.stack button{grid-template-columns:minmax(0,1fr);gap:12px}\n.stack button,.stack strong,.stack small,.stack h1,.stack h2{line-height:1.55;word-break:break-word}\n.stack .space,.stack img{display:none}\n.stack button{padding:14px 8px}"
  root.append(css,main)
  home.classList.add('landing')
  let page='start',last=''
@@ -8358,7 +8371,8 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
    const xp=el(account,'progress');xp.max=100;xp.value=profile.xp%100
    xp.setAttribute('aria-label',xp.value+' van 100 XP')
    const wallet=button(bar,null,treasure,'wallet')
-   el(wallet,'span','● '+profile.coins);el(wallet,'span','◆ '+realm.gems)
+   const amount=n=>n<1e9?n.toLocaleString('nl-NL'):n.toExponential(2)
+   el(wallet,'span','● '+amount(profile.coins));el(wallet,'span','◆ '+amount(realm.gems))
    wallet.setAttribute('aria-label','Schatkamer · '+profile.coins+' goud · '+realm.gems+' kristallen')
    const title=el(main,'div',null,'title')
    el(title,'h1','Fablefang')
@@ -8676,8 +8690,9 @@ function ffSync(client,notify,delay=1800){
  }
  function hasUndo(){try{return !!localStorage.getItem(key+'.undo')}catch{return false}}
  async function logout(deleted){
+  const oldCode=code
   await sync.stop();code='';client.clear();status='uit'
-  if(window.ffVault)await device('forget')
+  if(window.ffVault)await device('forget',oldCode)
   if(deleted){screen('Account verwijderd','De server heeft het online profiel verwijderd. Je lokale spelstand is behouden.');add('Terug',openCloud)}
   else openCloud()
  }
