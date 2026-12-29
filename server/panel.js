@@ -1,5 +1,5 @@
 (()=>{
- const origin='' // Set only after the staging endpoint has passed its smoke test.
+ const origin='https://fablefang-test.tim-kohl.workers.dev' // Staging server
  if(!origin||!window.crypto?.subtle)return
  const client=ffClient(origin),heroes=['Voss','Quill','Granite','Luma','Raja','Boreas','Cinder','Fern'],cost=[2,3,4,4,3,4,5,2]
  let active=false,code='',busy=false
