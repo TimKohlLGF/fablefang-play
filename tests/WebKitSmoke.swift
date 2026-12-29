@@ -59,12 +59,17 @@ final class Smoke: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, W
                 window.ffProbe='privacy'
                 ;(async()=>{
                   ffHelp()
-                  const tap=text=>[...document.querySelectorAll('#ffCloud button')].find(b=>b.textContent===text).click()
-                  tap('Privacy in Fablefang')
+                  const tap=async text=>{
+                    const button=[...document.querySelectorAll('#ffCloud button')].find(b=>b.textContent===text)
+                    button.click()
+                    // Let the previous action release its duplicate-tap guard before the next tap.
+                    await new Promise(resolve=>requestAnimationFrame(resolve))
+                  }
+                  await tap('Privacy in Fablefang')
                   if(!document.querySelector('#ffCloud').textContent.includes('privacy@timsapp.nl'))throw Error()
-                  tap('Open de webpagina')
+                  await tap('Open de webpagina')
                   if(window.ffCheckedLink!=='privacy')throw Error()
-                  tap('Mail over privacy')
+                  await tap('Mail over privacy')
                   if(window.ffCheckedLink!=='privacyMail')throw Error()
                   dlg.close()
                   window.ffProbe='audio'
