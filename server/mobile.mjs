@@ -149,3 +149,6 @@ try{
  console.log('Interactive training completed, no card overlaps or battle controls on home screen')
  assert.deepEqual(errors,[])
 } finally {await browser.close()}
+
+// Test the online arena in the same browser matrix.
+await import('./live-mobile.mjs')

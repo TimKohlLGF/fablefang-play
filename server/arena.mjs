@@ -1,9 +1,10 @@
+import {startLive,advanceLive,placeLive,liveView} from './live.mjs'
 // The Worker supplies the authenticated player ID. Only the server scores a round.
 const cost=[2,3,4,4,3,4,5,2], power=[20,18,19,25,22,24,26,15]
 const respond=(obj,status=200)=>Response.json(obj,{status})
 const inactive={state:'idle'}
 const ttl=60000
-const lobby=g=>g.room?'room:'+g.room:'waiting'
+const lobby=g=>g.room?'room:'+g.room:g.live?'waiting:live':'waiting'
 const team=i=>i%2
 
 export class Arena {
@@ -23,7 +24,7 @@ export class Arena {
     for(const [i,id] of g.ids.entries()){
       // Finished records are private, with no remaining link to an opponent.
       entries['p:'+id]=g.state==='finished'
-        ?{state:'finished',ids:[id],until:g.until,match:g.match,turn:g.turn,hp:[g.hp[team(i)],g.hp[1-team(i)]],moves:[null]}
+        ?{state:'finished',ids:[id],until:g.until,match:g.match,turn:g.turn,hp:[g.hp[team(i)],g.hp[1-team(i)]],moves:[null],...(g.live?{live:true,final:{...liveView(g,i),state:'finished',until:g.until}}:{})}
         :g
     }
     if(g.state==='waiting') entries[lobby(g)]=g.ids[0]
@@ -32,7 +33,7 @@ export class Arena {
   async finish(g){
     await this.db.batch(g.ids.map((id,i)=>this.db.prepare(
       'INSERT OR IGNORE INTO results(player,match,outcome) SELECT id,?,? FROM players WHERE id=?'
-    ).bind(g.match,Math.sign(g.hp[team(i)]-g.hp[1-team(i)]),id)))
+    ).bind(g.match,(g.live&&!g.hp.includes(0)&&g.crowns[0]!==g.crowns[1]?Math.sign(g.crowns[team(i)]-g.crowns[1-team(i)]):Math.sign(g.hp[team(i)]-g.hp[1-team(i)])),id)))
     g.state='finished'
     g.until=Date.now()+ttl
     g.moves=g.ids.map(()=>null)
@@ -43,7 +44,12 @@ export class Arena {
     for(const id of g.ids) await this.store.delete('p:'+id)
   }
   async expire(g,id){
-    if(!g||g.until>Date.now())return g
+    if(!g)return g
+    if(g.state==='playing'&&g.live){
+      if(advanceLive(g,Date.now())){await this.finish(g);return this.store.get('p:'+id)}
+      await this.save(g);return g
+    }
+    if(g.until>Date.now())return g
     if(g.state==='finished'){await this.store.delete('p:'+id);return null}
     if(g.state==='playing'&&g.moves.some(Boolean)){
       const late=[false,false]
@@ -83,22 +89,31 @@ export class Arena {
     if(op==='join'&&(!g||g.state==='finished')){
       const room=data.create===true?crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase():data.room??''
       if(typeof room!=='string'||(room&&!/^[A-F0-9]{10}$/.test(room)))return respond({error:'Controleer de kamercode.'},400)
-      const other=await this.store.get(lobby({room}))
+      const live=data.live===true
+      const other=await this.store.get(lobby({room,live}))
       const pending=other&&other!==id&&await this.expire(await this.store.get('p:'+other),other)
       if(pending?.state==='waiting'&&(pending.room||'')===room){
         if(data.create)return respond({error:'Maak een nieuwe kamer.'},409)
+        if(!!pending.live!==live)return respond({error:'Deze kamer gebruikt een andere spelversie.'},409)
         g=pending
         g.ids.push(id)
         if(g.ids.length===(g.size||2)){
           await this.store.delete(lobby(g))
           const hp=g.size===4?160:100
           Object.assign(g,{state:'playing',match:crypto.randomUUID(),hp:[hp,hp],moves:g.ids.map(()=>null),turn:1,until:Date.now()+ttl})
+          if(g.live)startLive(g,Date.now())
         }
       }else{
         if(room&&!data.create)return respond({error:'Kamer gesloten of onbekend.'},404)
-        g={state:'waiting',ids:[id],room,size:room&&data.size===4?4:2,until:Date.now()+(room?180000:ttl)}
+        g={state:'waiting',ids:[id],room,live,size:room&&data.size===4?4:2,until:Date.now()+(room?180000:ttl)}
       }
       await this.save(g)
+    }
+    if(op==='move'&&g?.state==='playing'&&g.live){
+      const err=placeLive(g,g.ids.indexOf(id),data)
+      if(err)return respond({error:err.error},err.status)
+      await this.save(g)
+      return respond(liveView(g,g.ids.indexOf(id)))
     }
     if(op==='move'){
       const i=g?.ids.indexOf(id),{hero,lane,turn,match}=data
@@ -119,7 +134,9 @@ export class Arena {
     }
     if(!g) return respond(inactive)
     const i=g.ids.indexOf(id)
-    if(g.state==='waiting') return respond({state:g.state,until:g.until,room:g.room||'',size:g.size||2,joined:g.ids.length,team:team(i)+1})
+    if(g.state==='waiting') return respond({state:g.state,until:g.until,room:g.room||'',size:g.size||2,joined:g.ids.length,team:team(i)+1,...(g.live?{live:true}:{})})
+    if(g.final)return respond(g.final)
+    if(g.live&&g.state==='playing')return respond(liveView(g,i))
     return respond({state:g.state,match:g.match,turn:g.turn,hp:g.hp[team(i)],enemy:g.hp[1-team(i)],submitted:!!g.moves[i],until:g.until,size:g.size||2,team:team(i)+1})
   }
 }

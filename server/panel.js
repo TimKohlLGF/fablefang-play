@@ -317,13 +317,19 @@
    }catch(e){if(showing(rev))failure(e)}
   },4000)
  }
+ function duelOutcome(g){return g.crowns&&g.hp>0&&g.enemy>0?Math.sign(g.crowns[0]-g.crowns[1])||Math.sign(g.hp-g.enemy):Math.sign(g.hp-g.enemy)}
  function clock(g){const n=document.getElementById('ffClock');if(n)n.textContent='Nog '+Math.max(0,Math.ceil((g.until-Date.now())/1000))+' seconden'}
  async function duel(state){
   const rev=revision,g=state||await client.request('duel')
   if(!showing(rev))return
-  const join=async data=>duel(await client.request('queue','POST',data))
+  const join=async data=>duel(await client.request('queue','POST',{...data,live:true}))
+  if(g.live&&(g.state==='playing'||g.state==='finished')){
+   revision++;clearTimeout(poll)
+   ffLiveArena(client,g,next=>{screen('Online duel');duel(next?.state==='finished'?{...next,live:false}:next).catch(failure)})
+   return
+  }
   if(g.state==='idle'||g.state==='finished'){
-   screen('Online duel',g.state==='finished'?(g.hp===g.enemy?'Gelijkspel':g.hp>g.enemy?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'Kies tegelijk een held en pad. Op hetzelfde pad telt het krachtverschil. Na tien beurten wint het sterkste kasteel.')
+   screen('Online duel',g.state==='finished'?(duelOutcome(g)===0?'Gelijkspel':duelOutcome(g)>0?'Gewonnen':'Verloren')+' · '+g.hp+' tegen '+g.enemy:'Speel 90 seconden in de echte arena. Kies of sleep een held naar een pad. Verover kristallen, breek torens en vernietig het vijandelijke kasteel.')
    add('Zoek tegenstander',()=>join({}),'gold')
    add('Privéduel maken',()=>join({create:true,size:2}))
    add('2 tegen 2 maken',()=>join({create:true,size:4}))

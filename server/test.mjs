@@ -155,3 +155,6 @@ for(const path of ['privacy','support','terms']){
  assert.ok(html.includes('href="/spel/"'))
 }
 console.log('OK: public pages show the publisher and the correct mail links')
+
+// Run the live-arena tests in the same CI job.
+await import('./live-test.mjs')

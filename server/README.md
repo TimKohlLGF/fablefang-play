@@ -18,7 +18,7 @@ Alleen openbare bestanden worden door de serviceworker opgeslagen. De drie muzie
 
 **Spelstand beheren** vergelijkt XP, goud, hoofdstukken en de tijd van de serverkopie. Opslaan kan eenmalig of automatisch voor de huidige sessie. Een tweede schrijver krijgt een conflict. Kies zelf welke versie behouden blijft. Bij terugzetten wordt eerst de lokale stand apart bewaard. **Vorige lokale stand** herstelt die versie ook zonder aanmelding. **Mijn account → Account verwijderen** verwijdert de actieve online gegevens. Lokaal opgeslagen spelstanden blijven behouden.
 
-**Strijd → Online duel** biedt een openbare wachtrij, een privéduel en een privékamer voor vier spelers. Deel uitsluitend de kamercode. Spelers 1 en 3 vormen één team. Het andere team bestaat uit spelers 2 en 4. Op elk pad rekent de server het krachtverschil uit. Per beurt krijgt iedere speler één zet. De server controleert onder meer de speler, het spelnummer, de beurt, mana, held en baan. Bij opgeven verliest het team. Openbare wachttijd en beurten duren maximaal één minuut. Privékamers wachten maximaal drie minuten.
+**Strijd → Online duel** biedt een openbare wachtrij, een privéduel en een privékamer voor vier spelers. Deel uitsluitend de kamercode. Spelers 1 en 3 vormen één team. Het andere team bestaat uit spelers 2 en 4. Nieuwe clients spelen in de bestaande getekende arena gedurende maximaal 90 seconden. De server bepaalt mana, kaartrotatie, beweging, gevechten, torens, kristallen en uitslagen op een vaste tijdstap. De speler tikt of sleept een kaart naar een pad; de client haalt elke vier seconden een nieuwe serverstand op en interpoleert de beweging. Voorlopig zijn acht gebalanceerde level-1-helden beschikbaar, zonder lokale upgrades, runen of alle speciale vaardigheden. De eerdere beurtmodus blijft bereikbaar voor oudere clients in een afzonderlijke wachtrij. Bij opgeven verliest het team. Openbare wachttijd maximaal één minuut; privékamers maximaal drie minuten.
 
 **Clan** biedt uitnodigingen via een code, maximaal 20 leden per clan en een gezamenlijke dagbaas. Je hebt drie aanvallen per UTC-dag. De eerste aanval bepaalt voor welke groep je die dag speelt. De server berekent de schade. De wisselende dagopdracht op het hoofdmenu en de campagne blijven lokaal speelbaar. Hun beloningen en heldenniveaus bepalen geen multiplayeruitslagen.
 
@@ -29,6 +29,8 @@ Voer de opdrachten uit vanuit de map `server`.
 | Opdracht | Wat de controle doet |
 | --- | --- |
 | `node test.mjs` | Test de Worker, toegangscontrole, synchronisatie, versleuteling, gelijktijdige zetten, spelen met vier accounts, dagwisseling, clanwissel en verwijdering in SQLite |
+| `node live-test.mjs` | Test de nieuwe serverarena van matchmaking tot gevalideerde plaatsing, klok, synchronisatie, 2v2 en uitslag |
+| `node live-mobile.mjs chromium` | Test twee echte mobiele browserclients met de originele arena, kaartbediening, synchronisatie en terugkeer naar offline spelen |
 | `node load.mjs` | Simuleert 2.000 verzoeken, 200 spelers, 100 duels en 20 gelijktijdige verzoeken tegen een lokale adapter. Dit meet geen Cloudflare-capaciteit |
 | `node embed.mjs` | Werkt de client, het accountmenu en de gedeelde teksten in het spel bij |
 | `node embed.mjs --check` | Controleert of het ingesloten spel dezelfde client heeft |

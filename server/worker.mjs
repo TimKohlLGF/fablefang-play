@@ -30,12 +30,14 @@ async function route(req,env){
   const path=new URL(req.url).pathname, db=env.DB
   const action=req.method+' '+path
   if(req.method==='OPTIONS') return new Response(null,{status:204})
-  if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'test'})).success) return error(429,'Probeer het over een minuut opnieuw.')
+  const ip=req.headers.get('CF-Connecting-IP')||'test'
+  const gameRequest=['GET /v1/duel','POST /v1/move','POST /v1/queue','DELETE /v1/queue'].includes(action)
+  if(!gameRequest&&!(await env.LIMIT.limit({key:ip})).success) return error(429,'Probeer het over een minuut opnieuw.')
   if(req.method==='GET'&&['/privacy','/terms','/support'].includes(path))return infoPage(path.slice(1))
   await init(db)
   if(action==='GET /health'||action==='GET /'){
     await db.prepare('SELECT id FROM players LIMIT 1').first()
-    return json({service:'fablefang-test',version:2,database:'ok',features:['duels','clans','daily','backup']})
+    return json({service:'fablefang-test',version:2,database:'ok',features:['duels','live-arena','clans','daily','backup']})
   }
   if(action==='POST /v1/players'){
     const token=crypto.randomUUID()+crypto.randomUUID(),id=crypto.randomUUID()
@@ -44,6 +46,7 @@ async function route(req,env){
   }
   const token=req.headers.get('authorization')?.match(/^Bearer ([0-9a-f-]{72})$/)?.[1]
   const p=token&&await db.prepare('SELECT id,version,updated FROM players WHERE credential=?').bind(await digest(token)).first()
+  if(gameRequest&&!(await env.LIMIT.limit({key:p?'arena:'+p.id:ip})).success)return error(429,'Probeer het over een minuut opnieuw.')
   if(!p) return error(401,'Onbekende spelerssleutel.')
   if(action==='GET /v1/me'){
     const record=await db.prepare('SELECT count(*) games, count(CASE WHEN outcome=1 THEN 1 END) wins FROM results WHERE player=?').bind(p.id).first()
