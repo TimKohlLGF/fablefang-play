@@ -85,9 +85,18 @@ try{
  await a.waitForFunction(()=>units.some(u=>u.id===1&&u.side===1))
  await a.waitForFunction(()=>units.some(u=>u.side===0&&u.x>264))
  await a.locator('.ffLiveSpellBar button').nth(1).tap()
- await a.locator('.route').last().tap()
- await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().towers.some(t=>t.kind==='wall'&&t.side===0))
- await b.waitForFunction(()=>window.ffOnlinePresentation.inspect().towers.some(t=>t.kind==='wall'&&t.side===1))
+ // Use a free lane so combat cannot destroy the wall before the second observation.
+ const lane=await a.evaluate(()=>[2,1,0].find(l=>!units.some(u=>u.l===l)))
+ assert.ok(Number.isInteger(lane))
+ await a.locator('.route').nth(lane).tap()
+ await Promise.all([a,b].map(async(p,side)=>{
+  try{
+   await p.waitForFunction(({side,lane})=>window.ffOnlinePresentation.inspect().towers.some(t=>t.kind==='wall'&&t.side===side&&t.l===lane),{side,lane},{polling:100})
+  }catch(e){
+   console.error('Missing wall',side,lane,await p.evaluate(()=>({hidden:document.hidden,bg:window.ffBackground,hint:document.querySelector('#hint').textContent,towers:window.ffOnlinePresentation.inspect().towers})))
+   throw e
+  }
+ }))
  await b.locator('#ffEmotes button').filter({hasText:'GG'}).tap()
  await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().bubbles.some(b=>b.text==='GG'&&b.side===1))
  await a.waitForFunction(()=>window.ffOnlinePresentation.inspect().towers.some(t=>t.h<t.max))

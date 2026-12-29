@@ -150,5 +150,5 @@ try{
  assert.deepEqual(errors,[])
 } finally {await browser.close()}
 
-// Test the online arena in the same browser matrix.
+console.log(engine, 'Testing live duel and mirrored spell placement')
 await import('./live-mobile.mjs')
