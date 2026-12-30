@@ -188,7 +188,7 @@ function deploy(g,orders){
   cycle(g,v.s,v.id);spawn(g,roster[v.id],v.s,p);event(g,'deploy',{side:v.s,id:v.id,x:p.x,y:p.y})
  }
 }
-function movement(g,orders){
+function movement(g,orders,now=null){
  const init=initiative(g)
  function step(u){
   const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
@@ -208,18 +208,20 @@ function movement(g,orders){
   if(!best)return false
   return relocate(g,u,best.first)
  }
- const lists=[0,1].map(s=>allies(g,s).filter(u=>troop(u)&&u.born<g.round&&!u.root&&!u.freeze).sort((a,b)=>bySide(s,a,b)))
+ const lists=[0,1].map(s=>allies(g,s).filter(u=>troop(u)&&(now===null?u.born<g.round:(u.stepAt||0)<=now)&&!u.root&&!u.freeze).sort((a,b)=>bySide(s,a,b)))
  for(let i=0;i<Math.max(lists[0].length,lists[1].length);i++)for(const s of [init,1-init]){
   const u=lists[s][i];if(!u)continue
-  for(let k=0;k<u.speed+u.speedBoost;k++){const from=cell(u.x,u.y);if(!step(u))break;event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})}
+  for(let k=0;k<(now===null?u.speed+u.speedBoost:1);k++){const from=cell(u.x,u.y);if(!step(u))break;if(now!==null)u.stepAt=now+Math.round(20/Math.max(1,u.speed+u.speedBoost));event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})}
  }
 }
-function attack(g,orders){
+function attack(g,orders,now=null){
  const hits=new Map()
  for(const u of active(g)){
+  if(now!==null&&Math.max(u.hitAt||0,u.stepAt||0)>now)continue
   if(!u.dmg||!u.awake||u.freeze||u.silence)continue
   const v=ordered(g,u,targets(g,u).filter(v=>d(u,v)<=u.range),orders[u.side].priority?.[u.uid])[0]
   if(!v)continue
+  if(now!==null)u.hitAt=now+20
   const n=u.dmg+u.boost
   const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&d(v,w)===1)]:[v]
   for(const t of affected)hits.set(t.uid,(hits.get(t.uid)||0)+n)
@@ -248,6 +250,9 @@ export function resolve(g,orders){
  powers(g,orders);spells(g,orders)
  if(kings(g))return g
  deploy(g,orders);movement(g,orders);attack(g,orders);settle(g,before)
+ return advance(g)
+}
+function advance(g){
  for(const u of active(g)){
   u.root=Math.max(0,u.root-1);u.freeze=Math.max(0,u.freeze-1);u.silence=Math.max(0,u.silence-1);u.boost=0;u.speedBoost=0
   if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&d(u,v)===1)&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
@@ -331,4 +336,14 @@ function castNow(g,order){
  if(!kings(g)){deploy(g,pair);if(g.round>30&&g.crowns[0]>before[0])finish(g,0,'sudden')}
  return null
 }
-export const Tactics={castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+function pulse(g){
+ if(!g.rush||g.state!=='playing')return
+ const now=g.pulse=(g.pulse||0)+1,before=g.crowns.slice(),boundary=now%20===0
+ g.events=[]
+ const orders=[{round:g.round,cards:[]},boundary?bot(g,1):{round:g.round,cards:[]}]
+ if(boundary){powers(g,orders);spells(g,orders);if(kings(g))return;deploy(g,orders)}
+ movement(g,orders,now);attack(g,orders,now)
+ if(boundary){settle(g,before);advance(g)}
+ else if(!kings(g)&&g.round>30&&g.crowns.some((v,i)=>v!==before[i]))settle(g,before)
+}
+export const Tactics={pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

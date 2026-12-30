@@ -109,7 +109,7 @@ try{
     if(this.canvas.width===560){
      if(key==='translate'&&args[1]>360&&args[1]<440)motionQA.frames++
      if(key==='arc'&&args[2]===6)motionQA.bolts++
-     if(key==='ellipse'&&args[2]===8)motionQA.terrain++
+     if(key==='ellipse'&&!this.canvas.isConnected&&args[2]===8)motionQA.terrain++
     }
     return original.apply(this,args)
    }

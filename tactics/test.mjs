@@ -77,3 +77,17 @@ for(let seed=1;seed<=12;seed++){
  assert(deployed>0)
 }
 console.log('PASS: 12 River Rush matches, instant orders, costs and match completion')
+
+for(let r=0;r<6;r++){
+ const g=T.make(T.decks[0],T.decks[1],r,125)
+ g.rush=true
+ const id=g.players[0].deck.slice(0,4).find(id=>T.roster[id].type==='troop')
+ if(id)assert.equal(T.castNow(g,{round:1,cards:[{id,x:1,y:3}]}),null)
+ let moved=false,hits=0
+ for(let i=0;i<720&&g.state==='playing';i++){
+  T.pulse(g)
+  if(i<19&&g.events.some(e=>e.type==='move'))moved=true
+  hits+=g.events.filter(e=>e.type==='attack').length
+ }
+ assert(!id||moved);assert(hits>0);assert.equal(g.state,'finished')
+}
