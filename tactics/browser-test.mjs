@@ -12,7 +12,20 @@ const browser=await type.launch(process.env.FF_CHROMIUM&&type===chromium?{execut
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'})
  const failures=[];page.on('pageerror',e=>failures.push(e.message))
- page.on('dialog',d=>d.accept());await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor();await page.evaluate(()=>TacticsArt.ready);await page.screenshot({path:'tactics-menu-'+process.argv[2]+'.png'});await page.getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
+ page.on('dialog',d=>d.accept());await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor();await page.evaluate(()=>TacticsArt.ready);
+ // Every original deployable miniature must decode into both visible and transparent pixels.
+ const atlasQA=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=cv.height=128;const q=cv.getContext('2d'),out=[]
+  for(const c of Tactics.roster.filter(c=>c&&c.type!=='spell')){
+   q.clearRect(0,0,128,128);if(!TacticsArt.sprite(q,c,0,0,128,128,0))throw Error('Missing arena miniature '+c.id);
+   const p=q.getImageData(0,0,128,128).data;let visible=0,clear=0;for(let i=3;i<p.length;i+=4){if(p[i]>170)visible++;if(p[i]<20)clear++}out.push([c.id,visible,clear])
+  }
+  for(const king of [true,false])for(const side of [0,1])if(!TacticsArt.sprite(q,{id:0,king},0,0,128,128,side))throw Error('Missing fortress')
+  for(let i=0;i<6;i++)if(!TacticsArt.ground(q,i,0,0,128,128))throw Error('Missing ground '+i)
+  for(const stone of [true,false])if(!TacticsArt.bridge(q,stone,0,0,128,128))throw Error('Missing bridge')
+  return out
+ });assert.equal(atlasQA.length,55);assert(atlasQA.every(([id,visible,clear])=>visible>1200&&clear>350),JSON.stringify(atlasQA))
+ await page.screenshot({path:'tactics-menu-'+process.argv[2]+'.png'});await page.getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  const board=page.locator('.board canvas');await board.waitFor()
  // Compare the rendered pixels, not browser-dependent PNG compression or transient frames.
  async function snapshot(){
@@ -105,7 +118,7 @@ try{
  await page.waitForFunction(()=>motionQA.bolts>0,null,{timeout:5000})
  const qa=await page.evaluate(()=>motionQA)
  assert(qa.frames>1&&qa.terrain<120,JSON.stringify(qa));assert.deepEqual(failures,[])
- console.log('Motion test',qa)
+ console.log('Motion and miniature coverage',qa,atlasQA.length);await page.screenshot({path:'tactics-motion-'+process.argv[2]+'.png'})
  // Integrated game must boot and expose the same new route.
  if(!process.env.FF_STANDALONE_ONLY){
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
