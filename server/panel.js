@@ -170,7 +170,7 @@
  const tacticsClient={
   request:client.request,health:client.health,capabilities:client.capabilities,
   classic:{
-   roster:()=>stats.map(([name,cost,hp,attack],id)=>({id,name,cost,hp,attack,art:heroArt(id).src})),
+   roster:()=>stats.map(([name,cost,hp,attack],id)=>({id,name,cost,hp,attack,ability:typeof arsenal!=='undefined'?arsenal[id]?.name:'',art:heroArt(id).src})),
    team:()=>onlineDeck.slice(),
    save:(ids,arena)=>{if(ids.length!==8||new Set(ids).size!==8||!ids.every(i=>Number.isInteger(i)&&stats[i]))throw Error('deck')
     onlineDeck=ids.slice();onlineArena=arena

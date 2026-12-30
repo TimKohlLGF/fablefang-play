@@ -12,7 +12,7 @@ if(!html.includes('./manifest.json'))html=html.replace('</head>','<link rel="man
 const registration='<script>if("serviceWorker" in navigator && window.isSecureContext){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}</script>';
 html=html.includes('</body>')?html.replace('</body>',registration+'</body>'):html+registration
 writeFileSync(join(out,'index.html'),html)
-writeFileSync(join(out,'rush.html'),html)
+for(const page of ['rush.html','heroes.html','cloud.html'])writeFileSync(join(out,page),html)
 const icon=game.match(/<link rel="apple-touch-icon" href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/)
 if(!icon)throw Error('Missing app icon')
 writeFileSync(join(out,'icon-180.png'),Buffer.from(icon[1],'base64'))
@@ -22,7 +22,7 @@ const icons=[180,...(iconDir?[192,512]:[])].map(n=>({src:'./icon-'+n+'.png',type
 writeFileSync(join(out,'manifest.json'),JSON.stringify({name:'Fablefang: Realm Tactics',short_name:'Fablefang',lang:'en',id:'./',start_url:'./',scope:'./',display:'standalone',orientation:'portrait',background_color:'#071528',theme_color:'#071528',icons}))
 const names=readdirSync(new URL('voices/',root)).filter(n=>n==='manifest.json'||n.endsWith('.mp3')).sort()
 for(const n of names)copyFileSync(new URL('voices/'+n,root),join(out,'voices',n))
-const files=['./','./index.html','./rush.html','./manifest.json',...icons.map(i=>i.src),'./voices/manifest.json',...names.filter(n=>n.endsWith('.mp3')).map(n=>'./voices/'+n)]
+const files=['./','./index.html','./rush.html','./heroes.html','./cloud.html','./manifest.json',...icons.map(i=>i.src),'./voices/manifest.json',...names.filter(n=>n.endsWith('.mp3')).map(n=>'./voices/'+n)]
 const rev=createHash('sha256').update(html).update(JSON.stringify(files)).digest('hex').slice(0,20)
 writeFileSync(join(out,'sw.js'),`const base=new URL('./',self.location.href).href;
 const cacheName='ff-tactics-'+base+'-${rev}';
