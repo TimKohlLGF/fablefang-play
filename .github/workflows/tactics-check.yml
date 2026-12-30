@@ -1,0 +1,53 @@
+name: Realm Tactics v4 validation
+on:
+  push:
+    branches: [fablefang-tactiek-v4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node tactics/test.mjs && node tactics/online-test.mjs
+      - run: node server/embed.mjs && node server/embed.mjs --check
+      - run: node tactics/build.mjs tactics-preview.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-tactics-preview
+          path: |
+            tactics-preview.html
+            index.html
+          retention-days: 7
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node server/embed.mjs
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node tactics/browser-test.mjs ${{ matrix.browser }}
+      - if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tactics-${{ matrix.browser }}-screenshot
+          path: tactics-*.png
+          retention-days: 7
+          if-no-files-found: warn
