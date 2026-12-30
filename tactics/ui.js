@@ -146,10 +146,12 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
   const now=performance.now(),ms=Math.max(0,deadline-now)
   const clock=section.querySelector('header span')
   if(clock)clock.textContent=tr(game.round>30?'sudden':'rush')+' · '+Math.ceil(((game.round>30?36:30)-game.round)*2+ms/1000)+'s'+(game.round>=21?'  ×2':'')
+  const meter=section.querySelector('.meter i')
+  if(meter)meter.style.width=Math.min(100,(game.players[0].mana+(1-ms/2000)*(game.round>=20?2:1))*10)+'%'
   if(now<deadline||busy)return
   const keep=selected,mode=targetMode
   T.resolve(local,[{round:local.round,cards:[]},T.bot(local,1)])
-  deadline=now+2000;setGame(T.view(local,0))
+  deadline=Math.max(deadline+2000,now+1600);setGame(T.view(local,0))
   if(mode==='hero'&&game.state==='playing'){targetMode=mode;msg=tr('choosePower');paint()}
   if(game.state==='playing'&&keep&&game.players[0].hand.includes(keep)){selected=keep;paint()}
  }
@@ -301,10 +303,14 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
    drag={id,x:e.clientX,y:e.clientY,pointer:e.pointerId,active:false}
   }
  }
+ host.addEventListener('pointerdown',()=>{suppressClick=false},true)
  host.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.stopImmediatePropagation();e.preventDefault()}},true)
  host.addEventListener('pointermove',e=>{
   if(!drag||drag.pointer!==e.pointerId)return
   if(!drag.active&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)return
+  if(!drag.active&&host.setPointerCapture&&host.hasPointerCapture?.(e.pointerId)===false){
+   try{host.setPointerCapture(e.pointerId)}catch{}
+  }
   drag.active=true;selected=drag.id;targetMode=''
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
@@ -318,6 +324,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
  })
  host.addEventListener('pointerup',e=>{
   if(!drag||drag.pointer!==e.pointerId)return
+  if(game?.state!=='playing'){drag=null;return}
   const d=drag;drag=null;if(!d.active)return;suppressClick=true;setTimeout(()=>{suppressClick=false},350)
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
@@ -326,7 +333,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
  })
  host.addEventListener('pointercancel',()=>{if(drag?.active){selected=0;paint()}drag=null})
  function paint(){
-  if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');section.querySelector('header span').textContent=tr('rush')+' · '+((game.round>30?37:31)-game.round)*2+'s'}
+  if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');section.querySelector('header span').textContent=tr('rush')+' · '+Math.max(0,Math.ceil(((game.round>30?36:30)-game.round)*2+(paused?left:Math.max(0,deadline-performance.now()))/1000))+'s'}
   const score=el('div',tr(game.side===0?'sunward':'duskward')+' '+game.crowns[game.side]+'  ◈  '+game.crowns[1-game.side]+' '+tr(game.side===0?'duskward':'sunward')+' · '+T.regions[game.region][lang]);score.className='status'
   const board=el('div');board.className='board';const cv=el('canvas','',board);cv.width=560;cv.height=880;cv.setAttribute('aria-label',tr('region'));cv.onclick=e=>chooseCell(cv,e);drawBoard(cv);TacticsArt.ready.then(()=>{if(cv.isConnected)drawBoard(cv)}).catch(()=>{});function animate(){const remaining=fxUntil-performance.now();if(remaining<=0){drawBoard(cv);return}drawBoard(cv,1-remaining/duration);drawEffects(cv,remaining/duration);frame=requestAnimationFrame(animate)}if(game.events.length&&performance.now()<fxUntil)frame=requestAnimationFrame(animate)
   const info=el('div',msg||(selected?name(selected)+' · '+describe(C[selected]):game.submitted[game.side]?tr('waiting'):game.events.length?tr('turnLog')+' · '+tr('moves')+' '+game.events.filter(e=>e.type==='move').length+' · '+tr('attacks')+' '+game.events.filter(e=>e.type==='attack').length+' · '+tr('spells')+' '+game.events.filter(e=>e.type==='spell').length+' · '+tr('destroyed')+' '+game.events.filter(e=>e.type==='destroy').length:tr('select')));info.className='info';info.setAttribute('role','status');info.classList.add('voice-warning')
@@ -342,6 +349,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
   const nav=el('nav');btn('clear',()=>{orders=[];power=null;priority={};selected=0;msg='';paint()},nav).disabled=game.submitted[game.side]||busy
   btn('power',()=>{targetMode='hero';selected=0;msg=tr('choosePower');paint()},nav,power?'on':'').disabled=p.heroUsed||game.beginner||game.submitted[game.side]||busy
   if(game.rush){
+   if(paused)for(const b of nav.children)b.disabled=true
    if(!msg&&!selected)info.textContent=tr('dragHint')
    btn(paused?'resumeGame':'pauseGame',pauseRush,nav)
    if(paused){const cover=el('div','',board);cover.className='rest';btn('resumeGame',pauseRush,cover,'gold')}
