@@ -10106,14 +10106,14 @@ const Campaign=(()=>{
  ['Win before sudden death.','Gewinne vor den Entscheidungsrunden.','Gagne avant la mort subite.','在突然死亡阶段前获胜。'],
  ['Win with at least 21 HP on your keep.','Gewinne mit mindestens 21 LP deiner Burg.','Gagne avec au moins 21 PV au donjon.','获胜且主堡至少剩21生命。'],
  ['Win with two crowns.','Gewinne mit zwei Kronen.','Gagne avec deux couronnes.','获胜并获得两冠。'],
- ['Win by destroying the enemy keep.','Zerstöre die gegnerische Hauptburg.','Gagne en détruisant le donjon adverse.','摧毁敌方主堡获胜。'],
+ ['Win by destroying the enemy keep or by taking both watchtowers while keeping both of yours.','Gewinne, indem du die feindliche Hauptburg zerstörst oder beide feindlichen Wachtürme einnimmst und deine beiden behältst.','Gagne en détruisant le donjon adverse ou en prenant les deux tours ennemies sans perdre les tiennes.','摧毁敌方主堡获胜，或在保住己方两座哨塔的同时摧毁敌方两座哨塔并获胜。'],
  ['Win with at least one watchtower remaining.','Gewinne mit mindestens einem Wachturm.','Gagne avec au moins une tour de guet.','获胜且保留至少一座哨塔。'],
  ['Win with both watchtowers remaining and a healthy keep.','Gewinne mit beiden Wachtürmen und intakter Burg.','Gagne avec les deux tours et un donjon en bon état.','获胜且保留两座哨塔和健康主堡。']
  ];
  const victory=['The path is open. Your courage gives the alliance another chance.','Der Weg ist offen. Dein Mut gibt dem Bündnis eine weitere Chance.','La voie est libre. Ton courage donne une nouvelle chance à l’alliance.','道路已开。你的勇气给联盟带来新的机会。'];
  const finale=['The Starfang shines in all six realms. The river is shared again, the treaty holds, and tomorrow is no longer a threat.','Der Sternzahn leuchtet in allen sechs Reichen. Der Fluss wird wieder geteilt, der Vertrag hält, und morgen ist keine Bedrohung mehr.','Le Croc stellaire brille dans les six royaumes. La rivière est à nouveau partagée, le traité tient et demain n’est plus une menace.','星牙在六大王国闪耀。河流再次共享，条约得以维持，明天不再是威胁。'];
  function bonus(id,g){if(g.winner!==g.side)return false;const side=g.side,keep=g.units.find(u=>u.side===side&&u.king),own=g.units.filter(u=>u.side===side&&u.type==='tower'&&!u.king).length,c=g.crowns[side],n=records[id].objective;
- const condition=[true,own===2,g.round<=12,keep?.hp>=21,c===2,g.reason==='king',own>=1,own===2&&keep?.hp>=21][n];
+ const condition=[true,own===2,g.round<=12,keep?.hp>=21,c===2,g.reason==='king'||(c===2&&own===2),own>=1,own===2&&keep?.hp>=21][n];
  return !!condition}
  function perfect(g){return g.winner===g.side&&g.units.filter(u=>u.side===g.side&&u.type==='tower'&&!u.king).length===2&&g.units.find(u=>u.side===g.side&&u.king)?.hp>=21}
  function score(id,g){return g.winner===g.side?1+Number(bonus(id,g))+Number(perfect(g)):0}
