@@ -9932,22 +9932,56 @@ function view(g,s,submitted=[false,false]){
 function bot(g,s){
  const o={round:g.round,cards:[]}
  let budget=g.players[s].mana
+ const own=allies(g,s),foes=enemies(g,s)
+ const hero=own.find(u=>roster[u.id]?.hero&&!u.freeze&&!u.silence)
+ if(hero&&!g.beginner&&!g.players[s].heroUsed){
+  const h=roster[hero.id].hero
+  let pow=null
+  if(h==='rally'&&own.some(v=>troop(v)&&v.uid!==hero.uid&&d(hero,v)===1&&foes.some(f=>d(v,f)<=v.range)))pow={uid:hero.uid}
+  if(h==='repel'&&foes.some(v=>troop(v)&&d(v,hero)===1))pow={uid:hero.uid}
+  if(h==='silence'&&foes.some(v=>troop(v)&&Math.abs(v.x-hero.x)<=1&&Math.abs(v.y-hero.y)<=1))pow={uid:hero.uid}
+  if(h==='palisade'){
+   const tile=neighbors(hero).filter(p=>placement(g,s,p)).sort((a,b)=>d(a,{x:hero.x,y:s?5:6})-d(b,{x:hero.x,y:s?5:6}))[0]
+   if(tile&&foes.some(v=>d(hero,v)<=4))pow={uid:hero.uid,...tile}
+  }
+  if(h==='blink'){
+   const goal=foes.filter(v=>v.type==='tower').sort((a,b)=>a.hp-b.hp||d(hero,a)-d(hero,b))[0]
+   if(goal&&d(hero,goal)>2){const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const q=cell(x,y);if(d(hero,q)<=4&&traversable(g,hero,q))ps.push(q)}
+    ps.sort((a,b)=>d(a,goal)-d(b,goal)||bySide(s,a,b));if(ps[0]&&d(ps[0],goal)<d(hero,goal))pow={uid:hero.uid,...ps[0]}}
+  }
+  if(h==='wander'&&g.round>=4&&bank(s,hero.y)&&foes.some(v=>v.type==='tower'))pow={uid:hero.uid}
+  if(pow&&!validate(g,s,{...o,power:pow}))o.power=pow
+ }
  const candidates=hand(g,s).map(i=>roster[i]).sort((a,b)=>b.cost-a.cost)
+ // Save resources for a heavy card instead of cycling every available cheap card.
+ const heavy=candidates.find(c=>c.cost>=6&&c.cost>budget)
+ const urgent=foes.some(v=>troop(v)&&own.some(t=>t.type==='tower'&&d(t,v)<=2))
+ if(heavy&&!urgent&&g.round<12)return o
  for(const c of candidates){
   if(o.cards.length>=(g.beginner?1:2)||c.cost>budget)continue
   let chosen=null,best=-Infinity
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    const p=cell(x,y)
    if(c.type==='spell'){
-    if(!['damage','freeze','root','heal','buff'].includes(c.effect))continue
     const xs=active(g).filter(u=>area(c,p,u,s))
-    const friendly=['heal','buff'].includes(c.effect)
-    const score=xs.filter(u=>friendly?u.side===s&&troop(u):u.side!==s).reduce((n,u)=>n+(c.effect==='heal'?Math.min(c.value,u.max-u.hp):u.type==='tower'?c.effect==='damage'?0.45:0:1),0)
-    if(score>best&&score>=(c.cost>=5?2:1)){best=score;chosen=p}
+    let score=0,threshold=1
+    if(c.effect==='copy'){
+     const src=xs.find(u=>u.side===s&&troop(u)&&!roster[u.id].hero)
+     if(src&&neighbors(src).some(t=>!at(g,t).length&&!river(t)))score=src.dmg/2+src.range/4
+     threshold=2
+    }else if(c.effect==='damage'){
+     const targets=xs.filter(u=>u.side!==s&&(!c.ground||!u.air))
+     if(c.id===56)targets.sort((a,b)=>b.hp-a.hp).splice(1)
+     score=targets.reduce((n,u)=>n+(u.type==='tower'?Math.min(u.hp,Math.ceil(c.value/2))*(u.hp<=Math.ceil(c.value/2)?1:0.25):Math.min(u.hp,c.value)*0.4),0)
+     threshold=c.cost*0.42
+    }else if(c.effect==='heal')score=xs.filter(u=>u.side===s&&troop(u)).reduce((n,u)=>n+Math.min(c.value,u.max-u.hp)*.4,0)
+    else if(c.effect==='buff')score=xs.filter(u=>u.side===s&&troop(u)&&foes.some(v=>d(u,v)<=u.range+u.speed)).length
+    else score=xs.filter(u=>u.side!==s&&troop(u)&&own.some(v=>v.type==='tower'&&d(u,v)<=4)).length
+    if(score>best&&score>=threshold){best=score;chosen=p}
    }else if(placement(g,s,p)&&!o.cards.some(a=>d(a,p)===0)){
     const ts=enemies(g,s).filter(u=>c.target==='T'?structure(u):c.target==='L'?u.air:c.target==='A'||!u.air)
     const distance=Math.min(...ts.map(t=>d(p,t))),bridge=Math.min(Math.abs(x-1),Math.abs(x-5))
-    const score=-distance-bridge*0.4+(c.type==='building'&&ts.some(t=>d(p,t)<=c.range)?4:0)
+    const congestion=own.filter(u=>troop(u)&&d(u,p)<=1).length;const score=-distance-bridge*0.4-congestion*.6+(c.type==='building'&&ts.some(t=>d(p,t)<=c.range)?4:0)
     if(score>best){best=score;chosen=p}
    }
   }
