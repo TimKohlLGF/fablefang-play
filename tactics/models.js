@@ -12,7 +12,7 @@ const BattleRig=(()=>{
   const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xffc15c,steel=0xc6deec,ink=0x251e31,team=enemy?0xe34844:0x249de9
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,hit=a.strike||0
   const yaw=(a.yaw??(enemy?.38:PI-.38))+.12*swing+.45*hit,C=cos(yaw),S=sin(yaw)
-  const bob=2.2*run*Math.abs(sin(phase))+.65*sin(3*t)+ (a.nu?.y||0)*-.16
+  const bob=-1.6*run*cos(phase*2)+.95*sin(3*t)-2*hit*hit+ (a.nu?.y||0)*-.16
   const faces=[]
   function project(x,h,z){const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45]}
   function face(p,color){
@@ -33,18 +33,22 @@ const BattleRig=(()=>{
   for(const sign of [-1,1]){
    const z=sign*swing*10,h=Math.max(0,sign*cos(phase))*run*7
    part(sign*7,h,z+2,6,7,9,ink,.86)
-   part(sign*7,h+5,z,5,16+bob-h,5,coat,1,-z)
+   const knee=z*.48+3+h*.68,mid=12+bob*.5+h*.35
+   part(sign*7,h+5,z,5,mid-h-3,5,coat,1,knee-z)
+   part(sign*7,mid,knee,6,10+bob-mid+12,6,coat,1,-knee)
    part(sign*7,h+6,z,6,3,6,gold)
   }
   const y=19+bob
-  part(0,y,-9,16,23,5,team,.68,-3+4*swing)
+  part(0,y,-10-run*7+2*sin(4*t),16,23,5,team,.68,run*7+2*swing,-3*swing)
   part(0,y,0,13*big,22,10,coat,1.23,3)
   part(0,y+4,0,15*big,4,12,gold,1)
   part(0,y+19,2,17*big,6,12,team,.79)
   if(fox) {part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)}
   for(const sign of [-1,1]){
    const z=3-sign*swing*10+(sign===1?hit*17:0),x=sign*17*big
-   part(x,y+5,z,5,13,6,coat,1,1-z)
+   const elbow=z*.38-5
+   part(x,y+5,z,5,7,6,coat,1,elbow-z)
+   part(x,y+11,elbow,6,8,6,coat,1,2-elbow)
    part(x,y+14,2,9,8,9,id===1||id===65?gold:fur,.62)
    part(x,y+3,z,6,8,6,ink,.85)
    if(sign===1){

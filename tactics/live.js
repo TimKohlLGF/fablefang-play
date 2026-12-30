@@ -214,7 +214,33 @@ class Kaart {
   }
   teken(g, dt) {
     this.t += dt; const t = this.t;
-    if (this.img.naturalWidth) g.drawImage(this.img, 0, 0, 836, 1254);
+    if (this.img.naturalWidth) {
+      if (!this.field) {
+        const field=this.field=document.createElement('canvas')
+        field.width=560;field.height=880
+        const ctx=field.getContext('2d')
+        ctx.save();ctx.filter='saturate(132%) brightness(112%)'
+        ctx.drawImage(this.img,0,0,560,880);ctx.restore()
+        // Feather worn paths from the guard towers to both bridge entrances.
+        for(const x of [120,440])for(const bottom of [false,true]){
+          ctx.save()
+          if(bottom){ctx.translate(0,880);ctx.scale(1,-1)}
+          const bend=x<280?1:-1
+          ctx.lineCap='round';ctx.strokeStyle='#ffdc96'
+          ctx.beginPath();ctx.moveTo(x,177);ctx.bezierCurveTo(x+bend*24,244,x-bend*21,303,x,397)
+          for(let width=98;width>=44;width-=6){
+            ctx.globalAlpha=.026;ctx.lineWidth=width;ctx.stroke()
+          }
+          for(let i=0;i<38;i++){
+            const y=196+i*43%185,side=i%2?1:-1
+            ctx.fillStyle=i%3?'#fff5b9':'#402716';ctx.globalAlpha=.26
+            ctx.beginPath();ctx.ellipse(x+side*(27+i*13%17)+bend*7*Math.sin((y-176)/35),y,1+i%4,1+i%2,i*.7,0,6.29);ctx.fill()
+          }
+          ctx.restore()
+        }
+      }
+      g.drawImage(this.field,0,0,836,1254)
+    }
     for (let i = 0; i < 3; i++) gloed(g, (i * 330 + t * 18) % 1200 - 180, 200 + i * 430, 260, "#06121f", .2); // wolkschaduwen
     for (const f of []) {
       g.fillStyle = "rgba(20,12,8,.3)"; g.beginPath(); g.ellipse(f.x, f.y - 4, f.grootte * .34, f.grootte * .09, 0, 0, 7); g.fill();
