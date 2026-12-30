@@ -51,6 +51,12 @@ if(!after.includes('window.ffOpenMode("rush")')){
  .replace("['Helden',press('collection'),'cardsArt']","['Helden',()=>render('heroes'),'cardsArt']")
  .replace("window.ffLandingHome=()=>render('start')","window.ffLandingHome=()=>render('start');window.ffLandingFight=()=>render('fight')")
 }
+if(!after.includes('window.ffClaimWelcome=')){
+ after=after.replace('setTimeout(showWelcomeChest, 1600);','window.ffClaimWelcome=()=>{if(!profile.meta?.welcomeLoot&&!profile.meta?.welcomeDone&&!document.getElementById("ffWelcome"))showWelcomeChest()};')
+ .replace("const key=[page,profile.xp","const key=[page,!!window.ffClaimWelcome,!!profile.meta?.welcomeLoot,!!profile.meta?.welcomeDone,profile.xp")
+ .replace("const story=button(main,null,campaign,'story')",`if(window.ffClaimWelcome&&!profile.meta?.welcomeLoot&&!profile.meta?.welcomeDone)button(main,'Open je sterrenkist',window.ffClaimWelcome,'gold','Je eerste legendarische held')
+   const story=button(main,null,campaign,'story')`)
+}
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
 }else writeFileSync(root,after)
