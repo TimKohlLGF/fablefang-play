@@ -349,6 +349,10 @@ function pulse(g){
 function openRush(g){
  if(g.rush||g.round!==1||g.units.length!==6)return
  g.rush=true
+ for(const player of g.players){
+  const i=player.deck.findIndex(id=>roster[id].hero)
+  if(i>=4)[player.deck[3],player.deck[i]]=[player.deck[i],player.deck[3]]
+ }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
 export const Tactics={openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

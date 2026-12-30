@@ -92,6 +92,15 @@ try{
  await page.screenshot({path:'tactics-rush-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
  await page.emulateMedia({reducedMotion:'no-preference'});await page.goto(url+'/rush.html');await page.locator('.rush .board canvas').waitFor();assert.equal(await page.getByRole('button',{name:'Pass',exact:true}).count(),0);await page.waitForTimeout(1400);await page.screenshot({path:'tactics-bridge-'+process.argv[2]+'.png'});assert.deepEqual(failures,[])
+ // A finger can remain down across a resource tick without losing its card or canvas.
+ const lion=page.locator('.rush .rack button').filter({hasText:'Aldric'}).first()
+ const finger=await lion.boundingBox(),field=await board.boundingBox()
+ await page.mouse.move(finger.x+finger.width/2,finger.y+finger.height/2);await page.mouse.down()
+ await page.mouse.move(field.x+field.width*.5,field.y+field.height*.68,{steps:5})
+ await page.waitForTimeout(2100);await page.mouse.up()
+ await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled().then(ok=>assert(ok,'Held hero drag survived resource refresh'))
+ await page.waitForTimeout(300);await page.screenshot({path:'tactics-hero-'+process.argv[2]+'.png'})
+ assert.deepEqual(failures,[])
  // Sample actual moving portraits and projectile trails with motion enabled.
  await page.emulateMedia({reducedMotion:'no-preference'})
  await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor()
