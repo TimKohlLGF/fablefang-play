@@ -9986,6 +9986,12 @@ const VERSION=4
 const W=7,H=11
 const clone=x=>JSON.parse(JSON.stringify(x))
 const inside=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y<H
+const bound=(v,a,b)=>Math.max(a,Math.min(b,v))
+const exact=v=>Math.round(v*1000000)/1000000
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+const freeInside=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=-.28&&x<=6.28&&y>=-.28&&y<=10.28
+const coordinates=(g,x,y)=>g.free?freeInside(x,y):inside(x,y)
+const metric=(g,a,b)=>g.free?distance(a,b):d(a,b)
 const d=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)
 const cell=(x,y)=>({x,y})
 const neighbors=p=>[[0,-1],[-1,0],[1,0],[0,1]].map(([x,y])=>cell(p.x+x,p.y+y)).filter(p=>inside(p.x,p.y))
@@ -9997,7 +10003,7 @@ const troop=u=>u.type==='troop'
 const structure=u=>!troop(u)
 const allies=(g,s)=>active(g).filter(u=>u.side===s)
 const enemies=(g,s)=>active(g).filter(u=>u.side!==s)
-const at=(g,p)=>active(g).filter(u=>u.x===p.x&&u.y===p.y)
+const at=(g,p)=>active(g).filter(u=>(g.free?distance(u,p)<.48:u.x===p.x&&u.y===p.y))
 const bank=(s,y)=>s===0?y<5:y>5
 const river=p=>p.y===5&&p.x!==1&&p.x!==5
 const sortPos=(a,b)=>a.y-b.y||a.x-b.x||a.uid-b.uid
@@ -10022,7 +10028,28 @@ function make(a,b,region=0,seed=1,beginner=false){
 function hand(g,s){return g.players[s].deck.slice(0,4)}
 function next(g,s){return g.players[s].deck[4]}
 const initiative=g=>g.round%2===1?0:1
+// The bridges are physical crossings, not movement lanes. Positions are
+// measured continuously in world units, with the bank at y=4.5 / 5.5.
+const water=p=>p.y>4.49&&p.y<5.51&&Math.abs(p.x-1)>.38&&Math.abs(p.x-5)>.38
+function radius(u){return u.type==='tower'?(u.king?.48:.40):u.type==='building'?.35:u.air?.19:.22}
+function freeClear(g,u,p){
+ if(!freeInside(p.x,p.y)||(!u.air&&!u.cross&&water(p)))return false
+ return !active(g).some(v=>v.uid!==u.uid&&!!v.air===!!u.air&&distance(v,p)<radius(v)+radius(u)-.015)
+}
+function freePath(g,u,a,b){
+ const n=Math.max(1,Math.ceil(distance(a,b)/.09))
+ for(let i=1;i<=n;i++)if(!freeClear(g,u,{x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n}))return false
+ return true
+}
+function freeTerritory(g,s,p){
+ const y=s===0?p.y:10-p.y
+ if(y<=4.46)return true
+ if(y<5.54||y>6.6||g.beginner)return false
+ return enemies(g,s).filter(u=>u.type==='tower'&&!u.king).length<2
+}
 function placement(g,s,p){
+ if(g.free)return freeInside(p.x,p.y)&&freeTerritory(g,s,p)&&!active(g).some(v=>distance(v,p)<radius(v)+.27)
+
  if(!inside(p.x,p.y)||p.y===5||at(g,p).length)return false
  if(bank(s,p.y))return true
  if(g.beginner)return false
@@ -10031,19 +10058,20 @@ function placement(g,s,p){
  return !enemies(g,s).some(u=>u.type==='tower'&&u.lane===lane)
 }
 function traversable(g,u,p){
+ if(g.free)return freeClear(g,u,p)
  if(!inside(p.x,p.y)||(!u.air&&!u.cross&&river(p)))return false
  return !at(g,p).some(v=>v.uid!==u.uid&&(u.air?v.air:ground(v)))
 }
 function relocate(g,u,p){if(!traversable(g,u,p))return false;if(g.rush){delete u.travelFrom;delete u.stepAt}u.x=p.x;u.y=p.y;return true}
 const targets=(g,u)=>enemies(g,u.side).filter(v=>u.target==='T'?structure(v):u.target==='L'?v.air:u.target==='A'||!v.air)
-function ordered(g,u,a,priority){return a.slice().sort((v,w)=>d(u,v)-d(u,w)||(v.uid===priority?-1:w.uid===priority?1:bySide(u.side,v,w)))}
+function ordered(g,u,a,priority){return a.slice().sort((v,w)=>metric(g,u,v)-metric(g,u,w)||(v.uid===priority?-1:w.uid===priority?1:bySide(u.side,v,w)))}
 function validate(g,s,o){
  if(g.state!=='playing'||![0,1].includes(s)||!o||o.round!==g.round||!Array.isArray(o.cards)||o.cards.length>(g.beginner?1:2))return 'order'
  const used=new Set(),spots=new Set();let cost=0
  for(const a of o.cards){
   if(!a||typeof a!=='object'||Array.isArray(a))return 'card';
   const c=roster[a.id],p=a
-  if(!c||!hand(g,s).includes(a.id)||used.has(a.id)||!inside(p.x,p.y))return 'card'
+  if(!c||!hand(g,s).includes(a.id)||used.has(a.id)||!coordinates(g,p.x,p.y))return 'card'
   used.add(a.id);cost+=c.cost
   if(c.type!=='spell'){
    const k=p.x+','+p.y
@@ -10058,13 +10086,25 @@ function validate(g,s,o){
   const u=allies(g,s).find(u=>u.uid===o.power.uid&&roster[u.id]?.hero)
   if(g.beginner||!u||g.players[s].heroUsed||u.freeze||u.silence)return 'power'
   const h=roster[u.id].hero
-  if(h==='blink'&&(!inside(o.power.x,o.power.y)||d(u,o.power)>4||!traversable(g,u,o.power)))return 'power'
-  if(h==='palisade'&&(!inside(o.power.x,o.power.y)||d(u,o.power)!==1||!placement(g,s,o.power)))return 'power'
+  if(h==='blink'&&(!coordinates(g,o.power.x,o.power.y)||metric(g,u,o.power)>4||!traversable(g,u,o.power)))return 'power'
+  if(h==='palisade'&&(!coordinates(g,o.power.x,o.power.y)||(g.free?(metric(g,u,o.power)>.99||metric(g,u,o.power)<.56):d(u,o.power)!==1)||!placement(g,s,o.power)))return 'power'
  }
  if(o.priority!==undefined&&(!o.priority||typeof o.priority!=='object'||Array.isArray(o.priority)||Object.keys(o.priority).length>100||Object.entries(o.priority).some(([k,v])=>!Number.isSafeInteger(+k)||!Number.isSafeInteger(v)||!allies(g,s).some(u=>u.uid===+k)||!enemies(g,s).some(u=>u.uid===v))))return 'target'
  return null
 }
-function area(c,a,p,s){
+function area(c,a,p,s,free=false){
+ if(free){
+  const dx=p.x-a.x,dy=p.y-a.y,dir=s===0?1:-1
+  switch(c.shape){
+   case 'single':return Math.hypot(dx,dy)<=.55
+   case 'square2':return Math.abs(dx)<=.95&&Math.abs(dy)<=.95
+   case 'square3':return Math.abs(dx)<=1.5&&Math.abs(dy)<=1.5
+   case 'plus':return Math.abs(dx)+Math.abs(dy)<=1.6
+   case 'line4':return Math.abs(dx)<=.5&&dy*dir>=-.5&&dy*dir<=3.5
+   default:return false
+  }
+ }
+
  const dx=p.x-a.x,dy=p.y-a.y
  switch(c.shape){
  case 'single':return dx===0&&dy===0
@@ -10095,6 +10135,17 @@ function cleanup(g){
 function finish(g,winner,reason){g.state='finished';g.winner=winner;g.reason=reason;event(g,'finish',{winner,reason})}
 function kings(g){const alive=[0,1].map(s=>allies(g,s).some(king));if(!alive[0]||!alive[1]){finish(g,alive[0]===alive[1]?null:alive[0]?0:1,'king');return true}return false}
 function push(g,u,origin,n){
+ if(g.free){
+  let angle=Math.atan2(u.y-origin.y,u.x-origin.x)
+  if(distance(u,origin)<.01)angle=u.side===0?-Math.PI/2:Math.PI/2
+  for(let i=0;i<n*10;i++){
+   const p={x:exact(u.x+Math.cos(angle)*.1),y:exact(u.y+Math.sin(angle)*.1)}
+   if(!freeClear(g,u,p))break
+   relocate(g,u,p)
+  }
+  return
+ }
+
  for(let i=0;i<n;i++){
   const ps=neighbors(u).filter(p=>d(p,origin)>d(u,origin)&&traversable(g,u,p)).sort((a,b)=>d(b,origin)-d(a,origin)||bySide(u.side,a,b))
   if(!ps.length)break;relocate(g,u,ps[0])
@@ -10117,14 +10168,14 @@ function powers(g,orders){
   const u=snapshot.find(u=>u.uid===a.uid),h=roster[u.id].hero
   g.players[s].heroUsed=true
   event(g,'power',{side:s,id:u.id,x:u.x,y:u.y})
-  if(h==='rally')for(const v of snapshot.filter(v=>v.side===s&&troop(v)&&v.uid!==u.uid&&d(u,v)===1))pending.push([v.uid,'boost',2])
+  if(h==='rally')for(const v of snapshot.filter(v=>v.side===s&&troop(v)&&v.uid!==u.uid&&(g.free?distance(u,v)<=1.25:d(u,v)===1)))pending.push([v.uid,'boost',2])
   if(h==='silence')for(const v of snapshot.filter(v=>v.side!==s&&troop(v)&&Math.abs(v.x-u.x)<=1&&Math.abs(v.y-u.y)<=1))pending.push([v.uid,'silence',1])
  }
  for(const [uid,k,v] of pending){const u=g.units.find(u=>u.uid===uid);if(u)applyStatus(g,u,k,v)}
  for(const {s,a} of actions.sort((a,b)=>a.s===initiative(g)?-1:1)){
   const u=g.units.find(v=>v.uid===a.uid),h=roster[u.id].hero
   if(h==='blink')relocate(g,u,a)
-  if(h==='repel')for(const v of enemies(g,s).filter(v=>troop(v)&&d(v,u)===1).sort((a,b)=>bySide(s,a,b)))push(g,v,u,2)
+  if(h==='repel')for(const v of enemies(g,s).filter(v=>troop(v)&&(g.free?distance(v,u)<=1.25:d(v,u)===1)).sort((a,b)=>bySide(s,a,b)))push(g,v,u,2)
   if(h==='palisade'&&placement(g,s,a))spawn(g,roster[41],s,a)
   if(h==='wander'){
    const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=cell(x,y);if(!at(g,p).length&&!river(p)&&!active(g).some(v=>v.type==='tower'&&d(p,v)<=1))ps.push(p)}
@@ -10138,7 +10189,7 @@ function spells(g,orders){
  for(const s of [0,1])for(const a of orders[s].cards){
   const c=roster[a.id];if(c.type!=='spell')continue
   cycle(g,s,c.id);event(g,'spell',{side:s,id:c.id,x:a.x,y:a.y})
-  let hit=snap.filter(u=>area(c,a,u,s))
+  let hit=snap.filter(u=>area(c,a,u,s,g.free))
   if(c.id===56)hit=hit.filter(u=>u.side!==s).sort((a,b)=>b.hp-a.hp||bySide(s,a,b)).slice(0,1)
   if(c.effect==='copy'){const src=hit.find(u=>u.side===s&&troop(u)&&!roster[u.id].hero);if(src)copies.push({s,src});continue}
   for(const u of hit){
@@ -10160,7 +10211,7 @@ function spells(g,orders){
  for(const [uid,k,n] of effects){const u=g.units.find(v=>v.uid===uid);if(u)applyStatus(g,u,k,n)}
  for(const p of pushes.sort((a,b)=>a.s===b.s?a.u-b.u:a.s===initiative(g)?-1:1)){const u=g.units.find(v=>v.uid===p.u);if(u)push(g,u,p.a,p.n)}
  for(const {s,src} of copies.sort((a,b)=>a.s===initiative(g)?-1:1)){
-  const p=neighbors(src).filter(p=>!at(g,p).length&&!river(p)).sort((a,b)=>bySide(s,a,b))[0]
+  const p=(g.free?around(src,.60):neighbors(src)).filter(p=>g.free?freeClear(g,{...src,uid:-1},p):!at(g,p).length&&!river(p)).sort((a,b)=>bySide(s,a,b))[0]
   if(p)spawn(g,roster[src.id],s,p,{hp:1,max:1})
  }
 }
@@ -10170,7 +10221,7 @@ function deploy(g,orders){
  for(const v of a){
   let p=v
   if(!placement(g,v.s,p)){
-   const alternatives=[...(v.fallback?[v.fallback]:[]),...neighbors(v)]
+   const alternatives=g.free?[]:[...(v.fallback?[v.fallback]:[]),...neighbors(v)]
    p=alternatives.find(p=>placement(g,v.s,p))
   }
   if(!p){event(g,'blocked',{side:v.s,id:v.id});continue}
@@ -10196,7 +10247,52 @@ function rushSteps(g,u,p){
  }
  return steps
 }
+function around(p,dist){
+ return Array.from({length:16},(_,i)=>({x:exact(p.x+dist*Math.cos(i*Math.PI/8)),y:exact(p.y+dist*Math.sin(i*Math.PI/8))}))
+}
+function freeMovement(g,orders,now){
+ const init=initiative(g),units=active(g).filter(u=>troop(u)&&!u.freeze&&!u.root&&!((u.holdUntil||0)>now))
+ units.sort((a,b)=>a.side===b.side?bySide(a.side,a,b):a.side===init?-1:1)
+ for(const u of units){
+  const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
+  if(!ts.length||ts.some(v=>rushReach(u,v,u.range)))continue
+  const t=ts[0],from=cell(u.x,u.y),step=Math.min(.30,(u.speed+u.speedBoost)/16)
+  let goal=t,bridge=false
+  if(!u.air&&!u.cross){
+   const onBank=u.y<4.49?-1:u.y>5.51?1:0,targetBank=t.y<4.49?-1:t.y>5.51?1:0
+   if(onBank!==targetBank||!onBank){
+    bridge=true
+    const toSide=targetBank|| (t.y>=u.y?1:-1)
+    if(onBank&&onBank===toSide)delete u.crossing
+    if(u.crossing===undefined){
+     const score=x=>Math.hypot(u.x-x,u.y-5)+Math.hypot(t.x-x,t.y-5)+active(g).filter(v=>v.uid!==u.uid&&!v.air&&Math.abs(v.x-x)<.6&&Math.abs(v.y-5)<1.1).length*.18
+     const left=score(1),right=score(5)
+     u.crossing=left===right?(u.side===0?1:5):left<right?1:5
+    }
+    const bx=u.crossing
+    if(onBank&&Math.abs(u.x-bx)>.12)goal={x:bx,y:onBank<0?4.26:5.74}
+    else goal={x:bx,y:toSide<0?4.20:5.80}
+   }else delete u.crossing
+  }
+  const angle=Math.atan2(goal.y-u.y,goal.x-u.x)
+  const offsets=[0,.22,-.22,.44,-.44,.68,-.68,1,-1,1.35,-1.35,1.65,-1.65,2.1,-2.1,Math.PI]
+  let best=null,score=-Infinity
+  for(const a of offsets){
+   const theta=angle+a,p={x:exact(bound(u.x+Math.cos(theta)*step,-.28,6.28)),y:exact(bound(u.y+Math.sin(theta)*step,-.28,10.28))}
+   if(distance(p,u)<.002||!freePath(g,u,u,p))continue
+   const dir=u.heading??angle,turn=Math.abs(Math.atan2(Math.sin(theta-dir),Math.cos(theta-dir)))
+   const value=(distance(u,goal)-distance(p,goal))*5-turn*.075+(bridge&&Math.abs(p.x-u.crossing)<.12?.035:0)
+   if(value>score){best={...p,theta};score=value}
+  }
+  if(best){
+   u.x=best.x;u.y=best.y;u.heading=best.theta
+   event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})
+  }
+ }
+}
 function movement(g,orders,now=null){
+ if(g.free&&now!==null)return freeMovement(g,orders,now)
+
  const init=initiative(g)
  function step(u){
   const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
@@ -10242,9 +10338,9 @@ function attack(g,orders,now=null){
   if(!u.dmg||!u.awake||u.freeze||u.silence)continue
   const v=ordered(g,u,targets(g,u).filter(v=>now===null?d(u,v)<=u.range:rushReach(u,rushPosition(v,now),u.range)),orders[u.side].priority?.[u.uid])[0]
   if(!v)continue
-  if(now!==null)u.hitAt=now+(structure(u)?16:u.speed>=3?13:u.speed===2?15:18)
+  if(now!==null){u.hitAt=now+(structure(u)?16:u.speed>=3?13:u.speed===2?15:18);if(g.free)u.holdUntil=now+5}
   const n=u.dmg+u.boost
-  const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&d(v,w)===1)]:[v]
+  const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&(g.free?distance(v,w)<=1.25:d(v,w)===1))]:[v]
   for(const t of affected)hits.set(t.uid,(hits.get(t.uid)||0)+n)
   event(g,'attack',{...(g.rush?{melee:u.range===1,side:u.side}:{}),uid:u.uid,target:v.uid,from:cell(u.x,u.y),to:cell(v.x,v.y)})
  }
@@ -10276,7 +10372,7 @@ function resolve(g,orders){
 function advance(g){
  for(const u of active(g)){
   if(!g.rush||!g.pulse){u.root=Math.max(0,u.root-1);u.freeze=Math.max(0,u.freeze-1);u.silence=Math.max(0,u.silence-1);u.boost=0;u.speedBoost=0}
-  if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&d(u,v)===1)&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
+  if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&(g.free?distance(u,v)<=1.25:d(u,v)===1))&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
  }
  cleanup(g)
  if(g.state==='playing'){g.round++;for(const p of g.players)p.mana=Math.min(10,p.mana+(g.rush?(g.flux||g.round>=21?2:1):(g.round>=10?3:2)))}
@@ -10296,16 +10392,16 @@ function bot(g,s){
  if(hero&&!g.beginner&&!g.players[s].heroUsed){
   const h=roster[hero.id].hero
   let pow=null
-  if(h==='rally'&&own.some(v=>troop(v)&&v.uid!==hero.uid&&d(hero,v)===1&&foes.some(f=>d(v,f)<=v.range)))pow={uid:hero.uid}
-  if(h==='repel'&&foes.some(v=>troop(v)&&d(v,hero)===1))pow={uid:hero.uid}
+  if(h==='rally'&&own.some(v=>troop(v)&&v.uid!==hero.uid&&(g.free?distance(hero,v)<=1.25:d(hero,v)===1)&&foes.some(f=>d(v,f)<=v.range)))pow={uid:hero.uid}
+  if(h==='repel'&&foes.some(v=>troop(v)&&(g.free?distance(v,hero)<=1.25:d(v,hero)===1)))pow={uid:hero.uid}
   if(h==='silence'&&foes.some(v=>troop(v)&&Math.abs(v.x-hero.x)<=1&&Math.abs(v.y-hero.y)<=1))pow={uid:hero.uid}
   if(h==='palisade'){
-   const tile=neighbors(hero).filter(p=>placement(g,s,p)).sort((a,b)=>d(a,{x:hero.x,y:s?5:6})-d(b,{x:hero.x,y:s?5:6}))[0]
+   const tile=(g.free?around(hero,.85):neighbors(hero)).filter(p=>placement(g,s,p)).sort((a,b)=>d(a,{x:hero.x,y:s?5:6})-d(b,{x:hero.x,y:s?5:6}))[0]
    if(tile&&foes.some(v=>d(hero,v)<=4))pow={uid:hero.uid,...tile}
   }
   if(h==='blink'){
    const goal=foes.filter(v=>v.type==='tower').sort((a,b)=>a.hp-b.hp||d(hero,a)-d(hero,b))[0]
-   if(goal&&d(hero,goal)>2){const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const q=cell(x,y);if(d(hero,q)<=4&&traversable(g,hero,q))ps.push(q)}
+   if(goal&&d(hero,goal)>2){const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const q=cell(x,y);if(metric(g,hero,q)<=4&&traversable(g,hero,q))ps.push(q)}
     ps.sort((a,b)=>d(a,goal)-d(b,goal)||bySide(s,a,b));if(ps[0]&&d(ps[0],goal)<d(hero,goal))pow={uid:hero.uid,...ps[0]}}
   }
   if(h==='wander'&&g.round>=4&&bank(s,hero.y)&&foes.some(v=>v.type==='tower'))pow={uid:hero.uid}
@@ -10319,10 +10415,13 @@ function bot(g,s){
  for(const c of candidates){
   if(o.cards.length>=(g.beginner?1:2)||c.cost>budget)continue
   let chosen=null,best=-Infinity
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-   const p=cell(x,y)
+  const points=[]
+  for(let y=0;y<H;y+=g.free?.5:1)for(let x=0;x<W;x+=g.free?.5:1)points.push(cell(x,y))
+  if(g.free&&c.type==='spell')points.push(...active(g).map(u=>cell(u.x,u.y)))
+  for(const p of points){
+   const {x,y}=p
    if(c.type==='spell'){
-    const xs=active(g).filter(u=>area(c,p,u,s))
+    const xs=active(g).filter(u=>area(c,p,u,s,g.free))
     let score=0,threshold=1
     if(c.effect==='copy'){
      const src=xs.find(u=>u.side===s&&troop(u)&&!roster[u.id].hero)
@@ -10339,7 +10438,7 @@ function bot(g,s){
     if(score>best&&score>=threshold){best=score;chosen=p}
    }else if(placement(g,s,p)&&!o.cards.some(a=>d(a,p)===0)){
     const ts=enemies(g,s).filter(u=>c.target==='T'?structure(u):c.target==='L'?u.air:c.target==='A'||!u.air)
-    const distance=Math.min(...ts.map(t=>d(p,t))),bridge=Math.min(Math.abs(x-1),Math.abs(x-5))
+    const distance=Math.min(...ts.map(t=>metric(g,p,t))),bridge=g.free?0:Math.min(Math.abs(x-1),Math.abs(x-5))
     const congestion=own.filter(u=>troop(u)&&d(u,p)<=1).length;const score=-distance-bridge*0.4-congestion*.6+(c.type==='building'&&ts.some(t=>d(p,t)<=c.range)?4:0)
     if(score>best){best=score;chosen=p}
    }
@@ -10374,14 +10473,14 @@ function pulse(g){
 }
 function openRush(g){
  if(g.rush||g.round!==1||g.units.length!==6)return
- g.rush=true
+ g.rush=true;g.free=true
  for(const player of g.players){
   const i=player.deck.findIndex(id=>roster[id].hero)
   if(i>=4)[player.deck[3],player.deck[i]]=[player.deck[i],player.deck[3]]
  }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
-const Tactics={rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+const Tactics={freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
 
 return Tactics})()
 // Original campaign for Realm Tactics. Each record is localized, not machine-fallback text.
@@ -10486,7 +10585,7 @@ const TacticsExtraStrings={
  fluxInfo:['Start with 10 aether. Both sides gain double aether from the start.','Starte mit 10 Äther. Beide Seiten erhalten sofort doppelten Äther.','Départ à 10 éthers. Les deux camps gagnent le double dès le début.','双方初始拥有10点以太，从开局起双倍回复。'],
  draftInfo:['Play with a random preset deck. Your saved deck stays unchanged.','Spiele mit einem zufälligen Vorlagendeck. Dein Deck bleibt unverändert.','Joue avec un deck prédéfini aléatoire sans modifier le tien.','使用随机预设卡组，不会更改已保存的卡组。'],
  rush:['River rush','Flusssturm','Assaut du fleuve','激流突袭'],
- rushInfo:['60 seconds against the computer. Drag a card onto the field or tap to select and place it. Aether doubles in the last 20 seconds. A tie adds up to 12 seconds.','60 Sekunden gegen den Computer. Ziehe Karten aufs Feld oder tippe erst auf die Karte und dann aufs Feld. Doppelter Äther in den letzten 20 Sekunden. Bei Gleichstand bis zu 12 Sekunden Verlängerung.','60 secondes contre l’ordinateur. Glisse une carte sur le terrain ou touche la carte puis le terrain. Éther doublé pendant les 20 dernières secondes. En cas d’égalité, jusqu’à 12 secondes de prolongation.','与电脑对战60秒。将卡牌拖到战场，或依次点按卡牌和战场。最后20秒以太回复速度翻倍。平局最多加时12秒。'],
+ rushInfo:['60 seconds against the computer. Drag a card to any open spot on your side of the river, or tap to select and place it. Destroy a watchtower to unlock the far bank. Aether doubles in the last 20 seconds. A tie adds up to 12 seconds.','60 Sekunden gegen den Computer. Ziehe eine Karte auf eine freie Stelle deiner Flussseite oder tippe erst auf die Karte und dann aufs Feld. Zerstöre einen Wachturm, um das andere Ufer freizuschalten. Doppelter Äther in den letzten 20 Sekunden. Bei Gleichstand bis zu 12 Sekunden Verlängerung.','60 secondes contre l’ordinateur. Glisse une carte sur un endroit libre de ton côté du fleuve ou touche la carte puis le terrain. Détruis une tour de garde pour débloquer la rive opposée. Éther doublé pendant les 20 dernières secondes. En cas d’égalité, jusqu’à 12 secondes de prolongation.','与电脑对战60秒。将卡牌拖到己方河岸的任意空地，或依次点按卡牌和战场。摧毁一座守卫塔即可解锁对岸。最后20秒以太回复速度翻倍。平局最多加时12秒。'],
  pauseGame:['Pause','Pause','Pause','暂停'],resumeGame:['Resume','Weiter','Reprendre','继续'],
  dragHint:['Drag a card into the arena','Ziehe eine Karte in die Arena','Glisse une carte dans l’arène','将卡牌拖入战场'],
  deckFull:['Remove a card first.','Entferne zuerst eine Karte.','Retire d’abord une carte.','请先移除一张卡牌。'],
@@ -10595,7 +10694,7 @@ const BattleRig=(()=>{
  const flying=new Set(['moth','falcon','owl','dragon']),beasts=new Set(['ram','tusk','wolf','tiger','lynx','hare'])
  const {sin,cos,PI}=Math,cache=new Map()
  const circles={}
- for(const n of [4,6,8])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
+ for(const n of [4,6,8,10,12])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
  function shade(color,n){
   const key=color*32+n
   if(!cache.has(key))cache.set(key,'rgb('+[16,8,0].map(b=>Math.min(255,Math.round(((color>>b)&255)*n/16))).join(',')+')')
@@ -10616,10 +10715,13 @@ const BattleRig=(()=>{
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
   const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw
   const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
+  const width=[1,1.08,.82,.83,1.32,.78,.85,1.52,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
+  const stature=[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
   const yaw=(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit,C=cos(yaw),S=sin(yaw)
   const bob=-(.55+bounce*.076)*run*cos(phase*2)+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16
   const faces=[]
   function project(x,h,z){
+   x*=width;h*=stature
    const spine=Math.max(0,h-14)
    z+=spine*(lean*hit*.008+run*.067)
    x+=spine*(roll*hit*.008+swing*.04)
@@ -10628,8 +10730,8 @@ const BattleRig=(()=>{
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
    if(nz<=0)return
-   const light=(.44*nx+.72*ny-.43*nz)/Math.hypot(nx,ny,nz)
-   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.round(13-6*light))])
+   const light=(-.52*nx+.69*ny+.50*nz)/Math.hypot(nx,ny,nz)
+   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.round(12+7*light))])
   }
   function part(x,h,z,w,height,depth,color,top=.72,lean=0,shift=0,n=6){
    const lo=[],hi=[]
@@ -10637,6 +10739,15 @@ const BattleRig=(()=>{
     lo.push(project(x+dx,h,z+dz));hi.push(project(x+shift+dx*top,h+height,z+lean+dz*top))}
    for(let i=0;i<n;i++){const j=(i+1)%n;face([lo[i],lo[j],hi[j],hi[i]],color)}
    face(hi.slice().reverse(),color);face(lo,color)
+  }
+  function rounded(x,h,z,w,height,depth,color,top=.9,lean=0,n=10){
+   const rings=[[-.03,.70],[.19,.96],[.58,1],[.88,top*.84],[1,top*.40]].map(([f,r])=>
+    circles[n].map(([cx,cz])=>project(x+w*r*cx,h+height*f,z+depth*r*cz+lean*f)))
+   for(let j=1;j<rings.length;j++){
+    const lo=rings[j-1],hi=rings[j]
+    for(let i=0;i<n;i++)face([lo[i],lo[(i+1)%n],hi[(i+1)%n],hi[i]],color)
+   }
+   face(rings.at(-1).slice().reverse(),color)
   }
   function eyes(h,z,width=6){
    for(const side of [-1,1]){
@@ -10659,7 +10770,7 @@ const BattleRig=(()=>{
     }
     if(kind==='dragon'||kind==='owl')part(side*9,h+16,neck,5,11,5,gold,.04,-6,side*3)
    }
-   part(0,h+1,neck,kind==='owl'?16:13,17,12,fur,.74)
+   rounded(0,h+1,neck,kind==='owl'?16:13,20,13,fur,.84)
    eyes(h+7,neck+10)
    part(0,h+2,neck+17,3,6,4,kind==='dragon'?coat:gold,2,-6)
   }else if(beasts.has(kind)){
@@ -10669,10 +10780,10 @@ const BattleRig=(()=>{
     part(side*8,lift,z,5,6,6,ink)
     part(side*8,lift+5,z,4,h-lift,5,fur,1.45,-side*end*swing*9)
    }
-   part(0,h-7,0,14,19,23,coat,.82)
+   rounded(0,h-7,0,15,20,23,coat,.92,0,8)
    part(0,h+4,0,15,10,11,team,.7)
    part(0,h,-17,4,17,4,fur,.45,-12,7*sin(t*4))
-   part(0,h,neck,16,19,14,fur,.86)
+   rounded(0,h-1,neck,16,23,14,fur,.96)
    part(0,h+1,neck+11,10,8,9,0xffdfa6,.78)
    part(0,h+6,neck+19,4,4,3,ink)
    eyes(h+10,neck+12,7)
@@ -10691,7 +10802,7 @@ const BattleRig=(()=>{
   const big=id===7||kind==='stone'?1.27:1
   for(const sign of [-1,1]){
    const z=sign*swing*10,h=Math.max(0,sign*cos(phase))*run*7
-   part(sign*7,h,z+2,6,7,9,ink,.86)
+   rounded(sign*7,h,z+2,7,8,10,ink,.85,0,8)
    const knee=z*.48+3+h*.68,mid=12+bob*.5+h*.35
    part(sign*7,h+5,z,5,mid-h-3,5,coat,1,knee-z)
    part(sign*7,mid,knee,6,10+bob-mid+12,6,coat,1,-knee)
@@ -10699,17 +10810,29 @@ const BattleRig=(()=>{
   }
   const y=19+bob
   part(0,y,-10-run*7+2*sin(4*t),16,23,5,team,.68,run*7+2*swing,-3*swing)
-  part(0,y,0,13*big,22,10,coat,1.23,3)
+  rounded(0,y-1,0,15*big,25,11,coat,1.13,3,10)
   part(0,y+4,0,15*big,4,12,gold,1)
   part(0,y+19,2,17*big,6,12,team,.79)
+  // Separate metal buckles, collar trim and chest insignia catch the key light.
+  part(0,y+4,12,5,5,2,gold,.9)
+  part(0,y+5,14,2.4,2.8,1.1,ink,.9)
+  if(['guard','lion','smith','stone','giant'].includes(kind)){
+   part(0,y+13,11,10*big,9,3,steel,.74)
+   part(0,y+14,14,4,5,1.2,gold,.65)
+  }else if(['mage','hood','sage','bug'].includes(kind)){
+   part(0,y+15,12,5,7,3,gold,.33)
+   part(0,y+16,15,3,4,2,fur,.4)
+  }
+  for(const sign of [-1,1])part(sign*10*big,y+15,10,1.5,8,1.5,gold,1,1,sign*2)
+
   if(fox) {part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)}
   for(const sign of [-1,1]){
    const z=3-sign*swing*10+(sign===1?hit*(move.weapon==='stab'?28:smash?22:14):kind==='archer'?-9*hit:0),x=sign*17*big
    const elbow=z*.38-5
    part(x,y+5,z,5,7,6,coat,1,elbow-z)
    part(x,y+11,elbow,6,8,6,coat,1,2-elbow)
-   part(x,y+14,2,9,8,9,id===1||id===65?gold:fur,.62)
-   part(x,y+3,z,6,8,6,ink,.85)
+   rounded(x,y+14,2,10,10,10,id===1||id===65?gold:fur,.76,0,8)
+   rounded(x,y+3,z,6.5,8,6.5,ink,.85,0,8)
    if(kind==='guard'&&sign===-1){
     part(x,y,z+6,13,25,5,team,.84);part(x,y+8,z+11,5,9,3,gold)
    }
@@ -10731,14 +10854,49 @@ const BattleRig=(()=>{
    }
   }
   const head=y+22
-  part(0,head,3,17,17,15,kind==='hood'?coat:fur,.88,0,0,8)
-  part(0,head+16,3,15,5,13,fur,.42)
-  if(id===1||id===65)part(0,head+16,3,16,6,14,gold,1.04)
+  const spellcaster=kind==='mage'||kind==='sage'
+  rounded(0,head-2,3,18,24,16,kind==='hood'?coat:fur,.91,0,12)
+  if(id===1){
+   for(let i=0;i<9;i++){
+    const a=PI*i/4,xx=16*cos(a),zz=8*sin(a)
+    rounded(xx,head-5+(i%3)*3,zz,8,19,8,0xa95122,.84,0,8)
+   }
+   part(0,head+21,4,13,5,12,gold,.82)
+   for(let j=-1;j<=1;j++)part(j*8,head+24,6,3,7+2*(j===0),3,gold,.12)
+  }
+  if(id===65){part(0,head+14,3,19,9,16,steel,.8);part(0,head+17,18,4,5,2,gold,.5)}
+  if(id===7){
+   for(const side of [-1,1]){
+    part(side*15,head+11,4,7,9,7,0xf5dfb4,.7,-3,side*7)
+    part(side*21,head+18,1,5,13,5,0xf5dfb4,.06,-2,side*6)
+   }
+   for(let j=-2;j<=2;j++)rounded(j*4,head-7,18,4,17+4*(2-Math.abs(j)),4,0xe9ddd0,.8,0,8)
+  }
+  if(id===4||id===14||id===9||id===33){
+   for(let i=0;i<5;i++){
+    const side=i%2?1:-1,z=-7+i*3,hh=y+17+i%3*3
+    part(side*(12+i%3*3),hh,z,6,12+i%3*5,6,id===9?0xa9f4ff:id===4?0x769749:id===14?0xcb8d55:0xd9b191,.08,-3,side*3,6)
+   }
+  }
+  if(fox){for(const side of [-1,1]){
+    part(side*13,head+19,2,6,14,5,fur,.08,-1,side*4,4)
+    part(side*13,head+20,7,3,9,2,0xf8d2ba,.04,-1,side*3,4)
+   }}
+  if(kind==='hood'){
+   part(0,head+11,-1,21,19,17,coat,.04,-8,0,8)
+   part(0,head+3,17,13,10,3,0x231c39,.74)
+  }
+  if(spellcaster){
+   part(0,y-7,0,17,25,11,coat,.74,-2,0,10)
+   for(const side of [-1,1])part(side*8,y-7,8,2,24,1.8,gold,.9,-1,side*-4)
+  }
   if(id===67||id===7)part(0,head-6,13,4,15,4,0xefe1c0,2.9)
   if(fox||id===1){part(0,head+1,15,10,8,7,0xffebbd,.6);part(0,head+6,21,4,4,3,ink)}
   for(const s of [-1,1]){
-   part(s*6,head+9,16,id===66?6:3,id===66?8:5,3,ink,.85)
-   part(s*6,head+11,18,1.4,2,1.4,0xffedac)
+   part(s*6,head+9,17,id===66?6:3.7,id===66?8:5,3,ink,.85)
+   part(s*6,head+10,20,2.1,2.9,1.4,kind==='stone'?0x8ffaff:kind==='hood'?0xd8a8ff:0xffedac)
+   part(s*6,head+11,21,1,1.2,.7,0xffffff)
+   part(s*6,head+15,17,5,2.2,2,kind==='hood'?coat:fur,.72,0,s*.7)
    part(s*10,head+15,2,fox?7:5,fox?14:9,6,id===1?gold:fur,.04,-1,s*5)
   }
   if(id===3){
@@ -10747,7 +10905,8 @@ const BattleRig=(()=>{
     part(side*7,head+7,20,4,7,3,ink,.85)
     part(side*7,head+10,23,1.4,2,1.4,gold)
    }
-   part(0,head,23,1,8,2,gold,3,-4)
+   part(0,head+1,19,4,7,6,0xc18932,.28,-1)
+   for(const side of [-1,1])for(let i=0;i<4;i++)part(side*(10+i*2),head+12-i*4,2,4,10,4,0xd4b68a,.20,-2,side*3)
   }
   if(id===1)for(const side of [-1,1])for(let i=0;i<3;i++)
    part(side*(12+i),head-6+i*6,7,5,10,6,0xb35a21,1.45,-1,side*3)
@@ -10756,7 +10915,7 @@ const BattleRig=(()=>{
   }
   q.save();q.translate(0,size*.29);q.scale(size/82,size/82)
   q.globalAlpha*=1-(a.nu?.weg||0);q.rotate(a.nu?.rot||0)
-  faces.sort((a,b)=>a[0]-b[0]);q.lineWidth=.65;q.lineJoin='round'
+  faces.sort((a,b)=>a[0]-b[0]);q.lineWidth=.38;q.lineJoin='round'
   for(const [,p,col] of faces){q.fillStyle=q.strokeStyle=col;q.beginPath();q.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)q.lineTo(p[i][0],p[i][1]);q.closePath();q.fill();q.stroke()}
   q.restore()
  }
@@ -10766,18 +10925,24 @@ const BattleRig=(()=>{
   if(!a){render(q,id,size,enemy,{tijd:0});return}
   if(!a.pose){
    a.pose=document.createElement('canvas')
-   a.pose.width=a.pose.height=144
+   a.pose.width=a.pose.height=192
+   a.shadow=document.createElement('canvas');a.shadow.width=a.shadow.height=192
   }
   const age=a.tijd-(a.poseTime??-1)
-  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.064:.032
-  if(age>=interval||a.poseAction!==a.actie||Math.abs(a.poseYaw-a.yaw)>.02||
-    Math.abs(a.poseStrike-a.strike)>.01||a.poseSize!==size||a.actie==='verslagen'){
+  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.085:.045+(a.detail||0)
+  if(age>=interval||a.poseAction!==a.actie||a.poseSize!==size){
    const ctx=a.pose.getContext('2d')
-   ctx.setTransform(1,0,0,1,72,80);ctx.clearRect(-72,-80,144,144)
+   ctx.setTransform(1,0,0,1,96,103);ctx.clearRect(-96,-103,192,192)
    render(ctx,id,size,enemy,a)
+   const sh=a.shadow.getContext('2d')
+   sh.clearRect(0,0,192,192);sh.drawImage(a.pose,0,0)
+   sh.globalCompositeOperation='source-in';sh.fillStyle='#192833';sh.fillRect(0,0,192,192);sh.globalCompositeOperation='source-over'
    a.poseTime=a.tijd;a.poseAction=a.actie;a.poseYaw=a.yaw;a.poseStrike=a.strike;a.poseSize=size
   }
-  q.drawImage(a.pose,-72,-80)
+  q.save();q.globalAlpha*=.30
+  q.translate(0,size*.29);q.transform(1,0,-.52,.40,0,0)
+  q.drawImage(a.shadow,-96,-103-size*.29);q.restore()
+  q.drawImage(a.pose,-96,-103)
  }
  return {styles,render,draw}
 })()
@@ -10950,7 +11115,7 @@ const RealmFX=(()=>{
  }
  function stone(q,r,x,y,i){
   const p=palettes[r]
-  q.save();q.translate(x,y);q.scale(.8+.24*Math.cos(i),.84+.18*Math.sin(i))
+  q.save();q.translate(x,y);q.scale(.66+.19*Math.cos(i),.72+.16*Math.sin(i))
   oval(q,'#08122269',3,4,36,13)
   if(r===0){
    flower(q)
@@ -11414,6 +11579,10 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  function start(beginner=false,chapter=null){pausedAt=0;level=chapter;const opponent=chapter===null?T.decks[(region+1)%6]:T.chapterDeck(chapter);local=T.make(saved,opponent,region,Date.now()>>>0,beginner);finishedSaved=false;game=null;lastEvents='';lastRound=0;setGame(T.view(local,0));speak('round',game.round)}
  function setGame(g){const previous=game;const fresh=!game||g.round!==game.round||g.match!==game.match;if(fresh){selected=0;orders=[];power=null;priority={};targetMode='';firstTarget=null;msg='';lastRound=g.round;if(game&&!g.rush)speak(g.events.some(e=>e.tower)?'castleDown':'round',g.round)}game=g;region=g.region;const signature=(g.match||'local')+':'+g.round+':'+g.state+':'+g.events.length;if(signature!==lastEvents){lastEvents=signature;prepareMotion(previous,g);fxUntil=performance.now()+(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:duration);if(g.events.some(e=>e.type==='destroy'))feedback('destroy');else if(g.events.some(e=>e.type==='spell'))feedback('spell');else if(g.events.some(e=>e.type==='attack')&&fxUntil<=performance.now())feedback('attack');else if(g.events.some(e=>e.type==='deploy'))feedback('deploy');if(g.state==='finished'){feedback(g.winner===null?'select':g.winner===g.side?'win':'lose');speak(g.winner===null?'draw':g.winner===g.side?'win':'lose');if(local&&level!==null&&!finishedSaved&&g.winner===g.side){const points=Campaign.score(level,g);progress[level]=Math.max(progress[level]||0,points);store('progress',JSON.stringify(progress));finishedSaved=true}}}paint()}
  function quit(){if(!game||local||game.state==='finished'){if(local&&game?.state==='playing'&&!confirm(tr('leaveTraining')))return;clearTimeout(poll);game=null;local=null;const chapter=level;level=null;if(chapter!==null&&chapter!==undefined)story(chapter);else menu();return}if(!confirm(tr('resign')))return;client.request('queue','DELETE').then(()=>{clearTimeout(poll);game=null;waiting=null;menu()}).catch(()=>{msg=tr('connection');paint()})}
+ const arenaPoint=(x,y)=>game.free?
+  {x:Math.round(Math.max(-.28,Math.min(6.28,x/80-.5))*10000)/10000,y:Math.round(Math.max(-.28,Math.min(10.28,y/80-.5))*10000)/10000}:
+  {x:Math.floor(x/80),y:Math.floor(y/80)}
+ const sameSpot=(v,p)=>game.free?Math.hypot(v.x-p.x,v.y-p.y)<.48:v.x===p.x&&v.y===p.y
  const pos=(u,s)=>s===0?{x:u.x,y:10-u.y}:{x:6-u.x,y:u.y}
  let overlay=null,scene=null,sceneRegion=-1,previousFrame=0,offset=0,pausedAt=0
  const motionPref=window.matchMedia?.('(prefers-reduced-motion: reduce)'),visible=new Map(),actors=new Map(),reduced=()=>!!motionPref?.matches
@@ -11440,7 +11609,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }
   const incoming=new Map(),attacks=g.events.some(e=>e.type==='attack')
   oldUnits=new Map((fresh?[]:previous.units).map(u=>[u.uid,u]))
-  if(!reduced&&g.events.length)batches.push({events:g.events,start:now,end:now+span,attacks,impactPlayed:false,heard:new Set()})
+  if(!reduced&&g.events.some(e=>e.type!=='move'))batches.push({events:g.events,start:now,end:now+span,attacks,impactPlayed:false,heard:new Set()})
   for(const e of g.events){
    if(e.type==='power'){const hero=g.units.find(u=>u.id===e.id&&u.side===e.side);if(hero)actors.get(hero.uid)?.speel('speciaal')}
    if(e.type==='destroy')actors.get(e.uid)?.speel('verslagen')
@@ -11458,7 +11627,11 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(!reduced&&e.type==='destroy'&&oldUnits.has(e.uid))fallen.push({...oldUnits.get(e.uid),x:e.x,y:e.y,end:now+span*(attacks?.86:.28)})
   }
   if(!reduced){
-   for(const [id,points] of incoming)paths.set(id,{points,start:now,end:now+(g.rush?100*Math.max(1,(g.units.find(u=>u.uid===id)?.stepAt||g.pulse+1)-g.pulse):span*.56)})
+   for(const [id,points] of incoming){
+    // Retarget from the rendered position, keeping motion smooth across updates.
+    if(g.free&&actors.get(id)?.last)points[0]={...actors.get(id).last}
+    paths.set(id,{points,start:now,end:now+(g.rush?100*Math.max(1,(g.units.find(u=>u.uid===id)?.stepAt||g.pulse+1)-g.pulse):span*.56)})
+   }
    for(const u of g.units){
     const before=oldUnits.get(u.uid);if(!before||before.hp===u.hp)continue
     hpTracks.set(u.uid,{from:before.hp,to:u.hp,start:now+span*(attacks?.76:.06),end:now+span*(attacks?.95:.3)})
@@ -11477,6 +11650,16 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   q.fillStyle=gradient;q.beginPath();q.arc(x,y,r,0,Math.PI*2);q.fill()
  }
  function aura(q,c,a,side,color){
+  if(game.free){
+   const z=pos(a,game.side),x=z.x*80+40,y=z.y*80+40
+   q.save();q.fillStyle=color;q.strokeStyle='#e7d0ff';q.lineWidth=2;q.globalAlpha=.48
+   q.beginPath()
+   if(c.shape==='line4'){const dir=side===game.side?-1:1;q.rect(x-40,y+(dir<0?-280:-40),80,320)}
+   else if(c.shape==='square2'||c.shape==='square3'){const w=c.shape==='square2'?76:120;q.roundRect(x-w,y-w,w*2,w*2,9)}
+   else if(c.shape==='plus'){q.moveTo(x,y-128);q.lineTo(x+128,y);q.lineTo(x,y+128);q.lineTo(x-128,y);q.closePath()}
+   else q.arc(x,y,44,0,Math.PI*2)
+   q.fill();q.globalAlpha=.9;q.stroke();q.restore();return
+  }
   for(let y=0;y<11;y++)for(let x=0;x<7;x++)if(T.area(c,a,{x,y},side)){
    const z=pos({x,y},game.side);glow(q,z.x*80+40,z.y*80+40,82,color)
   }
@@ -11499,6 +11682,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   for(let i=0;i<42;i++){const x=(i*71+18)%WW,y=(i%2?393:489)+Math.sin(i*1.4)*3;if(Math.abs(x-120)<48||Math.abs(x-440)<48)continue;q.fillStyle=i%3?'#7b8272':'#bbc4ac';q.beginPath();q.ellipse(x,y,4+i%6,2+i%4,i%5,0,6.283);q.fill()}
   for(const x of [120,440]){const stone=game.region===1||game.region===2||game.region===5;q.save();q.shadowBlur=10;q.shadowColor='#081813ac';q.shadowOffsetY=3;if(!TacticsArt.bridge(q,stone,x-44,375,88,130)){q.fillStyle='#926c45';q.fillRect(x-33,388,66,104);for(let y=393;y<488;y+=11){q.fillStyle='#d5b17c';q.fillRect(x-29,y,58,7)}}q.restore()}
   RealmFX.paint(q,game.region)
+  const light=q.createRadialGradient(248,410,85,270,440,460)
+  light.addColorStop(0,'#fff2c91a');light.addColorStop(.72,'#e1db8210');light.addColorStop(1,'transparent')
+  q.fillStyle=light;q.fillRect(0,0,WW,HH)
   const vignette=q.createRadialGradient(280,440,210,280,440,520);vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'#07152257');q.fillStyle=vignette;q.fillRect(0,0,WW,HH)
  }
  function drawUnit(q,c,x,y,size,tint,side=0,bob=0,facing=1,actor=null){
@@ -11506,12 +11692,14 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   q.save();q.translate(x,y)
   const aerial=c.air===true,fort=c.type==='tower',base=fort?size*.34:size*.29
   if(c.type==='troop'||fort){
-   q.save();q.translate(9,base+9);q.rotate(-.27);q.fillStyle='#09142948'
-   q.beginPath();q.ellipse(6,0,size*.38,size*.16,0,0,Math.PI*2);q.fill();q.restore()
+   q.save();q.translate(10,base+7);q.rotate(-.30);q.scale(1,.51)
+   const r=size*(fort?.61:.51),shadow=q.createRadialGradient(0,0,r*.18,0,0,r)
+   shadow.addColorStop(0,'#071522ba');shadow.addColorStop(.52,'#0e203c75');shadow.addColorStop(1,'#0c182000')
+   q.fillStyle=shadow;q.fillRect(-r,-r,r*2,r*2);q.restore()
   }
   q.fillStyle='#06161078';q.beginPath();q.ellipse(0,base+5,base*.94,base*.35,0,0,Math.PI*2);q.fill()
-  q.strokeStyle=tint;q.lineWidth=2.7;q.beginPath();q.ellipse(0,base+3,base*.88,base*.34,0,0,Math.PI*2);q.stroke()
-  q.fillStyle=tint+'38';q.fill()
+  q.strokeStyle=tint;q.lineWidth=1.6;q.beginPath();q.ellipse(0,base+3,base*.88,base*.34,0,0,Math.PI*2);q.stroke()
+  q.fillStyle=tint+'18';q.fill()
   if(c.type==='building'&&actor){
    const style=BattleStyle[c.id],strength=.26+.12*Math.sin(actor.tijd*(1.6+c.id%5))
    q.save();q.globalAlpha*=strength;glow(q,0,-12,size*.7,style.color);q.restore()
@@ -11559,11 +11747,18 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    q.restore()
   }
   if(selected&&C[selected]?.type!=='spell'){
+   if(game.free&&game.units.filter(u=>u.side!==s&&u.type==='tower'&&!u.king).length<2){
+    q.fillStyle='#78ffbc23';q.fillRect(0,312,560,91)
+   }
    const mist=q.createLinearGradient(0,480,0,880);mist.addColorStop(0,'#a8f3bd38');mist.addColorStop(1,'#82e2d009');q.fillStyle=mist;q.fillRect(0,480,560,400)
   }
   if(game.rush&&targetMode==='destination'){
    const hero=game.units.find(u=>u.uid===firstTarget)
-   if(hero)for(let y=0;y<11;y++)for(let x=0;x<7;x++){
+   if(hero&&game.free){
+    const p=pos(hero,s),r=C[hero.id].hero==='blink'?320:79.2
+    q.save();q.strokeStyle='#ffe296';q.fillStyle='#e8cc5a18';q.lineWidth=2;q.beginPath();q.arc(p.x*80+40,p.y*80+40,r,0,Math.PI*2);q.fill();q.stroke();q.restore()
+   }
+   if(hero&&!game.free)for(let y=0;y<11;y++)for(let x=0;x<7;x++){
     if(Math.abs(x-hero.x)+Math.abs(y-hero.y)>4||T.validate(game,s,{round:game.round,cards:[],power:{uid:firstTarget,x,y}}))continue
     const z=pos({x,y},s)
     glow(q,z.x*80+40,z.y*80+40,26,'#ffe792c9')
@@ -11587,7 +11782,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    const path=paths.get(u.uid),motion=path?clamp((timeNow()-path.start)/(path.end-path.start)):1,p=path&&motion<1?travel(path.points,motion):pos(u,s)
    if(game.rush&&!reduced()&&u.type==='troop'){
     const a=actors.get(u.uid)
-    if(a?.last&&Math.hypot(p.x-a.last.x,p.y-a.last.y)<1.6){
+    if(!game.free&&a?.last&&Math.hypot(p.x-a.last.x,p.y-a.last.y)<1.6){
      // Exact critically damped tracking with a moving goal.
      const w=24,decay=Math.exp(-w*dt)
      for(const k of ['x','y']){
@@ -11607,7 +11802,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    }
    const hpt=hpTracks.get(u.uid),hpProgress=hpt?clamp((now-hpt.start)/(hpt.end-hpt.start)):1,hp=hpt?hpt.from+(hpt.to-hpt.from)*ease(hpProgress):u.hp
    const c=u.id?C[u.id]:{id:0,type:'tower',king:u.king}
-   const size=game.rush&&u.type==='troop'?(c.hero?88:u.air?80:74):u.type==='tower'?(u.king?86:79):u.type==='building'?72:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
+   const size=game.rush&&u.type==='troop'?(c.hero?96:u.air?86:82):u.type==='tower'?(u.king?100:88):u.type==='building'?72:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
    const bob=motion<1?Math.sin(motion*Math.PI*8)*2.5:0
    if(u.type==='tower')y=Math.max(58,Math.min(818,y))
    const aim=shot?aimPoint:path?.points.at(-1),facing=aim&&aim.x<p.x? -1:1;let actor=null
@@ -11625,6 +11820,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     actor.stride=(actor.stride||0)+Math.min(.2,dist)*style.stride
     actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
     actor.last={...p};actor.strike=-.46*ease(clamp((attackPhase-.12)/(style.release-.12)))+1.46*ease(clamp((attackPhase-style.release)/(.73-style.release)))-ease(clamp((attackPhase-.73)/.27))
+    actor.detail=units.length>20?.035:units.length>12?.015:0
     actor.update(dt)
    }
    if(game.rush&&!reduced()){
@@ -11705,9 +11901,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
   if(drag?.active&&drag.preview){
-   const {x,y}=drag.preview,c=C[drag.id],a=pos({x:Math.floor(x/80),y:Math.floor(y/80)},s)
+   const {x,y}=drag.preview,c=C[drag.id],a=pos(arenaPoint(x,y),s)
    if(c&&x>=0&&x<560&&y>=0&&y<880){
-    const spot=game.rush&&c.type!=='spell'?dropSpot(a,s):a,player=game.players[s],ok=player.hand.includes(c.id)&&(c.cost<=player.mana||almostReady(c))&&(c.type==='spell'||T.placement(game,s,spot))&&(c.effect!=='copy'||game.units.some(u=>u.side===s&&u.x===spot.x&&u.y===spot.y&&u.type==='troop'&&!C[u.id]?.hero))&&(!c.hero||!game.units.some(u=>u.side===s&&u.id===c.id))
+    const spot=game.rush&&c.type!=='spell'?dropSpot(a,s):a,player=game.players[s],ok=player.hand.includes(c.id)&&(c.cost<=player.mana||almostReady(c))&&(c.type==='spell'||T.placement(game,s,spot))&&(c.effect!=='copy'||game.units.some(u=>u.side===s&&sameSpot(u,spot)&&u.type==='troop'&&!C[u.id]?.hero))&&(!c.hero||!game.units.some(u=>u.side===s&&u.id===c.id))
     if(c.type==='spell')aura(q,c,a,s,'#dbadff99')
     if(game.rush&&ok&&c.type!=='spell'){const z=pos(spot,s);q.strokeStyle='#bcffe2';q.lineWidth=3;q.beginPath();q.ellipse(z.x*80+40,z.y*80+55,29,12,0,0,Math.PI*2);q.stroke()}
     const snap=game.rush&&ok&&c.type!=='spell'?pos(spot,s):null
@@ -11719,8 +11915,8 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
       q.save();q.lineWidth=2;q.strokeStyle='#d7fff1aa';q.fillStyle='#a5fff319'
       q.beginPath();q.arc(ax,ay,80*T.rushRadius(c.range),0,Math.PI*2);q.fill();q.stroke();q.restore()
      }
-     q.save();q.strokeStyle='#cefbe7';q.lineWidth=2;q.setLineDash([4,5])
-     q.beginPath();q.moveTo(x,y);q.lineTo(ax,ay+22);q.stroke();q.restore()
+     if(!game.free){q.save();q.strokeStyle='#cefbe7';q.lineWidth=2;q.setLineDash([4,5])
+     q.beginPath();q.moveTo(x,y);q.lineTo(ax,ay+22);q.stroke();q.restore()}
     }
    }
   }
@@ -11853,10 +12049,11 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   function chooseCell(cv,e){
   if((game.rush&&(paused||replaying))||game.state!=='playing'||game.submitted[game.side]||busy)return
   const r=cv.getBoundingClientRect(),scale=Math.min(r.width/560,r.height/880),ox=(r.width-560*scale)/2,oy=(r.height-880*scale)/2
-  const px=Math.floor((e.clientX-r.left-ox)/(80*scale)),py=Math.floor((e.clientY-r.top-oy)/(80*scale))
-  if(px<0||px>6||py<0||py>10)return
+  const xx=(e.clientX-r.left-ox)/scale,yy=(e.clientY-r.top-oy)/scale
+  if(xx<0||xx>=560||yy<0||yy>=880)return
+  const {x:px,y:py}=arenaPoint(xx,yy)
   buffered=null
-  const s=game.side;let p=s===0?{x:px,y:10-py}:{x:6-px,y:py},u=game.units.find(v=>v.x===p.x&&v.y===p.y)
+  const s=game.side;let p=s===0?{x:px,y:10-py}:{x:6-px,y:py},u=game.units.find(v=>sameSpot(v,p))
   if(game.rush&&targetMode==='hero'){
    const distance=v=>{
     const point=visible.get(v.uid)
@@ -11874,14 +12071,14 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }else if(targetMode==='hero'){
    if(u?.side===s&&C[u.id]?.hero){const h=C[u.id].hero;if(['blink','palisade'].includes(h)){firstTarget=u.uid;targetMode='destination'}else{power={uid:u.uid};targetMode='';msg=''}}
    else msg=tr('powerError')
-  }else if(targetMode==='destination'){const h=game.units.find(u=>u.uid===firstTarget),kind=C[h?.id]?.hero,dist=h?Math.abs(h.x-p.x)+Math.abs(h.y-p.y):99;const ok=kind==='blink'?dist<=4&&!game.units.some(u=>!u.air&&u.x===p.x&&u.y===p.y)&&!(p.y===5&&![1,5].includes(p.x)):kind==='palisade'&&dist===1&&T.placement(game,s,p);if(ok){power={uid:firstTarget,...p};targetMode='';firstTarget=null;msg=''}else msg=tr('powerError')}
+  }else if(targetMode==='destination'){const h=game.units.find(u=>u.uid===firstTarget),kind=C[h?.id]?.hero,dist=h?Math.abs(h.x-p.x)+Math.abs(h.y-p.y):99;const ok=game.free?!T.validate(game,s,{round:game.round,cards:[],power:{uid:firstTarget,...p}}):kind==='blink'?dist<=4&&!game.units.some(u=>!u.air&&u.x===p.x&&u.y===p.y)&&!(p.y===5&&![1,5].includes(p.x)):kind==='palisade'&&dist===1&&T.placement(game,s,p);if(ok){power={uid:firstTarget,...p};targetMode='';firstTarget=null;msg=''}else msg=tr('powerError')}
   else if(selected){
    const c=C[selected],existing=orders.findIndex(a=>a.id===selected),nextOrders=orders.filter(a=>a.id!==selected)
    if(nextOrders.length>=(game.beginner?1:2))msg=tr('order')
    else if(c.type!=='spell'&&nextOrders.some(a=>C[a.id].type!=='spell'&&a.x===p.x&&a.y===p.y))msg=tr('sameTile')
    else if(c.type!=='spell'&&!T.placement(game,s,p))msg=tr('placement')
    else if(c.hero&&game.units.some(u=>u.id===c.id&&u.side===s))msg=tr('heroError')
-   else if(c.effect==='copy'&&!game.units.some(u=>u.x===p.x&&u.y===p.y&&u.side===s&&u.type==='troop'&&!C[u.id]?.hero))msg=tr('target')
+   else if(c.effect==='copy'&&!game.units.some(u=>sameSpot(u,p)&&u.side===s&&u.type==='troop'&&!C[u.id]?.hero))msg=tr('target')
    else if(almostReady(c)){
     buffered={id:selected,...p};msg=tr('readySoon')+' · '+name(selected);selectInPlace();return
    }
@@ -11892,6 +12089,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   paint()
  }
  function dropSpot(p,s){
+  if(game.free)return p
   if(T.placement(game,s,p)||p.y===5||!game.units.some(u=>u.x===p.x&&u.y===p.y&&u.side===s))return p
   return [{x:p.x,y:p.y+(s?-1:1)},{x:p.x-1,y:p.y},{x:p.x+1,y:p.y},{x:p.x,y:p.y+(s?1:-1)}].find(a=>T.placement(game,s,a))||p
  }
