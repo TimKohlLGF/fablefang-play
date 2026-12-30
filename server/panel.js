@@ -167,10 +167,13 @@
   else openCloud()
  }
  /* ster-menu */
+ window.ffTacticsMenu=()=>ffTactics(code?client:null,null,openCloud,openCloud)
+ window.ffSter=window.ffTacticsMenu
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
   if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')
-  add('Slag om de Sterfang',starMenu)
+  add('Fablefang: Realm Tactics',window.ffTacticsMenu,'gold')
+  add('Slag om de Sterfang · Classic',starMenu)
   if(code){
    note('Automatisch opslaan · '+status).id='ffSyncStatus'
    add('Spelstand beheren',()=>compare(),'gold')
@@ -395,6 +398,7 @@
    const kit=data.room||data.custom?{levels:onlineDeck.map(i=>Math.min(15,profile.lv[i]||1)),gear:onlineDeck.map(i=>Math.min(10,realm.up?.lv?.[i]||1))}:{}
    return duel(await client.request('queue','POST',{...data,...kit,live:true,liveVersion:2,intro:true,deck:onlineDeck,arena:onlineArena}))
   }
+  if(g.liveVersion===4&&(g.state==='playing'||g.state==='finished'||g.state==='waiting')){revision++;clearTimeout(poll);ffTactics(client,g,openCloud,openCloud);return}
   if(g.live&&(g.state==='playing'||g.state==='finished')){
    revision++;clearTimeout(poll)
    if(g.liveVersion===3){sterPlay(client,g,g.arena>=3?()=>showRoute(g.arena-3):starMenu);return}
