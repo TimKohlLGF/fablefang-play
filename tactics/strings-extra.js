@@ -1,5 +1,9 @@
 // Complete interface strings for campaign, settings, feedback and online status.
 const TacticsExtraStrings={
+ rush:['River rush','Flusssturm','Assaut du fleuve','激流突袭'],
+ rushInfo:['60 seconds against the computer. Drag a card onto the field or tap to select and place it. Aether doubles in the last 20 seconds. A tie adds up to 12 seconds.','60 Sekunden gegen den Computer. Ziehe Karten aufs Feld oder tippe erst auf die Karte und dann aufs Feld. Doppelter Äther in den letzten 20 Sekunden. Bei Gleichstand bis zu 12 Sekunden Verlängerung.','60 secondes contre l’ordinateur. Glisse une carte sur le terrain ou touche la carte puis le terrain. Éther doublé pendant les 20 dernières secondes. En cas d’égalité, jusqu’à 12 secondes de prolongation.','与电脑对战60秒。将卡牌拖到战场，或依次点按卡牌和战场。最后20秒以太回复速度翻倍。平局最多加时12秒。'],
+ pauseGame:['Pause','Pause','Pause','暂停'],resumeGame:['Resume','Weiter','Reprendre','继续'],
+ dragHint:['Drag a card into the arena','Ziehe eine Karte in die Arena','Glisse une carte dans l’arène','将卡牌拖入战场'],
  deckFull:['Remove a card first.','Entferne zuerst eine Karte.','Retire d’abord une carte.','请先移除一张卡牌。'],
  heroLimit:['Remove your current hero first.','Entferne zuerst deinen aktuellen Helden.','Retire d’abord ton héros actuel.','请先移除当前英雄。'],
  story:['Story','Geschichte','Histoire','故事'],

@@ -229,13 +229,14 @@ function attack(g,orders){
 }
 function towerMin(g,s){return Math.min(...allies(g,s).filter(u=>u.type==='tower').map(u=>u.hp))}
 function settle(g,before){
+ const regulation=g.rush?30:12
  if(kings(g))return
- if(g.round>12&&g.crowns.some((v,i)=>v>before[i])){
+ if(g.round>regulation&&g.crowns.some((v,i)=>v>before[i])){
   if(g.crowns[0]-before[0]!==g.crowns[1]-before[1])return finish(g,g.crowns[0]-before[0]>g.crowns[1]-before[1]?0:1,'sudden')
  }
- const last=g.beginner?8:12
+ const last=g.beginner?8:regulation
  if(g.round===last&&g.crowns[0]!==g.crowns[1])return finish(g,g.crowns[0]>g.crowns[1]?0:1,'crowns')
- if(g.round===(g.beginner?8:15)){
+ if(g.round===(g.beginner?8:regulation+(g.rush?6:3))){
   if(g.crowns[0]!==g.crowns[1])return finish(g,g.crowns[0]>g.crowns[1]?0:1,'crowns')
   const a=towerMin(g,0),b=towerMin(g,1)
   return finish(g,a===b?null:a>b?0:1,'hp')
@@ -252,7 +253,7 @@ export function resolve(g,orders){
   if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&d(u,v)===1)&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
  }
  cleanup(g)
- if(g.state==='playing'){g.round++;for(const p of g.players)p.mana=Math.min(10,p.mana+(g.round>=10?3:2))}
+ if(g.state==='playing'){g.round++;for(const p of g.players)p.mana=Math.min(10,p.mana+(g.rush?(g.round>=21?2:1):(g.round>=10?3:2)))}
  return g
 }
 export function view(g,s,submitted=[false,false]){
@@ -321,4 +322,13 @@ export function bot(g,s){
  }
  return o
 }
-export const Tactics={VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+// Instant local orders share validation, costs and combat rules with campaign play.
+function castNow(g,order){
+ if(!g.rush||order.cards.length>1)return 'order'
+ const err=validate(g,0,order);if(err)return err
+ const pair=[order,{round:g.round,cards:[]}],before=g.crowns.slice()
+ g.events=[];powers(g,pair);spells(g,pair)
+ if(!kings(g)){deploy(g,pair);if(g.round>30&&g.crowns[0]>before[0])finish(g,0,'sudden')}
+ return null
+}
+export const Tactics={castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

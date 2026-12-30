@@ -58,3 +58,22 @@ for(let i=0;i<60;i++){
 }
 const counts={side0:results.filter(x=>x.winner===0).length,side1:results.filter(x=>x.winner===1).length,draws:results.filter(x=>x.winner===null).length,king:results.filter(x=>x.reason==='king').length,averageRounds:results.reduce((n,x)=>n+x.rounds,0)/results.length}
 console.log('PASS: catalogue, hidden hand, placements, cycling, movement, damage, tie, beginner and 60 deterministic bot matches',counts)
+for(let seed=1;seed<=12;seed++){
+ const rush=T.make(T.decks[0],T.decks[1],0,seed);rush.rush=true
+ let deployed=0
+ while(rush.state==='playing'){
+  assert(rush.round<=36)
+  const id=T.hand(rush,0).find(id=>T.roster[id].cost<=rush.players[0].mana)
+  if(id){
+   const order={round:rush.round,cards:[{id,x:1,y:4}]}
+   const mana=rush.players[0].mana,r=rush.round
+   if(!T.validate(rush,0,order)){
+    assert.equal(T.castNow(rush,order),null);assert.equal(rush.round,r)
+    assert.equal(rush.players[0].mana,mana-T.roster[id].cost);deployed++
+   }
+  }
+  if(rush.state==='playing')T.resolve(rush,[{round:rush.round,cards:[]},T.bot(rush,1)])
+ }
+ assert(deployed>0)
+}
+console.log('PASS: 12 River Rush matches, instant orders, costs and match completion')
