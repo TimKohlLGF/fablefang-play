@@ -52,8 +52,20 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro();else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
  function reset(which){if(which!=='battle'){clearInterval(timer);drag=null;replaying=false}if(screen==='story'&&which!=='story')stopVoice();document.title=tr('title');screen=which;section.className=which==='battle'?'battle':which==='deck'?'deck':'';cancelAnimationFrame(frame);section.replaceChildren();renderEpoch++}
  const colors=[['#496d40','#81a14f','#538e9c'],['#74929b','#dbede8','#4b7599'],['#875840','#b59464','#476c88'],['#31554c','#678f7d','#3f6b72'],['#8e7750','#baa16a','#61827a'],['#4d456b','#776fa4','#496680']]
+
+ const portraits=new Map()
  function art(c){
   const cv=document.createElement('canvas');cv.width=128;cv.height=128;
+  if(BattleRig.styles[c.id]){cv.getContext('2d').drawImage(BattlePortrait(c.id),0,0);return cv}
+  if(c.type==='building'&&Live.keys[c.id]){
+   const actor=Live.figure(c.id,64,117,105),q=cv.getContext('2d')
+   const render=()=>{
+    q.fillStyle='#182437';q.fillRect(0,0,128,128)
+    glow(q,64,64,86,BattleStyle[c.id].color);actor.teken(q)
+   }
+   if(actor.img.naturalWidth)render();else actor.img.addEventListener('load',render,{once:true})
+   return cv
+  }
   const draw=()=>{const q=cv.getContext('2d');if(!TacticsArt.card(q,c,0,0,128,128,0))drawToken(q,c,64,64,50,'#d7ad64')};
   draw();TacticsArt.ready.then(draw).catch(()=>{});return cv
  }
@@ -375,6 +387,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     if(!incoming.has(e.uid))incoming.set(e.uid,[pos(e.from,g.side)])
     incoming.get(e.uid).push(pos(e.to,g.side))
    }
+   if(e.type==='attack')e.styleId=oldUnits.get(e.uid)?.id??g.units.find(u=>u.uid===e.uid)?.id??0
    if(e.type==='attack')shots.set(e.uid,{event:e,start:now,end:now+(reduced?0:span)})
    if(!reduced&&e.type==='destroy'&&oldUnits.has(e.uid))fallen.push({...oldUnits.get(e.uid),x:e.x,y:e.y,end:now+span*(attacks?.86:.28)})
   }
@@ -425,11 +438,28 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   if(c.type==='spell'){drawToken(q,c,x,y,size*.36,tint);return}
   q.save();q.translate(x,y)
   const aerial=c.air===true,fort=c.type==='tower',base=fort?size*.34:size*.29
+  if(c.type==='troop'||fort){
+   q.save();q.translate(9,base+9);q.rotate(-.27);q.fillStyle='#09142948'
+   q.beginPath();q.ellipse(6,0,size*.38,size*.16,0,0,Math.PI*2);q.fill();q.restore()
+  }
   q.fillStyle='#06161078';q.beginPath();q.ellipse(0,base+5,base*.94,base*.35,0,0,Math.PI*2);q.fill()
   q.strokeStyle=tint;q.lineWidth=2.7;q.beginPath();q.ellipse(0,base+3,base*.88,base*.34,0,0,Math.PI*2);q.stroke()
   q.fillStyle=tint+'38';q.fill()
-  if(game.rush&&BattleRig.styles[c.id]){
+  if(c.type==='building'&&actor){
+   const style=BattleStyle[c.id],strength=.26+.12*Math.sin(actor.tijd*(1.6+c.id%5))
+   q.save();q.globalAlpha*=strength;glow(q,0,-12,size*.7,style.color);q.restore()
+  }
+  if(fort){
+   q.save();q.translate(0,base+2);q.scale(1,.48)
+   q.fillStyle='#182438';q.beginPath();q.roundRect(-base-5,-base-4,base*2+10,base*2+8,8);q.fill()
+   q.strokeStyle=tint;q.lineWidth=3;q.stroke();q.restore()
+  }
+  if(BattleRig.styles[c.id]){
    BattleRig.draw(q,c.id,size,side,actor);q.restore();return
+  }
+  if(c.type==='building'&&!actor&&Live.keys[c.id]){
+   if(!portraits.has(c.id))portraits.set(c.id,Live.figure(c.id,0,0,size))
+   actor=portraits.get(c.id)
   }
   const z=aerial?-6:0,h=fort?size*1.05:size,w=fort&&c.king?size*1.13:size
   q.save();if(c.type==='troop')q.scale(facing,1);if(actor?.img.naturalWidth){actor.y=base+2+z;actor.grootte=size;actor.teken(q);q.restore();q.restore();return}const rendered=TacticsArt.sprite(q,c,-w/2,-h/2-5+bob+z,w,h,side);q.restore();if(!rendered){q.restore();drawToken(q,c,x,y,size*.38,tint);return}
@@ -499,12 +529,13 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
      }
     }
    }
-   const shot=shots.get(u.uid),mark=game.rush&&shot&&previousVisible.get(shot.event.target),
+   const style=BattleStyle[u.id||0],shot=shots.get(u.uid),mark=game.rush&&shot&&previousVisible.get(shot.event.target),
     aimPoint=shot&&(mark?{x:(mark.x-40)/80,y:(mark.y-40)/80}:pos(shot.event.to,s)),attackPhase=shot?clamp((now-shot.start)/Math.max(1,shot.end-shot.start)):1,tint=u.side===s?'#70c7da':'#e8846f'
    let x=p.x*S+40+(u.air?9:0),y=p.y*S+40-(u.air?10:0)
    if(shot&&attackPhase>.23&&attackPhase<1&&u.type==='troop'){
-    const end=aimPoint,angle=Math.atan2(end.y-p.y,end.x-p.x),lunge=(shot.event.melee?23:9)*(-.22*ease(clamp((attackPhase-.23)/.25))+1.22*ease(clamp((attackPhase-.48)/.26))-ease(clamp((attackPhase-.74)/.26)))
+    const end=aimPoint,angle=Math.atan2(end.y-p.y,end.x-p.x),lunge=style.reach*(-.22*ease(clamp((attackPhase-.23)/.25))+1.22*ease(clamp((attackPhase-.48)/.26))-ease(clamp((attackPhase-.74)/.26)))
     x+=Math.cos(angle)*lunge;y+=Math.sin(angle)*lunge
+    if(shot.event.melee)y-=style.lift*Math.sin(Math.PI*clamp((attackPhase-.32)/.44))
    }
    const hpt=hpTracks.get(u.uid),hpProgress=hpt?clamp((now-hpt.start)/(hpt.end-hpt.start)):1,hp=hpt?hpt.from+(hpt.to-hpt.from)*ease(hpProgress):u.hp
    const c=u.id?C[u.id]:{id:0,type:'tower',king:u.king}
@@ -523,9 +554,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     const heading=target?Math.atan2(target.x-p.x,target.y-p.y):dist>.001?Math.atan2(dx,dy):actor.yaw
     actor.yaw??=u.side===s?Math.PI-.3:.3
     if(heading!==undefined){const turn=heading-actor.yaw;actor.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*13))}
-    actor.stride=(actor.stride||0)+Math.min(.2,dist)*10.5
+    actor.stride=(actor.stride||0)+Math.min(.2,dist)*style.stride
     actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
-    actor.last={...p};actor.strike=-.46*ease(clamp((attackPhase-.18)/.32))+1.46*ease(clamp((attackPhase-.5)/.23))-ease(clamp((attackPhase-.73)/.27))
+    actor.last={...p};actor.strike=-.46*ease(clamp((attackPhase-.12)/(style.release-.12)))+1.46*ease(clamp((attackPhase-style.release)/(.73-style.release)))-ease(clamp((attackPhase-.73)/.27))
     actor.update(dt)
    }
    if(game.rush&&!reduced()){
@@ -627,27 +658,54 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   for(const [i,e] of batch.events.entries()){
    if(e.type==='move')continue
    if(e.type==='attack'){
-    if(t<.56)continue
+    const style=BattleStyle[e.styleId||0],release=game.rush?style.release:.56
+    if(t<release)continue
     const a=pos(e.from,s),b=pos(e.to,s),src=game.rush&&visible.get(e.uid),dst=game.rush&&visible.get(e.target),
      x=src?src.x:a.x*80+40,y=src?src.y:a.y*80+40,dx=(dst?dst.x:b.x*80+40)-x,dy=(dst?dst.y:b.y*80+40)-y
-    const source=game.rush&&game.units.find(u=>u.uid===e.uid)
-    const trail=source?.splash?'#ff8b38':source?.type==='tower'?'#ffdb82':e.side===s?'#80eaff':'#ffc665'
-    const f=clamp((t-.56)/.22),arc=Math.min(65,Math.hypot(dx,dy)*.22)
+    const source=game.units.find(u=>u.uid===e.uid)
+    const trail=style.color
+    const f=clamp((t-release)/(.78-release)),arc=game.rush?style.lift:Math.min(65,Math.hypot(dx,dy)*.22)
     if(f<1&&e.melee){
      q.save();q.translate(x,y);q.rotate(Math.atan2(dy,dx));q.globalAlpha=Math.sin(Math.PI*f)
-     q.lineCap='round';q.shadowBlur=9;q.shadowColor=e.side===s?'#5beeff':'#ff6238'
+     q.lineCap='round';q.shadowBlur=8;q.shadowColor=trail
+     const range=Math.hypot(dx,dy)
+     if(['ram','stab','jab','dive','pounce'].includes(style.weapon)){
+      for(let j=-1;j<=1;j++){
+       q.strokeStyle=j?trail:'#fffbe5';q.lineWidth=j?3:6
+       q.beginPath();q.moveTo(12,j*11);q.lineTo(range*f+12,j*5);q.stroke()
+      }
+     }else if(['slam','hammer'].includes(style.weapon)){
+      q.strokeStyle=trail;q.lineWidth=5;q.beginPath();q.ellipse(range,0,8+27*f,5+18*f,0,0,Math.PI*2);q.stroke()
+     }else{
      for(let j=0;j<3;j++){
       q.strokeStyle=j?'#fffbdc':q.shadowColor;q.lineWidth=7-j*2
-      q.beginPath();q.arc(0,0,50+f*20-j*4,-1.45+f*1.6,-.4+f*1.6);q.stroke()
+      q.beginPath();q.arc(0,0,Math.max(14,range-14+f*20-j*4),-1.45+f*1.6,-.4+f*1.6);q.stroke()
+     }
      }
      q.restore()
     }else if(f<1){
+     if(game.rush&&style.weapon==='bolt'){
+      q.save();q.strokeStyle=trail;q.lineWidth=4;q.beginPath();q.moveTo(x,y)
+      for(let k=1;k<=10;k++){
+       const v=k/10*f,w=k===10?0:Math.sin(k*17+f*10)*7
+       q.lineTo(x+dx*v+w,y+dy*v-w)
+      }
+      q.stroke();q.lineWidth=1.6;q.strokeStyle='#fff';q.stroke();q.restore();continue
+     }
      if(game.rush){
       const bx=x+dx*f,by=y+dy*f-4*arc*f*(1-f)
       glow(q,bx,by,source?.splash?33:19,trail)
       q.save();q.translate(bx,by);q.rotate(Math.atan2(dy-4*arc*(1-2*f),dx))
+      if(style.weapon==='arrow'||style.weapon==='spear'){
+       q.fillStyle='#754833';q.fillRect(-24,-2,32,4);q.fillStyle=trail;q.fillRect(-25,-4,8,8)
+      }else if(style.weapon==='stone'||style.weapon==='orb'||style.weapon==='fire'){
+       q.fillStyle=style.weapon==='stone'?'#66503d':trail;q.beginPath();q.arc(0,0,style.weapon==='stone'?12:9,0,Math.PI*2);q.fill()
+       q.fillStyle='#fff7c0';q.beginPath();q.arc(3,-3,3,0,Math.PI*2);q.fill()
+       q.restore();continue
+      }
       q.fillStyle='#fff9cc';q.beginPath();q.moveTo(12,0);q.lineTo(-7,-5);q.lineTo(-3,0);q.lineTo(-7,5);q.fill();q.restore()
      }
+     if(game.rush&&['arrow','spear'].includes(style.weapon))continue
      for(let j=0;j<7;j++){
       const v=Math.max(0,f-j*.025),cx=x+dx*v,cy=y+dy*v-4*arc*v*(1-v)
       q.globalAlpha=1-j/7;q.fillStyle=j?trail:'#fffde0';q.beginPath();q.arc(cx,cy,6-.65*j,0,Math.PI*2);q.fill()
@@ -661,10 +719,43 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     const start=e.type==='destroy'&&batch.attacks ? .78 : 0,p=clamp((t-start)/(start ? .22 : .42))
     if(p===0||p===1)continue
     const z=pos(e,s),x=z.x*80+40,y=z.y*80+40,card=C[e.id]
-    const color=e.type==='destroy'?'#ff9b67':e.type==='deploy'?'#ffdf95':card?.effect==='freeze'?'#afeaff':card?.effect==='heal'?'#7bffc1':'#e5dafd'
+    const color=e.type==='spell'?BattleStyle[e.id].color:e.type==='destroy'?'#ff9b67':e.type==='deploy'?'#ffdf95':card?.effect==='freeze'?'#afeaff':card?.effect==='heal'?'#7bffc1':'#e5dafd'
     q.globalAlpha=(1-p)*.65
-    if(e.type==='spell'&&card)aura(q,card,e,e.side,color)
-    if(game.rush&&(e.type==='power'||e.type==='spell'||e.tower)){
+    if(e.type==='spell'&&card){
+     aura(q,card,e,e.side,color)
+     q.save();q.translate(x,y);q.strokeStyle=color;q.fillStyle=color;q.lineWidth=3;q.lineCap='round'
+     const dir=e.side===s?-1:1
+     if(e.id===58){
+      q.translate(0,dir*p*240);q.rotate(p*10);q.fillStyle='#805f45'
+      q.beginPath();q.arc(0,0,29,0,7);q.fill();q.stroke();q.beginPath();q.moveTo(-20,-12);q.lineTo(3,-2);q.lineTo(16,21);q.stroke()
+     }else if(e.id===56||e.id===53){
+      for(let j=0;j<(e.id===56?1:4);j++){
+       q.save();q.translate(j%2*65,-Math.floor(j/2)*65);q.beginPath();q.moveTo(20,-150)
+       for(let k=1;k<=8;k++)q.lineTo(k===8?0:14*Math.sin(k*17+j+p*10),-150+k*18.75)
+       q.lineWidth=e.id===56?10:4;q.stroke();q.lineWidth=1.5;q.strokeStyle='#fff';q.stroke();q.restore()
+      }
+     }else if([54,55,57,62].includes(e.id)){
+      for(let j=0;j<(e.id===57?1:13);j++){
+       const dx=j?(j*47%160)-80:0,dy=(j?j*57%150-75:0)-170*(1-p)
+       if(e.id===55||e.id===57)glow(q,dx,dy,e.id===57?65:26,color)
+       q.beginPath();q.moveTo(dx,dy);q.lineTo(dx+14,dy-40);q.stroke()
+       if(e.id===54){q.lineTo(dx,dy);q.lineTo(dx+8,dy-5);q.stroke()}
+       else{q.beginPath();q.arc(dx,dy,e.id===57?26:e.id===55?9:4,0,7);q.fill()}
+      }
+     }else{
+      for(let j=0;j<8;j++){
+       q.rotate(Math.PI/4);q.beginPath()
+       if(e.id===60)q.arc(0,0,12+j*10,p*6,p*6+2.6)
+       if(e.id===59){q.moveTo(0,0);q.lineTo(88*p,0);q.lineTo(65*p,14);q.moveTo(88*p,0);q.lineTo(65*p,-14)}
+       if(e.id===61){q.moveTo(45*p,-15);q.lineTo(80*p,0);q.lineTo(45*p,15)}
+       if(e.id===63){q.moveTo(90,0);q.bezierCurveTo(53,42,60,-37,90*(1-p),0)}
+       if(e.id===64)q.ellipse(32*p,0,30,9,0,0,7)
+       q.stroke()
+      }
+     }
+     q.restore()
+    }
+    if(e.type==='power'||e.tower){
      q.save();q.translate(x,y);q.rotate(p*1.7)
      q.strokeStyle=color;q.lineWidth=3
      for(let j=0;j<8;j++){

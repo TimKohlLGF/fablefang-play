@@ -57,6 +57,7 @@ if(!after.includes('window.ffClaimWelcome=')){
  .replace("const story=button(main,null,campaign,'story')",`if(window.ffClaimWelcome&&!profile.meta?.welcomeLoot&&!profile.meta?.welcomeDone)button(main,'Open je sterrenkist',window.ffClaimWelcome,'gold','Je eerste legendarische held')
    const story=button(main,null,campaign,'story')`)
 }
+after=after.replace('const heroArt=i=>i>=18?window.ffArt(i):art[i<16?i:i+15]', 'const heroArt=i=>window.ffSharedPortrait?.(titleList[i])??(i>=18?window.ffArt(i):art[i<16?i:i+15])')
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
 }else writeFileSync(root,after)

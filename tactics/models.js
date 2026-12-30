@@ -28,8 +28,9 @@ const BattleRig=(()=>{
  function render(q,id,size,enemy,a){
   const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xffc15c,steel=0xc6deec,ink=0x251e31,team=enemy?0xe34844:0x249de9
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,hit=a.strike||0
-  const yaw=(a.yaw??(enemy?.38:PI-.38))+.12*swing+.45*hit,C=cos(yaw),S=sin(yaw)
-  const bob=-1.6*run*cos(phase*2)+.95*sin(3*t)-2*hit*hit+ (a.nu?.y||0)*-.16
+  const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
+  const yaw=(a.yaw??(enemy?.38:PI-.38))+.12*swing+(move.weapon==='cleave'?.88:smash?.26:.14)*hit,C=cos(yaw),S=sin(yaw)
+  const bob=-(.85+move.stride*.077)*run*cos(phase*2)+.95*sin(3*t)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16
   const faces=[]
   function project(x,h,z){const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45]}
   function face(p,color){
@@ -112,7 +113,7 @@ const BattleRig=(()=>{
   part(0,y+19,2,17*big,6,12,team,.79)
   if(fox) {part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)}
   for(const sign of [-1,1]){
-   const z=3-sign*swing*10+(sign===1?hit*17:0),x=sign*17*big
+   const z=3-sign*swing*10+(sign===1?hit*(move.weapon==='stab'?28:smash?22:14):kind==='archer'?-9*hit:0),x=sign*17*big
    const elbow=z*.38-5
    part(x,y+5,z,5,7,6,coat,1,elbow-z)
    part(x,y+11,elbow,6,8,6,coat,1,2-elbow)
@@ -122,6 +123,9 @@ const BattleRig=(()=>{
     part(x,y,z+6,13,25,5,team,.84);part(x,y+8,z+11,5,9,3,gold)
    }
    if(sign===1&&kind==='archer'){
+    const draw=8+Math.max(0,-hit)*27
+    for(const dir of [-1,1])part(x,y+6+Math.min(0,dir*22),z+(dir<0?-5:-draw),.65,22,.65,0xffebbc,1,dir*(draw-5))
+
     for(const dir of [-1,1])part(x,y+6+Math.min(0,dir*22),z+(dir<0?-5:6),2,22,2,gold,1,-dir*11)
     part(x,y+6,z-10,2,2,20,steel)
    }else if(sign===1&&kind==='stone'){
@@ -129,8 +133,9 @@ const BattleRig=(()=>{
    }else if(sign===1){
 
     const long=id===67||id===7||kind==='mage'||kind==='pike'
-    part(x+3,y,z,2.1,long?41:15,2.1,gold,1,hit*16)
-    if(long||id===65)part(x+3,y+(long?36:14),z+hit*16,6,10,id===67?6:13,kind==='mage'?fur:id===67?0x76ffed:steel,.85)
+    const tilt=smash?hit*30:hit*16
+    part(x+3,y,z,2.1,(long?41:15)-(smash?hit*10:0),2.1,gold,1,tilt)
+    if(long||id===65)part(x+3,y+(long?36:14)-(smash?hit*10:0),z+tilt,6,10,id===67?6:13,kind==='mage'?fur:id===67?0x76ffed:steel,.85)
     else {part(x+3,y+12,z+hit*16,8,3,4,gold);part(x+3,y+15,z+hit*16,5,fox?17:25,4,steel,.05,6+hit*12,5)}
    }
   }
@@ -145,6 +150,16 @@ const BattleRig=(()=>{
    part(s*6,head+11,18,1.4,2,1.4,0xffedac)
    part(s*10,head+15,2,fox?7:5,fox?14:9,6,id===1?gold:fur,.04,-1,s*5)
   }
+  if(id===3){
+   for(const side of [-1,1]){
+    part(side*7,head+4,16,7,11,4,0xffe6b1,.9)
+    part(side*7,head+7,20,4,7,3,ink,.85)
+    part(side*7,head+10,23,1.4,2,1.4,gold)
+   }
+   part(0,head,23,1,8,2,gold,3,-4)
+  }
+  if(id===1)for(const side of [-1,1])for(let i=0;i<3;i++)
+   part(side*(12+i),head-6+i*6,7,5,10,6,0xb35a21,1.45,-1,side*3)
   if(kind==='guard'||kind==='stone')part(0,head+12,3,18,11,16,steel,.6)
   if(kind==='mage')part(0,head+15,2,21,18,19,coat,.1,-10)
   }
@@ -175,3 +190,63 @@ const BattleRig=(()=>{
  }
  return {styles,render,draw}
 })()
+
+// Per-card choreography: weapon, strides per cell (radians), reach, lift, release, hue.
+const BattleStyle=(()=>{
+ const rows=[
+ ['bolt',0,0,24,.46,'ffe393'],
+ ['cleave',8,23,3,.52,'ffcc52'],['stab',13,26,4,.61,'ff9848'],['arrow',9,5,26,.42,'ffdd95'],
+ ['slam',6,16,7,.54,'b4ccef'],['stab',14,31,2,.63,'cf90ff'],['orb',8,6,36,.44,'fff581'],
+ ['hammer',5,20,10,.5,'ffae58'],['pounce',12,29,12,.55,'ff9832'],['slam',7,18,6,.51,'80e9ff'],
+ ['fire',8,13,9,.46,'ff6625'],['arrow',11,6,18,.48,'bef567'],['bolt',12,8,2,.57,'ffef53'],
+ ['cleave',15,27,6,.6,'b795ff'],['slam',5.5,22,9,.48,'f5ae81'],['stab',15,24,7,.62,'ff8155'],
+ ['pounce',16,17,14,.58,'b3fc65'],['orb',14,7,17,.47,'da93ff'],['pounce',9,26,9,.52,'ffda7c'],
+ ['cleave',8,17,2,.57,'a6e255'],['arrow',7,4,43,.36,'a6e6ff'],['ram',10,33,1,.49,'ffc45c'],
+ ['pounce',17,25,17,.52,'d0e7ff'],['dive',10,32,14,.49,'98f8ff'],['cleave',7,21,5,.54,'ffe397'],
+ ['fire',6,15,17,.43,'cb78ff'],['jab',12,20,4,.62,'ffae64'],['shard',8,9,39,.39,'74fff9'],
+ ['spear',9,18,1,.54,'69ddec'],['ram',7,28,2,.47,'aec1dc'],['bolt',15,10,1,.56,'78ffe1'],
+ ['shard',10,16,7,.48,'8ddfff'],['arrow',14,8,12,.5,'ff9243'],['hammer',6,24,12,.45,'ff9860'],
+ ['orb',9,8,31,.38,'ffe584'],['spear',13,24,4,.53,'6affac'],['cleave',6,19,3,.5,'98beed'],
+ ['pounce',14,30,8,.59,'ff666b'],['bolt',8,5,4,.55,'a6d9ff'],['ram',8,31,3,.5,'dda569'],
+ ['dive',7,28,18,.45,'f8df99'],
+ ['stakes',0,0,0,.5,'daa465'],['thorn',0,0,0,.5,'adfa63'],['arrow',0,0,25,.4,'ffdd81'],
+ ['orb',0,0,10,.48,'8affe5'],['shard',0,0,36,.35,'ebadff'],['jab',0,0,2,.54,'93cc57'],
+ ['bolt',0,0,0,.55,'ffeb65'],['fire',0,0,32,.39,'ff773d'],['shard',0,0,8,.49,'7fffee'],
+ ['stone',0,0,65,.32,'eed5a3'],['reed',0,0,0,.5,'f4da78'],['orb',0,0,21,.41,'9deaff'],
+ ...['ffb441','ffdc99','ff6932','97eaff','ff8241','cbab89','9ff8ff','b6faff','ffd053','86ffbb','b0e856','dca5ff'].map((col,i)=>['spell'+i,0,0,0,.45,col]),
+ ['hammer',8,19,8,.53,'ffd477'],['jab',14,22,5,.58,'dfacff'],['orb',9,12,24,.45,'6dffdd']
+ ]
+ return rows.map(([weapon,stride,reach,lift,release,color])=>({weapon,stride,reach,lift,release,color:'#'+color}))
+})()
+
+const BattlePortrait=(()=>{
+ const portraits=new Map()
+ return id=>{
+  if(portraits.has(id))return portraits.get(id)
+  const c=Tactics.roster[id],cv=document.createElement('canvas')
+  cv.width=cv.height=128
+  if(BattleRig.styles[c.id]){
+   const q=cv.getContext('2d')
+   const hue=BattleStyle[c.id].color,light=q.createRadialGradient(63,50,5,64,68,95)
+   light.addColorStop(0,hue);light.addColorStop(.59,hue+'88');light.addColorStop(1,'#111828')
+   q.fillStyle='#111828';q.fillRect(0,0,128,128);q.fillStyle=light;q.fillRect(0,0,128,128)
+   q.save();q.translate(64,c.air?82:c.id===16?67:89)
+   BattleRig.render(q,c.id,c.air?130:c.id===16?190:159,0,{tijd:.4,yaw:-.36,strike:.12})
+   q.restore();portraits.set(c.id,cv);return cv
+  }
+
+ }
+})()
+if(typeof window!=='undefined'){
+ const images=new Map()
+ window.ffSharedPortrait=label=>{
+  const c=Tactics.roster.find(c=>c&&BattleRig.styles[c.id]&&c.names[0]===label)
+  if(!c)return
+  if(!images.has(label)){
+   const canvas=BattlePortrait(c.id)
+   canvas.src=canvas.toDataURL()
+   images.set(label,canvas)
+  }
+  return images.get(label)
+ }
+}

@@ -101,6 +101,8 @@ try{
  await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled().then(ok=>assert(ok,'Held hero drag survived resource refresh'))
  await page.waitForTimeout(300);await page.screenshot({path:'tactics-hero-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
+ const profiles=await page.evaluate(()=>Tactics.roster.slice(1).map(c=>JSON.stringify(BattleStyle[c.id])))
+ assert.equal(new Set(profiles).size,67)
  const rigs=await page.evaluate(()=>{
   const canvas=document.createElement('canvas');canvas.width=canvas.height=120
   const q=canvas.getContext('2d')
@@ -110,7 +112,7 @@ try{
     BattleRig.render(q,c.id,84,0,{tijd:stride,walk:1,stride,yaw:stride})
     q.restore();return canvas.toDataURL()
    }
-   return pose(.4)!==pose(2)
+   return pose(.4)!==pose(2)&&window.ffSharedPortrait(c.names[0]).src===BattlePortrait(c.id).toDataURL()
   })
  })
  assert(rigs,'Every troop has animated geometry')
