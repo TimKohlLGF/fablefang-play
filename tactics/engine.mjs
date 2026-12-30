@@ -1,0 +1,291 @@
+import {roster,decks,regions,chapterDeck} from './cards.mjs'
+export {roster,decks,regions,chapterDeck}
+export const VERSION=4
+export const W=7,H=11
+const clone=x=>JSON.parse(JSON.stringify(x))
+const inside=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y<H
+const d=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)
+const cell=(x,y)=>({x,y})
+const neighbors=p=>[[0,-1],[-1,0],[1,0],[0,1]].map(([x,y])=>cell(p.x+x,p.y+y)).filter(p=>inside(p.x,p.y))
+const opposite=s=>1-s
+const active=g=>g.units.filter(u=>u.hp>0)
+const king=u=>u.type==='tower'&&u.king
+const ground=u=>!u.air
+const troop=u=>u.type==='troop'
+const structure=u=>!troop(u)
+const allies=(g,s)=>active(g).filter(u=>u.side===s)
+const enemies=(g,s)=>active(g).filter(u=>u.side!==s)
+const at=(g,p)=>active(g).filter(u=>u.x===p.x&&u.y===p.y)
+const bank=(s,y)=>s===0?y<5:y>5
+const river=p=>p.y===5&&p.x!==1&&p.x!==5
+const sortPos=(a,b)=>a.y-b.y||a.x-b.x||a.uid-b.uid
+const bySide=(s,a,b)=>s===0?sortPos(a,b):sortPos(b,a)
+function rand(g){g.seed=(Math.imul(g.seed,1664525)+1013904223)>>>0;return g.seed/4294967296}
+function shuffle(g,a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rand(g)*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+export function validDeck(a){return Array.isArray(a)&&a.length===8&&new Set(a).size===8&&a.every(i=>Number.isInteger(i)&&roster[i])&&a.filter(i=>roster[i].hero).length<=1}
+function spawn(g,c,s,p,extra={}){
+ const u={uid:++g.uid,id:c.id,side:s,x:p.x,y:p.y,type:c.type,air:!!c.air,king:!!c.king,awake:c.awake??true,hp:c.hp,max:c.hp,dmg:c.dmg,range:c.range,speed:c.speed,target:c.target,splash:!!c.splash,cross:!!c.cross,life:c.life??null,born:g.round,root:0,freeze:0,silence:0,boost:0,speedBoost:0,...extra}
+ g.units.push(u);return u
+}
+export function make(a,b,region=0,seed=1,beginner=false){
+ if(!validDeck(a)||!validDeck(b)||!Number.isInteger(region)||!regions[region])throw Error('deck')
+ const g={version:VERSION,state:'playing',round:1,region,seed:seed>>>0,uid:0,units:[],crowns:[0,0],winner:null,reason:null,beginner:!!beginner,events:[],players:[]}
+ for(const s of [0,1]){
+  const y=s===0?0:10,wy=s===0?2:8
+  for(const [x,py,k] of [[3,y,true],[1,wy,false],[5,wy,false]])spawn(g,{id:0,type:'tower',king:k,awake:!k,hp:k?28:16,dmg:k?3:2,range:k?4:3,speed:0,target:'A'},s,cell(x,py),{lane:k?null:x<3?'left':'right',born:0})
+  g.players.push({deck:shuffle(g,s===0?a:b),mana:5,heroUsed:false})
+ }
+ return g
+}
+export function hand(g,s){return g.players[s].deck.slice(0,4)}
+export function next(g,s){return g.players[s].deck[4]}
+const initiative=g=>g.round%2===1?0:1
+export function placement(g,s,p){
+ if(!inside(p.x,p.y)||p.y===5||at(g,p).length)return false
+ if(bank(s,p.y))return true
+ if(g.beginner)return false
+ const lane=p.x<=2?'left':p.x>=4?'right':null
+ if(!lane||!(s===0?[6,7]:[3,4]).includes(p.y))return false
+ return !enemies(g,s).some(u=>u.type==='tower'&&u.lane===lane)
+}
+function traversable(g,u,p){
+ if(!inside(p.x,p.y)||(!u.air&&!u.cross&&river(p)))return false
+ return !at(g,p).some(v=>v.uid!==u.uid&&(u.air?v.air:ground(v)))
+}
+function relocate(g,u,p){if(!traversable(g,u,p))return false;u.x=p.x;u.y=p.y;return true}
+const targets=(g,u)=>enemies(g,u.side).filter(v=>u.target==='T'?structure(v):u.target==='L'?v.air:u.target==='A'||!v.air)
+function ordered(g,u,a,priority){return a.slice().sort((v,w)=>d(u,v)-d(u,w)||(v.uid===priority?-1:w.uid===priority?1:bySide(u.side,v,w)))}
+export function validate(g,s,o){
+ if(g.state!=='playing'||![0,1].includes(s)||!o||o.round!==g.round||!Array.isArray(o.cards)||o.cards.length>(g.beginner?1:2))return 'order'
+ const used=new Set(),spots=new Set();let cost=0
+ for(const a of o.cards){
+  const c=roster[a.id],p=a
+  if(!c||!hand(g,s).includes(a.id)||used.has(a.id)||!inside(p.x,p.y))return 'card'
+  used.add(a.id);cost+=c.cost
+  if(c.type!=='spell'){
+   const k=p.x+','+p.y
+   if(!placement(g,s,p)||spots.has(k))return 'placement'
+   spots.add(k)
+   if(c.hero&&allies(g,s).some(u=>u.id===c.id))return 'hero'
+  }else if(c.effect==='copy'&&!at(g,p).some(u=>u.side===s&&troop(u)&&!roster[u.id].hero))return 'target'
+  if(a.fallback!==undefined&&(!inside(a.fallback.x,a.fallback.y)||d(a,a.fallback)!==1))return 'placement'
+ }
+ if(cost>g.players[s].mana)return 'mana'
+ if(o.power){
+  const u=allies(g,s).find(u=>u.uid===o.power.uid&&roster[u.id]?.hero)
+  if(g.beginner||!u||g.players[s].heroUsed||u.freeze||u.silence)return 'power'
+  const h=roster[u.id].hero
+  if(h==='blink'&&(!inside(o.power.x,o.power.y)||d(u,o.power)>4||!traversable(g,u,o.power)))return 'power'
+  if(h==='palisade'&&(!inside(o.power.x,o.power.y)||d(u,o.power)!==1||!placement(g,s,o.power)))return 'power'
+ }
+ if(o.priority!==undefined&&(!o.priority||typeof o.priority!=='object'||Array.isArray(o.priority)||Object.keys(o.priority).length>100||Object.entries(o.priority).some(([k,v])=>!Number.isSafeInteger(+k)||!Number.isSafeInteger(v)||!allies(g,s).some(u=>u.uid===+k)||!enemies(g,s).some(u=>u.uid===v))))return 'target'
+ return null
+}
+function area(c,a,p,s){
+ const dx=p.x-a.x,dy=p.y-a.y
+ switch(c.shape){
+ case 'single':return dx===0&&dy===0
+ case 'square2':return s===0?dx>=0&&dx<=1&&dy>=0&&dy<=1:dx<=0&&dx>=-1&&dy<=0&&dy>=-1
+ case 'square3':return Math.abs(dx)<=1&&Math.abs(dy)<=1
+ case 'plus':return Math.abs(dx)+Math.abs(dy)<=1
+ case 'line4':return dx===0&&(s===0?dy>=0&&dy<=3:dy<=0&&dy>=-3)
+ default:return false
+ }
+}
+export {area}
+function event(g,type,details={}){g.events.push({type,...details})}
+function damages(g,damage,heal=new Map()){
+ for(const u of active(g)){
+  const hit=damage.get(u.uid)||0
+  if(hit>0&&king(u))u.awake=true
+  u.hp=Math.min(u.max,u.hp-hit+(heal.get(u.uid)||0))
+ }
+ cleanup(g)
+}
+function cleanup(g){
+ const down=g.units.filter(u=>u.hp<=0)
+ for(const u of down){if(u.type==='tower'&&!u.king){
+  g.crowns[opposite(u.side)]++
+  const k=g.units.find(v=>v.side===u.side&&king(v));if(k)k.awake=true
+ }event(g,'destroy',{uid:u.uid,side:u.side,id:u.id,tower:u.type==='tower',king:u.king,x:u.x,y:u.y})}
+ g.units=g.units.filter(u=>u.hp>0)
+}
+function finish(g,winner,reason){g.state='finished';g.winner=winner;g.reason=reason;event(g,'finish',{winner,reason})}
+function kings(g){const alive=[0,1].map(s=>allies(g,s).some(king));if(!alive[0]||!alive[1]){finish(g,alive[0]===alive[1]?null:alive[0]?0:1,'king');return true}return false}
+function push(g,u,origin,n){
+ for(let i=0;i<n;i++){
+  const ps=neighbors(u).filter(p=>d(p,origin)>d(u,origin)&&traversable(g,u,p)).sort((a,b)=>d(b,origin)-d(a,origin)||bySide(u.side,a,b))
+  if(!ps.length)break;relocate(g,u,ps[0])
+ }
+}
+function cycle(g,s,id){const p=g.players[s],i=p.deck.indexOf(id);p.mana-=roster[id].cost;p.deck.push(p.deck.splice(i,1)[0])}
+function powers(g,orders){
+ // Powers use the pre-spell board; status effects from either power apply to the following phases.
+ const actions=orders.map((o,s)=>({s,a:o.power})).filter(v=>v.a)
+ const snapshot=active(g).map(clone),pending=[]
+ for(const {s,a} of actions){
+  const u=snapshot.find(u=>u.uid===a.uid),h=roster[u.id].hero
+  g.players[s].heroUsed=true
+  event(g,'power',{side:s,id:u.id,x:u.x,y:u.y})
+  if(h==='rally')for(const v of snapshot.filter(v=>v.side===s&&troop(v)&&v.uid!==u.uid&&d(u,v)===1))pending.push([v.uid,'boost',2])
+  if(h==='silence')for(const v of snapshot.filter(v=>v.side!==s&&troop(v)&&Math.abs(v.x-u.x)<=1&&Math.abs(v.y-u.y)<=1))pending.push([v.uid,'silence',1])
+ }
+ for(const [uid,k,v] of pending){const u=g.units.find(u=>u.uid===uid);if(u)u[k]=Math.max(u[k],v)}
+ for(const {s,a} of actions.sort((a,b)=>a.s===initiative(g)?-1:1)){
+  const u=g.units.find(v=>v.uid===a.uid),h=roster[u.id].hero
+  if(h==='blink')relocate(g,u,a)
+  if(h==='repel')for(const v of enemies(g,s).filter(v=>troop(v)&&d(v,u)===1).sort((a,b)=>bySide(s,a,b)))push(g,v,u,2)
+  if(h==='palisade'&&placement(g,s,a))spawn(g,roster[41],s,a)
+  if(h==='wander'){
+   const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=cell(x,y);if(!at(g,p).length&&!river(p)&&!active(g).some(v=>v.type==='tower'&&d(p,v)<=1))ps.push(p)}
+   if(ps.length){relocate(g,u,ps[Math.floor(rand(g)*ps.length)]);u.silence=1;u.root=Math.max(u.root,1)}
+  }
+ }
+}
+function spells(g,orders){
+ const snap=active(g).map(clone),damage=new Map(),heal=new Map(),effects=[],pushes=[],copies=[]
+ const add=(m,u,v)=>m.set(u.uid,(m.get(u.uid)||0)+v)
+ for(const s of [0,1])for(const a of orders[s].cards){
+  const c=roster[a.id];if(c.type!=='spell')continue
+  cycle(g,s,c.id);event(g,'spell',{side:s,id:c.id,x:a.x,y:a.y})
+  let hit=snap.filter(u=>area(c,a,u,s))
+  if(c.id===56)hit=hit.filter(u=>u.side!==s).sort((a,b)=>b.hp-a.hp||bySide(s,a,b)).slice(0,1)
+  if(c.effect==='copy'){const src=hit.find(u=>u.side===s&&troop(u)&&!roster[u.id].hero);if(src)copies.push({s,src});continue}
+  for(const u of hit){
+   const friendly=u.side===s
+   if(c.effect==='damage'&&!friendly&&(!c.ground||!u.air)){
+    let n=c.value;if(u.type==='tower')n=Math.ceil(n/2)
+    if(u.id===66)n=Math.ceil(n/2)
+    add(damage,u,n)
+   }
+   if(c.effect==='heal'&&friendly&&troop(u))add(heal,u,c.value)
+   if(c.effect==='buff'&&friendly&&troop(u)){effects.push([u.uid,'boost',c.value],[u.uid,'speedBoost',1])}
+   if(!friendly&&troop(u)){
+    if(c.effect==='freeze'||c.effect==='root')effects.push([u.uid,c.effect,c.value])
+    if(c.effect==='push')pushes.push({u:u.uid,a,s,n:c.value})
+   }
+  }
+ }
+ damages(g,damage,heal)
+ for(const [uid,k,n] of effects){const u=g.units.find(v=>v.uid===uid);if(u)u[k]=Math.max(u[k],n)}
+ for(const p of pushes.sort((a,b)=>a.s===b.s?a.u-b.u:a.s===initiative(g)?-1:1)){const u=g.units.find(v=>v.uid===p.u);if(u)push(g,u,p.a,p.n)}
+ for(const {s,src} of copies.sort((a,b)=>a.s===initiative(g)?-1:1)){
+  const p=neighbors(src).filter(p=>!at(g,p).length&&!river(p)).sort((a,b)=>bySide(s,a,b))[0]
+  if(p)spawn(g,roster[src.id],s,p,{hp:1,max:1})
+ }
+}
+function deploy(g,orders){
+ const a=orders.flatMap((o,s)=>o.cards.filter(v=>roster[v.id].type!=='spell').map(v=>({...v,s})))
+ a.sort((a,b)=>roster[a.id].cost-roster[b.id].cost||(a.s!==b.s?(a.s===initiative(g)?-1:1):0))
+ for(const v of a){
+  let p=v
+  if(!placement(g,v.s,p)){
+   const alternatives=[...(v.fallback?[v.fallback]:[]),...neighbors(v)]
+   p=alternatives.find(p=>placement(g,v.s,p))
+  }
+  if(!p){event(g,'blocked',{side:v.s,id:v.id});continue}
+  cycle(g,v.s,v.id);spawn(g,roster[v.id],v.s,p);event(g,'deploy',{side:v.s,id:v.id,x:p.x,y:p.y})
+ }
+}
+function movement(g,orders){
+ const init=initiative(g)
+ function step(u){
+  const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
+  if(ts.some(t=>d(u,t)<=u.range))return false
+  // Breadth-first search to a legal attack tile. Nearest reachable attack tile wins;
+  // tie: preferred target, target Manhattan distance, mirrored coordinates.
+  const queue=[{x:u.x,y:u.y,first:null,depth:0}],seen=new Set([u.x+','+u.y]);let best=null
+  for(let i=0;i<queue.length;i++){
+   const p=queue[i];if(best&&p.depth>best.depth)break
+   const target=ts.find(t=>d(p,t)<=u.range)
+   if(p.first&&target){const rank=ts.indexOf(target);if(!best||rank<best.rank)best={...p,rank};continue}
+   for(const v of neighbors(p).sort((a,b)=>bySide(u.side,a,b))){
+    const k=v.x+','+v.y
+    if(!seen.has(k)&&traversable(g,u,v)){seen.add(k);queue.push({...v,first:p.first||v,depth:p.depth+1})}
+   }
+  }
+  if(!best)return false
+  return relocate(g,u,best.first)
+ }
+ const lists=[0,1].map(s=>allies(g,s).filter(u=>troop(u)&&u.born<g.round&&!u.root&&!u.freeze).sort((a,b)=>bySide(s,a,b)))
+ for(let i=0;i<Math.max(lists[0].length,lists[1].length);i++)for(const s of [init,1-init]){
+  const u=lists[s][i];if(!u)continue
+  const from=cell(u.x,u.y)
+  for(let k=0;k<u.speed+u.speedBoost;k++)if(!step(u))break
+  if(d(from,u))event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})
+ }
+}
+function attack(g,orders){
+ const hits=new Map()
+ for(const u of active(g)){
+  if(!u.dmg||!u.awake||u.freeze||u.silence)continue
+  const v=ordered(g,u,targets(g,u).filter(v=>d(u,v)<=u.range),orders[u.side].priority?.[u.uid])[0]
+  if(!v)continue
+  const n=u.dmg+u.boost
+  const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&d(v,w)===1)]:[v]
+  for(const t of affected)hits.set(t.uid,(hits.get(t.uid)||0)+n)
+  event(g,'attack',{uid:u.uid,target:v.uid,from:cell(u.x,u.y),to:cell(v.x,v.y)})
+ }
+ damages(g,hits)
+}
+function towerMin(g,s){return Math.min(...allies(g,s).filter(u=>u.type==='tower').map(u=>u.hp))}
+function settle(g,before){
+ if(kings(g))return
+ if(g.round>12&&g.crowns.some((v,i)=>v>before[i])){
+  if(g.crowns[0]-before[0]!==g.crowns[1]-before[1])return finish(g,g.crowns[0]-before[0]>g.crowns[1]-before[1]?0:1,'sudden')
+ }
+ const last=g.beginner?8:12
+ if(g.round===last&&g.crowns[0]!==g.crowns[1])return finish(g,g.crowns[0]>g.crowns[1]?0:1,'crowns')
+ if(g.round===(g.beginner?8:15)){
+  if(g.crowns[0]!==g.crowns[1])return finish(g,g.crowns[0]>g.crowns[1]?0:1,'crowns')
+  const a=towerMin(g,0),b=towerMin(g,1)
+  return finish(g,a===b?null:a>b?0:1,'hp')
+ }
+}
+export function resolve(g,orders){
+ for(const s of [0,1]){const e=validate(g,s,orders?.[s]);if(e)throw Error(e)}
+ const before=g.crowns.slice();g.events=[]
+ powers(g,orders);spells(g,orders)
+ if(kings(g))return g
+ deploy(g,orders);movement(g,orders);attack(g,orders);settle(g,before)
+ for(const u of active(g)){
+  u.root=Math.max(0,u.root-1);u.freeze=Math.max(0,u.freeze-1);u.silence=Math.max(0,u.silence-1);u.boost=0;u.speedBoost=0
+  if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&d(u,v)===1)&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
+ }
+ cleanup(g)
+ if(g.state==='playing'){g.round++;for(const p of g.players)p.mana=Math.min(10,p.mana+(g.round>=10?3:2))}
+ return g
+}
+export function view(g,s,submitted=[false,false]){
+ const v=clone(g);delete v.seed
+ v.side=s;v.submitted=submitted.map(Boolean)
+ v.players=v.players.map((p,i)=>i===s?{mana:p.mana,heroUsed:p.heroUsed,hand:p.deck.slice(0,4),next:p.deck[4]}:{mana:p.mana,heroUsed:p.heroUsed})
+ return v
+}
+export function bot(g,s){
+ const o={round:g.round,cards:[]}
+ let budget=g.players[s].mana
+ const candidates=hand(g,s).map(i=>roster[i]).sort((a,b)=>b.cost-a.cost)
+ for(const c of candidates){
+  if(o.cards.length>=(g.beginner?1:2)||c.cost>budget)continue
+  let chosen=null,best=-Infinity
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+   const p=cell(x,y)
+   if(c.type==='spell'){
+    if(!['damage','freeze','root','heal','buff'].includes(c.effect))continue
+    const xs=active(g).filter(u=>area(c,p,u,s))
+    const friendly=['heal','buff'].includes(c.effect)
+    const score=xs.filter(u=>friendly?u.side===s&&troop(u):u.side!==s).reduce((n,u)=>n+(c.effect==='heal'?Math.min(c.value,u.max-u.hp):u.type==='tower'?c.effect==='damage'?0.45:0:1),0)
+    if(score>best&&score>=(c.cost>=5?2:1)){best=score;chosen=p}
+   }else if(placement(g,s,p)&&!o.cards.some(a=>d(a,p)===0)){
+    const ts=enemies(g,s).filter(u=>c.target==='T'?structure(u):c.target==='L'?u.air:c.target==='A'||!u.air)
+    const distance=Math.min(...ts.map(t=>d(p,t))),bridge=Math.min(Math.abs(x-1),Math.abs(x-5))
+    const score=-distance-bridge*0.4+(c.type==='building'&&ts.some(t=>d(p,t)<=c.range)?4:0)
+    if(score>best){best=score;chosen=p}
+   }
+  }
+  if(chosen){const trial={...o,cards:[...o.cards,{id:c.id,...chosen}]};if(!validate(g,s,trial)){o.cards=trial.cards;budget-=c.cost}}
+ }
+ return o
+}
+export const Tactics={VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
