@@ -1,7 +1,9 @@
 import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
 const origin='https://fablefang-test.tim-kohl.workers.dev'
+const expected=createHash('sha256').update(readFileSync(new URL('../index.html',import.meta.url))).digest('hex')
 const make=runInNewContext(readFileSync(new URL('./client.js',import.meta.url),'utf8')+';ffClient',
   {fetch,crypto,btoa,atob,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout})
 const http=await fetch(origin+'/health',{redirect:'error',signal:AbortSignal.timeout(10000)})
@@ -28,10 +30,12 @@ for(let n=0;;n++){
     assert.ok(sw.includes('ff-play-')&&!sw.includes('FF_REVISION'),'Missing offline version')
     const html=await page('/spel/')
     assert.ok(html.includes('window.ffStarRoute={stars:')&&html.includes('window.ffSter=starMenu')&&html.includes('ffWelcome')&&html.includes('Op je iPhone en offline spelen')&&html.includes('Bewaarde code beheren')&&html.includes('mailto:privacy@timsapp.nl')&&html.includes('mailto:support@timsapp.nl'),'Waiting for published game')
-    console.log('Staging web game, offline worker, voice manifest, Timsapp privacy, rules and support links OK.')
+    const actual=createHash('sha256').update(html).digest('hex')
+    assert.equal(actual,expected,'Waiting for exact new game version')
+    console.log('Staging web game, offline worker, voice manifest, Timsapp privacy, rules and support links OK. SHA-256:',actual)
     break
   } catch(e) {
-    if(n===10)throw e
+    if(n===15)throw e
     console.log('Waiting for staging deployment',n+1)
     await new Promise(resolve=>setTimeout(resolve,12000))
   }
