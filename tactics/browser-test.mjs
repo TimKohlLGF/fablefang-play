@@ -40,7 +40,11 @@ try{
  assert.equal(await page.locator('.map button:enabled').count(),1)
  await page.locator('.map button:enabled').first().click();await page.getByRole('heading',{name:'The broken seal'}).waitFor();await page.screenshot({path:'tactics-story-'+process.argv[2]+'.png'});await page.getByRole('combobox').selectOption('1');await page.getByRole('heading',{name:'Das gebrochene Siegel'}).waitFor();await page.getByRole('combobox').selectOption('2');await page.getByRole('heading',{name:'Le sceau brisé'}).waitFor();await page.getByRole('combobox').selectOption('3');await page.getByRole('heading',{name:'破碎封印'}).waitFor();await page.getByRole('combobox').selectOption('0');await page.getByRole('button',{name:'Back',exact:true}).first().click();await page.getByRole('button',{name:'Back',exact:true}).first().click()
  await page.getByRole('button',{name:'Build deck',exact:true}).click()
- assert.equal(await page.locator('.rack button').count(),67);await page.screenshot({path:'tactics-deck-'+process.argv[2]+'.png'})
+ assert.equal(await page.locator('.rack button').count(),67)
+ const pick=page.locator('.rack button.on').first(),saveDeck=page.locator('section.deck > button.gold')
+ await pick.click();assert(await saveDeck.isDisabled());await page.locator('.rack button').first().click();assert(await saveDeck.isEnabled())
+ await page.locator('.rack button').last().click();assert.match(await page.locator('.deck .info').innerText(),/Remove a card first/)
+ await page.locator('.rack button').first().scrollIntoViewIfNeeded();await page.screenshot({path:'tactics-deck-'+process.argv[2]+'.png'})
  await page.getByRole('button',{name:'Back',exact:true}).first().click()
  await page.getByRole('button',{name:'Back',exact:true}).click()
  await page.evaluate(()=>{

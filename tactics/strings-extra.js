@@ -1,5 +1,7 @@
 // Complete interface strings for campaign, settings, feedback and online status.
 const TacticsExtraStrings={
+ deckFull:['Remove a card first.','Entferne zuerst eine Karte.','Retire d’abord une carte.','请先移除一张卡牌。'],
+ heroLimit:['Remove your current hero first.','Entferne zuerst deinen aktuellen Helden.','Retire d’abord ton héros actuel.','请先移除当前英雄。'],
  story:['Story','Geschichte','Histoire','故事'],
  objective:['Bonus objective','Bonusziel','Objectif bonus','额外目标'],
  chapterIntro:['Prepare for battle','Bereite dich auf die Schlacht vor','Prépare-toi au combat','准备战斗'],
