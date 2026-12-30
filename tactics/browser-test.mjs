@@ -60,6 +60,35 @@ try{
  const c=await compact.locator('.board canvas').boundingBox(),f=await compact.locator('.board').boundingBox(),pass=await compact.getByRole('button',{name:'Pass',exact:true}).boundingBox();
  assert(c.height>200&&c.y>=f.y-1&&c.y+c.height<=f.y+f.height+1,'Small display: full canvas fits');assert(pass.y+pass.height<=667,'Small display: Pass remains visible')
  await compact.screenshot({path:'tactics-compact-'+process.argv[2]+'.png'});await compact.close()
+ // Sample actual moving portraits and projectile trails with motion enabled.
+ await page.emulateMedia({reducedMotion:'no-preference'})
+ await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor()
+ await page.getByRole('button',{name:'Back',exact:true}).click()
+ await page.evaluate(async()=>{
+  await TacticsArt.ready
+  const g=Tactics.make(Tactics.decks[0],Tactics.decks[1],0,123)
+  const v={...Tactics.view(g,0),liveVersion:4,live:true,match:'flow',until:Date.now()+60000}
+  v.units.push({uid:88,id:2,side:0,type:'troop',x:2,y:6,hp:5,max:5})
+  v.events=[{type:'move',uid:88,from:{x:1,y:5},to:{x:1,y:6}},{type:'move',uid:88,from:{x:1,y:6},to:{x:2,y:6}},{type:'attack',uid:88,from:{x:2,y:6},to:{x:1,y:8}}]
+  window.motionQA={frames:0,bolts:0,terrain:0}
+  const proto=CanvasRenderingContext2D.prototype
+  for(const key of ['translate','arc','ellipse']){
+   const original=proto[key]
+   proto[key]=function(...args){
+    if(this.canvas.width===560){
+     if(key==='translate'&&args[1]>360&&args[1]<440)motionQA.frames++
+     if(key==='arc'&&args[2]===6)motionQA.bolts++
+     if(key==='ellipse'&&args[2]===8)motionQA.terrain++
+    }
+    return original.apply(this,args)
+   }
+  }
+  ffTactics({request:async()=>v},v)
+ })
+ await page.waitForFunction(()=>motionQA.bolts>0,null,{timeout:5000})
+ const qa=await page.evaluate(()=>motionQA)
+ assert(qa.frames>1&&qa.terrain<120,JSON.stringify(qa));assert.deepEqual(failures,[])
+ console.log('Motion test',qa)
  // Integrated game must boot and expose the same new route.
  if(!process.env.FF_STANDALONE_ONLY){
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
