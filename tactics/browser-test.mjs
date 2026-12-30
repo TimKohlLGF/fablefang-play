@@ -41,6 +41,7 @@ try{
  const fitted=await board.evaluate(c=>{const r=c.getBoundingClientRect(),s=Math.min(r.width/c.width,r.height/c.height);return {top:(r.height-c.height*s)/2+40*s,bottom:(r.height-c.height*s)/2+840*s,height:r.height}});assert(fitted.top>0&&fitted.bottom<fitted.height,'Both keep centers fit the canvas')
 
  // Language persists in the same game, and does not change board state.
+ assert.equal(await page.getByRole('combobox').evaluate(e=>getComputedStyle(e).appearance),'none','Custom language selector must not use a light native background');
  await page.getByRole('combobox').selectOption('1');await page.getByText('Runde 1',{exact:true}).waitFor()
  await page.getByRole('combobox').selectOption('2');await page.getByText('Manche 1',{exact:true}).waitFor()
  await page.getByRole('combobox').selectOption('3');await page.getByText('回合 1',{exact:true}).waitFor()
