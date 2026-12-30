@@ -72,8 +72,9 @@ try{
  await tap(a,'Vorige zet oefenen')
  await a.locator('#sterHost button[data-id="1"]').waitFor()
  await tap(a,'Pauze');await tap(a,'Oefening stoppen')
- rival=await launch()
- const b=await player(320,568,rival)
+ // WebKit's headless foreground switching is reliable within one browser, as in live-mobile.
+ rival=engine==='webkit'?null:await launch()
+ const b=await player(320,568,rival||browser)
  for(const p of [a,b])await tap(p,'Online 1 tegen 1')
  await tap(a,'Maak Sterfang-kamer')
  const code=(await a.locator('#ffCloud p').filter({hasText:'Kamercode'}).first().textContent()).match(/[A-F0-9]{10}/)[0]
@@ -90,7 +91,15 @@ try{
  await tap(a,'Midden')
  await a.locator('#sterHost button[data-id="16"]').waitFor()
  await b.bringToFront()
- const card=await hand(b).nth(1).boundingBox(),canvas=await b.locator('#sterHost canvas').boundingBox()
+ const geometry=await b.evaluate(()=>{
+  const root=document.querySelector('#sterHost')?.shadowRoot
+  const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}}
+  return {hidden:document.hidden,background:window.ffBackground,hand:root?.querySelectorAll('#hand button').length,card:box(root?.querySelectorAll('#hand button')[1]),canvas:box(root?.querySelector('canvas')),clock:root?.querySelector('#clock').textContent}
+ })
+ console.log('Second mobile player',geometry)
+ assert.equal(geometry.hand,4)
+ const {card,canvas}=geometry
+ assert(card?.width>0&&card.height>0&&canvas?.width>0&&canvas.height>0)
  await b.mouse.move(card.x+card.width/2,card.y+card.height/2);await b.mouse.down();await b.mouse.move(canvas.x+canvas.width*.8,canvas.y+canvas.height*.63,{steps:10});await b.mouse.up()
  await b.locator('#sterHost button[data-id="16"]').waitFor()
  await a.waitForTimeout(2900)
