@@ -91,3 +91,11 @@ for(let r=0;r<6;r++){
  }
  assert(!id||moved);assert(hits>0);assert.equal(g.state,'finished')
 }
+
+{
+ const g=T.make(T.decks[0],T.decks[1],0,123)
+ T.openRush(g);assert.equal(g.units.length,8)
+ let hits=0,moves=0
+ for(let i=0;i<19;i++){T.pulse(g);hits+=g.events.filter(e=>e.melee).length;moves+=g.events.filter(e=>e.type==='move').length}
+ assert(moves>=2&&hits>=1);assert.equal(g.round,1)
+}

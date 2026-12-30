@@ -225,7 +225,7 @@ function attack(g,orders,now=null){
   const n=u.dmg+u.boost
   const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&d(v,w)===1)]:[v]
   for(const t of affected)hits.set(t.uid,(hits.get(t.uid)||0)+n)
-  event(g,'attack',{uid:u.uid,target:v.uid,from:cell(u.x,u.y),to:cell(v.x,v.y)})
+  event(g,'attack',{...(g.rush?{melee:u.range===1,side:u.side}:{}),uid:u.uid,target:v.uid,from:cell(u.x,u.y),to:cell(v.x,v.y)})
  }
  damages(g,hits)
 }
@@ -346,4 +346,9 @@ function pulse(g){
  if(boundary){settle(g,before);advance(g)}
  else if(!kings(g)&&g.round>30&&g.crowns.some((v,i)=>v!==before[i]))settle(g,before)
 }
-export const Tactics={pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+function openRush(g){
+ if(g.rush||g.round!==1||g.units.length!==6)return
+ g.rush=true
+ for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
+}
+export const Tactics={openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

@@ -26,6 +26,13 @@ try{
  await page.locator('.map button:enabled').first().click();await page.getByRole('heading',{name:'The broken seal'}).waitFor()
  await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await page.locator('.board canvas').waitFor()
+ await page.goto(url+'/rush.html')
+ await page.locator('.rush .board canvas').waitFor({timeout:15000})
+ assert.equal(await page.getByRole('button',{name:'Pass',exact:true}).count(),0)
+ const snapshot=()=>page.locator('.rush .board canvas').evaluate(c=>Array.from(c.getContext('2d').getImageData(410,430,60,190).data).filter((_,i)=>i%80===0))
+ const first=await snapshot();await page.waitForTimeout(650);assert.notDeepEqual(first,await snapshot())
+ await page.getByRole('button',{name:'Pause',exact:true}).click()
+ await page.locator('.rest button').waitFor()
  await context.close()
  console.log('PASS: installable manifest, '+cache+' cached public files, offline reload, localized story and battle')
 }finally{await browser.close();await new Promise(r=>server.close(r))}
