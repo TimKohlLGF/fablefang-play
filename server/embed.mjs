@@ -1,3 +1,4 @@
+import {bundle as tacticsBundle} from '../tactics/build.mjs'
 import {patchMap} from './ster-map.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 const root=new URL('../index.html',import.meta.url)
@@ -6,7 +7,7 @@ const before=readFileSync(root,'utf8')
 const start='<!-- ff-cloud-start -->',end='<!-- ff-cloud-end -->'
 if(before.split(start).length!==2||before.split(end).length!==2)throw Error('Missing cloud block')
 const info=read('info.mjs').split('export function infoPage')[0].replace('export const info=', 'const ffInfo=')
-const block=[start,'<script>',info,read('client.js'),read('live-ui.js'),read('ster.mjs').replace('export const Ster','const Ster'),read('ster-ui.js'),read('panel.js').replace('/* ster-menu */',()=>read('ster-menu.js')),'</script>',end].join('\n')
+const block=[start,'<script>',info,read('client.js'),read('live-ui.js'),read('ster.mjs').replace('export const Ster','const Ster'),read('ster-ui.js'),tacticsBundle(),read('panel.js').replace('/* ster-menu */',()=>read('ster-menu.js')),'</script>',end].join('\n')
 let after=before.slice(0,before.indexOf(start))+block+before.slice(before.indexOf(end)+end.length)
 const bridgeStart='// ff-live-render-start',bridgeEnd='// ff-live-render-end'
 const bridge=[bridgeStart,read('renderer-bridge.js'),bridgeEnd].join('\n')
