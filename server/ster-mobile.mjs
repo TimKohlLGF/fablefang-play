@@ -5,8 +5,10 @@ import {api,env} from './harness.mjs'
 const {chromium,webkit}=createRequire(import.meta.url)('playwright')
 const engine=process.argv[2]||'chromium'
 const launch=()=> (engine==='webkit'?webkit:chromium).launch(process.env.FF_CHROMIUM&&engine==='chromium'?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}: {})
-const browser=await launch(),rival=await launch()
+const browser=await launch()
+let rival
 const source=readFileSync(new URL('../index.html',import.meta.url)),errors=[]
+const shot=async(p,path)=>{if(engine==='chromium')await p.screenshot({path:'screen-proofs/'+path})}
 const tap=(p,t)=>p.getByText(t,{exact:true}).filter({visible:true}).first().click()
 async function player(w,h,device=browser){
  const p=await device.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true,locale:'nl-NL',serviceWorkers:'block'})
@@ -35,32 +37,42 @@ async function player(w,h,device=browser){
 try{
  mkdirSync('screen-proofs',{recursive:true})
  const a=await player(390,844)
- await a.screenshot({path:'screen-proofs/ster-menu.png'})
+ await shot(a,'ster-menu.png')
  await a.locator('#ffCloud button').filter({hasText:'Wereldkaart'}).click()
  await a.locator('.ffStarRoute .ffNode').first().waitFor()
  assert.equal(await a.locator('.ffStarRoute .ffNode').count(),18)
- await a.screenshot({path:'screen-proofs/ster-map.png'})
+ await shot(a,'ster-map.png')
  await a.locator('.ffStarRoute [data-level="0"]').click()
- await a.screenshot({path:'screen-proofs/ster-level.png'})
+ await shot(a,'ster-level.png')
  await tap(a,'Speel dit level')
  await tap(a,'Pauze');await tap(a,'Oefening stoppen')
  await tap(a,'Sluiten')
  await tap(a,'Sterfang')
  await a.locator('#ffCloud button').filter({hasText:'Team kiezen'}).click()
  assert.equal(await a.locator('[data-star]').count(),25)
- await a.screenshot({path:'screen-proofs/ster-cards.png'})
+ await shot(a,'ster-cards.png')
  await tap(a,'Team bewaren')
- await tap(a,'Offline oefenen')
+ await a.bringToFront();await tap(a,'Offline oefenen')
  const hand=p=>p.locator('#sterHost #hand button')
  await hand(a).first().waitFor()
- await a.waitForFunction(()=>document.querySelector("#sterHost").shadowRoot.querySelector("#clock").textContent.startsWith("2:"))
- await a.screenshot({path:'screen-proofs/ster-offline.png'})
+ try{
+  // WebKit can pause on foreground transitions; resume only if the actual pause dialog is visible.
+  await a.bringToFront()
+  const resume=a.getByText('Verder spelen',{exact:true})
+  if(await resume.isVisible())await resume.click()
+  await a.waitForFunction(()=>document.querySelector('#sterHost')?.shadowRoot.querySelector('#clock').textContent.startsWith('2:'),null,{polling:100,timeout:24000})
+ }catch(e){
+  console.log('Offline clock diagnostics',await a.evaluate(()=>[document.hidden,document.visibilityState,window.ffBackground,document.querySelector('#sterHost')?.shadowRoot.querySelector('section').innerText]))
+  throw e
+ }
+ await shot(a,'ster-offline.png')
  await tap(a,'Links')
  await a.locator('#sterHost button[data-id="16"]').waitFor()
  await tap(a,'Pauze')
  await tap(a,'Vorige zet oefenen')
  await a.locator('#sterHost button[data-id="1"]').waitFor()
  await tap(a,'Pauze');await tap(a,'Oefening stoppen')
+ rival=await launch()
  const b=await player(320,568,rival)
  for(const p of [a,b])await tap(p,'Online 1 tegen 1')
  await tap(a,'Maak Sterfang-kamer')
@@ -69,7 +81,7 @@ try{
  await a.bringToFront()
  for(const p of [a,b])await hand(p).first().waitFor()
  try{
-  await a.waitForFunction(()=>document.querySelector('#sterHost')?.shadowRoot.querySelector('#clock').textContent.startsWith('2:'))
+  await a.waitForFunction(()=>document.querySelector('#sterHost')?.shadowRoot.querySelector('#clock').textContent.startsWith('2:'),null,{polling:100,timeout:24000})
   await a.locator('#sterHost #leaf').tap()
  }catch(e){
   console.log('Sterfang UI state',await a.evaluate(()=>[document.hidden,window.ffBackground,document.querySelector('#sterHost')?.shadowRoot.querySelector('section').innerText,document.querySelector('dialog[open] h2')?.textContent]))
@@ -82,8 +94,8 @@ try{
  await b.mouse.move(card.x+card.width/2,card.y+card.height/2);await b.mouse.down();await b.mouse.move(canvas.x+canvas.width*.8,canvas.y+canvas.height*.63,{steps:10});await b.mouse.up()
  await b.locator('#sterHost button[data-id="16"]').waitFor()
  await a.waitForTimeout(2900)
- await a.screenshot({path:'screen-proofs/ster-online.png'})
- await b.screenshot({path:'screen-proofs/ster-small.png'})
+ await shot(a,'ster-online.png')
+ await shot(b,'ster-small.png')
  await tap(b,'Opgeven');await tap(b,'Ja, opgeven')
  await a.bringToFront()
  await a.getByText('Gewonnen',{exact:true}).waitFor()
@@ -107,4 +119,4 @@ try{
  await a.getByText('Speel dit level',{exact:true}).waitFor()
  assert.deepEqual(errors,[])
  console.log('Sterfang UI OK')
-}finally{await Promise.all([browser.close(),rival.close()])}
+}finally{await Promise.all([browser.close(),rival?.close()])}
