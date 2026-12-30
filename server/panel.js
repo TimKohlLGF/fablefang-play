@@ -186,13 +186,6 @@
  }
  window.ffTacticsMenu=()=>window.ffLandingFight?.()
  window.ffSter=starMenu
- window.addEventListener('load',()=>{
-  const mode=location.hash.slice(1)
-  if(['rush','heroes','cloud'].includes(mode)){
-   history.replaceState(null,'',location.pathname+location.search)
-   window.ffOpenMode(mode==='rush'?'play':mode)
-  }
- },{once:true})
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
   if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')

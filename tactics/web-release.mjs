@@ -12,7 +12,7 @@ if(!html.includes('./manifest.json'))html=html.replace('</head>','<link rel="man
 const registration='<script>if("serviceWorker" in navigator && window.isSecureContext){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}</script>';
 html=html.includes('</body>')?html.replace('</body>',registration+'</body>'):html+registration
 writeFileSync(join(out,'index.html'),html)
-for(const mode of ['rush','heroes','cloud'])writeFileSync(join(out,mode+'.html'),'<meta charset="utf-8"><script>location.replace("./#'+mode+'")</script>')
+for(const mode of ['rush','heroes','cloud'])writeFileSync(join(out,mode+'.html'),'<meta charset="utf-8"><script>location.replace("./")</script>')
 const icon=game.match(/<link rel="apple-touch-icon" href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/)
 if(!icon)throw Error('Missing app icon')
 writeFileSync(join(out,'icon-180.png'),Buffer.from(icon[1],'base64'))
