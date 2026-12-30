@@ -1,5 +1,5 @@
 // The same interface consumes a public server view or a local engine view.
-function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
+function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=null){
  if(document.getElementById('ffTacticsHost'))return
  const T=Tactics,C=T.roster
  const languages=['en-US','de-DE','fr-FR','zh-CN']
@@ -123,7 +123,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
    const meter=el('progress','',boss);meter.max=daily.target;meter.value=daily.total;meter.style.width='100%';meter.setAttribute('aria-label',daily.boss)
   }
  }
- function menu(){nextClassic='';reset('menu');section.className='lobby';controls();section.querySelector('header span').remove();const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');const title=tr('title').split(/[:：]/);const logo=el('h1',title[0].trim(),vista);el('small',title[1].trim(),logo);const total=Object.values(progress).reduce((a,b)=>a+b,0);const metric=el('p',tr('completion'));metric.className='status';const bar=el('progress','',metric);bar.max=144;bar.value=total;bar.setAttribute('aria-label',tr('completion'));el('b',total+'/144 ★',metric);if(client?.classic){
+ function menu(){if(client?.classic){close();return}nextClassic='';reset('menu');section.className='lobby';controls();section.querySelector('header span').remove();const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');const title=tr('title').split(/[:：]/);const logo=el('h1',title[0].trim(),vista);el('small',title[1].trim(),logo);const total=Object.values(progress).reduce((a,b)=>a+b,0);const metric=el('p',tr('completion'));metric.className='status';const bar=el('progress','',metric);bar.max=144;bar.value=total;bar.setAttribute('aria-label',tr('completion'));el('b',total+'/144 ★',metric);if(client?.classic){
    const strip=el('div');strip.className='heritage'
    const heroes=btn('hall',()=>{lineup=client.classic.team();hall()},strip)
    const faces=el('div','',heroes);const roster=client.classic.roster()
@@ -131,7 +131,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
    const star=btn('starClassic',()=>leaveFor('star'),strip);star.prepend(art(C[18]))
    const cloud=btn('network',hub,strip);cloud.prepend(art(C[65]))
   }
-  const m=el('div');m.className='menu';btn('rush',rushIntro,m,'gold');btn('campaign',map,m);btn('offline',()=>training(false),m);btn('online',client?.classic?hub:openOnline,m);btn('deck',()=>deckEditor(saved.slice()),m);btn('beginner',()=>training(true),m);btn('rules',rules,m);btn('classic',()=>{if(confirm(tr('classicNotice')))close()},m);const portraits=[2,8,7,saved[0],17,3];portraits.forEach((id,i)=>{const b=m.children[i+1],label=b.textContent;b.textContent='';el('strong',label,b);const pic=art(C[id]);pic.setAttribute('aria-hidden','true');b.append(pic)});const n=el('small','',section);n.className='voice-warning';syncSound()}
+  const m=el('div');m.className='menu';btn('rush',rushIntro,m,'gold');btn('campaign',map,m);btn('offline',()=>training(false),m);btn('online',client?.classic?hub:openOnline,m);btn('deck',()=>deckEditor(saved.slice()),m);btn('beginner',()=>training(true),m);btn('rules',rules,m);const portraits=[2,8,7,saved[0],17,3];portraits.forEach((id,i)=>{const b=m.children[i+1],label=b.textContent;b.textContent='';el('strong',label,b);const pic=art(C[id]);pic.setAttribute('aria-hidden','true');b.append(pic)});const n=el('small','',section);n.className='voice-warning';syncSound()}
  let trainingMode=false;function training(beginner){trainingMode=beginner;reset('training');controls();el('h1',tr(beginner?'beginner':'offline'));realmArt(region,section);chooseArena(section);el('p',tr('instructions'));if(beginner)el('p',tr('beginnerRules'));btn('begin',()=>start(beginner),section,'gold')}
  let serverAvailable=false,recovery='';
  async function openOnline(){
@@ -555,5 +555,18 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
   }catch(e){msg=tr(e.message==='mana'?'manaError':e.message==='power'?'powerError':e.message==='hero'?'heroError':strings[e.message]?e.message:'connection')}
   finally{busy=false;paint()}
  }
- TacticsArt.ready.catch(()=>{}).then(()=>{if(!closed){if(initial)receive(initial);else if(client?.classic&&location.pathname.endsWith('/cloud.html'))hub();else if(client?.classic&&location.pathname.endsWith('/heroes.html')){lineup=client.classic.team();hall()}else if(location.pathname.endsWith('/rush.html')){syncSound();startRush()}else menu()}})
+ TacticsArt.ready.catch(()=>{}).then(()=>{
+  if(closed)return
+  if(initial){receive(initial);return}
+  syncSound()
+  if(entry==='play'||(!client&&location.pathname.endsWith('/rush.html')))startRush()
+  else if(entry==='rush')rushIntro()
+  else if(entry==='map')map()
+  else if(entry==='train'||entry==='learn')training(entry==='learn')
+  else if(entry==='rules')rules()
+  else if(entry==='deck')deckEditor(saved.slice())
+  else if(entry==='cloud')hub()
+  else if(entry==='heroes'){lineup=client.classic.team();hall()}
+  else menu()
+ })
 }

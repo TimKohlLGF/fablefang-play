@@ -135,8 +135,9 @@ try{
  await page.emulateMedia({reducedMotion:'reduce'})
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
  await page.waitForFunction(()=>typeof window.ffTacticsMenu==='function',{timeout:20000})
- await page.evaluate(()=>window.ffTacticsMenu())
- await page.getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
+ const home=page.locator('#home')
+ await home.getByText('Strijd',{exact:true}).click()
+ await home.getByText('Arena trainen',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await board.waitFor()
  sameArena(offline,await snapshot(),'Arena matches initial offline view')
  }

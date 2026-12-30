@@ -111,7 +111,7 @@ jobs:
           git push origin HEAD:refs/heads/fablefang-tactiek-v4
 
   preview-pages:
-    # Preserve the current classic site. The new build is an explicitly separate preview.
+    # One game, with the original install scope and shared local storage.
     needs: [engine, mobile, pwa]
     if: github.ref == 'refs/heads/fablefang-tactiek-v4'
     runs-on: ubuntu-latest
@@ -123,18 +123,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}realm-tactics/
     steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: main
-          path: classic-source
-          persist-credentials: false
       - run: |
           mkdir -p site/realm-tactics
-          cp classic-source/index.html classic-source/sw.js site/
-          cp -r classic-source/voices site/
-          for f in manifest.json icon-180.png icon-192.png icon-512.png; do
-            if [ -f classic-source/"$f" ]; then cp classic-source/"$f" site/; fi
-          done
+          echo '<!doctype html><meta charset="utf-8"><title>Fablefang</title><script>location.replace("./realm-tactics/"+location.search+location.hash)</script><a href="./realm-tactics/">Fablefang</a>' > site/index.html
+          echo 'self.addEventListener("install",()=>self.skipWaiting());' > site/sw.js
       - uses: actions/download-artifact@v4
         with:
           name: realm-tactics-installable-webapp

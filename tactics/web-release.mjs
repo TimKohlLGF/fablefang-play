@@ -12,14 +12,14 @@ if(!html.includes('./manifest.json'))html=html.replace('</head>','<link rel="man
 const registration='<script>if("serviceWorker" in navigator && window.isSecureContext){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}</script>';
 html=html.includes('</body>')?html.replace('</body>',registration+'</body>'):html+registration
 writeFileSync(join(out,'index.html'),html)
-for(const page of ['rush.html','heroes.html','cloud.html'])writeFileSync(join(out,page),html)
+for(const mode of ['rush','heroes','cloud'])writeFileSync(join(out,mode+'.html'),'<meta charset="utf-8"><script>location.replace("./#'+mode+'")</script>')
 const icon=game.match(/<link rel="apple-touch-icon" href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/)
 if(!icon)throw Error('Missing app icon')
 writeFileSync(join(out,'icon-180.png'),Buffer.from(icon[1],'base64'))
 const iconDir=process.argv[3]
 if(iconDir)for(const n of [192,512])copyFileSync(join(iconDir,'icon-'+n+'.png'),join(out,'icon-'+n+'.png'))
 const icons=[180,...(iconDir?[192,512]:[])].map(n=>({src:'./icon-'+n+'.png',type:'image/png',sizes:n+'x'+n,purpose:'any'}))
-writeFileSync(join(out,'manifest.json'),JSON.stringify({name:'Fablefang: Realm Tactics',short_name:'Fablefang',lang:'en',id:'./',start_url:'./',scope:'./',display:'standalone',orientation:'portrait',background_color:'#071528',theme_color:'#071528',icons}))
+writeFileSync(join(out,'manifest.json'),JSON.stringify({name:'Fablefang',short_name:'Fablefang',lang:'en',id:'./',start_url:'./',scope:'./',display:'standalone',orientation:'portrait',background_color:'#071528',theme_color:'#071528',icons}))
 const names=readdirSync(new URL('voices/',root)).filter(n=>n==='manifest.json'||n.endsWith('.mp3')).sort()
 for(const n of names)copyFileSync(new URL('voices/'+n,root),join(out,'voices',n))
 const files=['./','./index.html','./rush.html','./heroes.html','./cloud.html','./manifest.json',...icons.map(i=>i.src),'./voices/manifest.json',...names.filter(n=>n.endsWith('.mp3')).map(n=>'./voices/'+n)]

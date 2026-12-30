@@ -180,15 +180,24 @@
   login:async value=>{await sync.stop();await client.login(value);code=value.trim();status='uit'},
   create:async()=>{await sync.stop();code=await client.create();status='uit';return code}
  }
- window.ffTacticsMenu=()=>ffTactics(tacticsClient,null,()=>{if(dlg.open)dlg.close()},openCloud)
- window.ffSter=window.ffTacticsMenu
- // New rules are the default only in the v4 development build; the original game remains accessible.
- window.addEventListener('load',()=>{if(window.ffTacticsAutoStart!==false)ffTactics(tacticsClient,null,()=>{if(dlg.open)dlg.close()},openCloud)},{once:true})
+ window.ffOpenMode=mode=>{
+  if(dlg.open)dlg.close()
+  ffTactics(tacticsClient,null,()=>window.ffRefreshLanding?.(),openCloud,mode)
+ }
+ window.ffTacticsMenu=()=>window.ffLandingFight?.()
+ window.ffSter=starMenu
+ window.addEventListener('load',()=>{
+  const mode=location.hash.slice(1)
+  if(['rush','heroes','cloud'].includes(mode)){
+   history.replaceState(null,'',location.pathname+location.search)
+   window.ffOpenMode(mode==='rush'?'play':mode)
+  }
+ },{once:true})
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
   if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')
-  add('Fablefang: Realm Tactics',window.ffTacticsMenu,'gold')
-  add('Slag om de Sterfang · Classic',starMenu)
+  add('Hoofdmenu',()=>{dlg.close();window.ffLandingHome?.()},'gold')
+  add('Slag om de Sterfang',starMenu)
   if(code){
    note('Automatisch opslaan · '+status).id='ffSyncStatus'
    add('Spelstand beheren',()=>compare(),'gold')

@@ -29,6 +29,7 @@ for(const [a,b] of [
  ['function pollGamepad(){\n  try{','function pollGamepad(){\n  if(window.ffLivePlaying)return;\n  try{']
 ]){
  if(!after.includes(b)&&after.includes(a))after=after.replace(a,b)
+ else if(a.startsWith("group('Tegen spelers'")&&after.includes("group('Tegen spelers',[['Sterfang'"))continue
  else if(!after.includes(b))throw Error('Missing renderer integration: '+a)
 }
 after=patchMap(after)
@@ -38,6 +39,17 @@ for(const [a,b] of [
  ['#ffMapClose{margin:4px 0!important;min-height:40px}', '#ffMapClose{margin:4px 0!important;min-height:40px;height:40px;flex:none;transform:none!important;animation:none!important;transition:none!important}']
 ]){
  if(!after.includes(b)){if(!after.includes(a))throw Error('Missing layout anchor '+a);after=after.replace(a,b)}
+}
+// Keep one landing screen in the embedded web and native game.
+if(!after.includes('window.ffOpenMode("rush")')){
+ const anchor="button(main,'Kasteelduel',press('classic'),'gold')"
+ if(!after.includes(anchor))throw Error('Missing battle menu')
+ after=after.replace(anchor,`button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 3D-helden')
+    group('Arena',[['Kasteelduel',press('classic')],['Tactische campagne',()=>window.ffOpenMode('map'),'48 missies'],['Kaartendeck',()=>window.ffOpenMode('deck')],['Arena trainen',()=>window.ffOpenMode('train')],['Eerste gevecht',()=>window.ffOpenMode('learn')],['Arenaregels',()=>window.ffOpenMode('rules')]])`)
+ .replace("['Online duel',()=>window.ffDuel(),'1 tegen 1 of 2 tegen 2']", "['Online spelen',()=>window.ffOpenMode('cloud'),'Duels en clans'],['Online team',()=>window.ffOpenMode('heroes'),'47 helden']")
+ .replace("if(page==='fight'){","if(page==='heroes'){group('Helden',[['Verzameling',press('collection')],['Online team',()=>window.ffOpenMode('heroes')],['Kaartendeck',()=>window.ffOpenMode('deck')],['Smederij',press('ffSmith')]])}else if(page==='fight'){")
+ .replace("['Helden',press('collection'),'cardsArt']","['Helden',()=>render('heroes'),'cardsArt']")
+ .replace("window.ffLandingHome=()=>render('start')","window.ffLandingHome=()=>render('start');window.ffLandingFight=()=>render('fight')")
 }
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
