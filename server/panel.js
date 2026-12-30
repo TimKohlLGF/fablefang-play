@@ -168,7 +168,15 @@
  }
  /* ster-menu */
  const tacticsClient={
-  request:client.request,health:client.health,ready:()=>!!code,
+  request:client.request,health:client.health,capabilities:client.capabilities,
+  classic:{
+   roster:()=>stats.map(([name,cost,hp,attack],id)=>({id,name,cost,hp,attack,art:heroArt(id).src})),
+   team:()=>onlineDeck.slice(),
+   save:(ids,arena)=>{if(ids.length!==8||new Set(ids).size!==8||!ids.every(i=>Number.isInteger(i)&&stats[i]))throw Error('deck')
+    onlineDeck=ids.slice();onlineArena=arena
+    localStorage.setItem('ff.online.loadout.v2',JSON.stringify({deck:onlineDeck,arena:onlineArena}))},
+   star:()=>starMenu(),duel:()=>enter(duel),clan:()=>enter(clan),cloud:()=>openCloud()
+  },ready:()=>!!code,
   login:async value=>{await sync.stop();await client.login(value);code=value.trim();status='uit'},
   create:async()=>{await sync.stop();code=await client.create();status='uit';return code}
  }

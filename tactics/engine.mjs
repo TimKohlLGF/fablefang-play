@@ -258,7 +258,7 @@ function advance(g){
   if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&d(u,v)===1)&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
  }
  cleanup(g)
- if(g.state==='playing'){g.round++;for(const p of g.players)p.mana=Math.min(10,p.mana+(g.rush?(g.round>=21?2:1):(g.round>=10?3:2)))}
+ if(g.state==='playing'){g.round++;for(const p of g.players)p.mana=Math.min(10,p.mana+(g.rush?(g.flux||g.round>=21?2:1):(g.round>=10?3:2)))}
  return g
 }
 export function view(g,s,submitted=[false,false]){
