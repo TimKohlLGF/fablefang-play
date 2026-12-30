@@ -84,4 +84,24 @@ export const regions=[
  ['Goldfen','Goldmoor','Marais doré','金沼'],
  ['Starfall','Sternfall','Chute d’étoiles','星陨之地']
 ]
-export const chapterDeck=n=>decks[(n%6+Math.floor(n/6))%6]
+// Campaign opponents are individually authored by region, with a different formation per chapter.
+// Competitive online presets stay unchanged.
+const realmPools=[
+ [2,3,4,11,15,16,19,21,22,28,35,39,41,42,46,53,54,62,63,64],
+ [3,9,14,16,20,23,27,31,34,36,43,44,49,52,53,54,59,61,62,63],
+ [4,8,10,12,16,21,24,25,26,29,32,33,37,43,48,50,53,55,57,58],
+ [2,6,13,15,17,20,23,30,34,35,36,38,44,49,51,54,59,60,63,64],
+ [3,8,11,16,19,21,22,28,29,30,35,37,39,41,46,47,51,54,58,62],
+ [4,6,10,12,14,18,24,25,27,30,33,34,38,40,43,45,47,53,56,61]
+]
+const leaders=[1,7,65,5,67,66]
+export function chapterDeck(n){
+ if(!Number.isInteger(n)||n<0||n>=48)throw Error('chapter')
+ const r=n<36?Math.floor(n/6):Math.floor((n-36)/2),slot=n<36?n%6:6+(n-36)%2,p=realmPools[r]
+ // A distinct troop, defensive structure and spell mix at every stage; vaults remix the same region.
+ const a=[leaders[r]],chosen=new Set(a);
+ const take=(id)=>{if(!chosen.has(id)){a.push(id);chosen.add(id)}};
+ for(const type of ['troop','building','spell']){const pool=p.filter(id=>roster[id].type===type);take(pool[slot%pool.length])}
+ for(let i=0;a.length<8&&i<p.length;i++)take(p[(slot*3+i*7)%p.length])
+ return a
+}

@@ -167,10 +167,15 @@
   else openCloud()
  }
  /* ster-menu */
- window.ffTacticsMenu=()=>ffTactics(code?client:null,null,openCloud,openCloud)
+ const tacticsClient={
+  request:client.request,health:client.health,ready:()=>!!code,
+  login:async value=>{await sync.stop();await client.login(value);code=value.trim();status='uit'},
+  create:async()=>{await sync.stop();code=await client.create();status='uit';return code}
+ }
+ window.ffTacticsMenu=()=>ffTactics(tacticsClient,null,()=>{if(dlg.open)dlg.close()},openCloud)
  window.ffSter=window.ffTacticsMenu
  // New rules are the default only in the v4 development build; the original game remains accessible.
- window.addEventListener('load',()=>{if(window.ffTacticsAutoStart!==false)ffTactics(code?client:null,null,()=>{if(dlg.open)dlg.close()},openCloud)},{once:true})
+ window.addEventListener('load',()=>{if(window.ffTacticsAutoStart!==false)ffTactics(tacticsClient,null,()=>{if(dlg.open)dlg.close()},openCloud)},{once:true})
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
   if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')
@@ -400,7 +405,7 @@
    const kit=data.room||data.custom?{levels:onlineDeck.map(i=>Math.min(15,profile.lv[i]||1)),gear:onlineDeck.map(i=>Math.min(10,realm.up?.lv?.[i]||1))}:{}
    return duel(await client.request('queue','POST',{...data,...kit,live:true,liveVersion:2,intro:true,deck:onlineDeck,arena:onlineArena}))
   }
-  if(g.liveVersion===4&&(g.state==='playing'||g.state==='finished'||g.state==='waiting')){revision++;clearTimeout(poll);ffTactics(client,g,openCloud,openCloud);return}
+  if(g.liveVersion===4&&(g.state==='playing'||g.state==='finished'||g.state==='waiting')){revision++;clearTimeout(poll);ffTactics(tacticsClient,g,openCloud,openCloud);return}
   if(g.live&&(g.state==='playing'||g.state==='finished')){
    revision++;clearTimeout(poll)
    if(g.liveVersion===3){sterPlay(client,g,g.arena>=3?()=>showRoute(g.arena-3):starMenu);return}

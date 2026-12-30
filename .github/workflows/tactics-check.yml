@@ -54,8 +54,37 @@ jobs:
           path: tactics-*.png
           retention-days: 7
           if-no-files-found: warn
+  pwa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: TimKohlLGF/TimKohlLGF.github.io
+          ref: main
+          path: root-icons
+          sparse-checkout: |
+            icon-192.png
+            icon-512.png
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node server/embed.mjs && node tactics/web-release.mjs web-release root-icons
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tactics/pwa-test.mjs web-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-tactics-installable-webapp
+          path: web-release
+          retention-days: 14
   sync-generated:
-    needs: [engine, mobile]
+    needs: [engine, mobile, pwa]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/fablefang-tactiek-v4'
     permissions:
@@ -80,3 +109,38 @@ jobs:
           git add index.html
           git commit -m "Sync tested Realm Tactics game asset"
           git push origin HEAD:refs/heads/fablefang-tactiek-v4
+
+  preview-pages:
+    # Preserve the current classic site. The new build is an explicitly separate preview.
+    needs: [engine, mobile, pwa]
+    if: github.ref == 'refs/heads/fablefang-tactiek-v4'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}realm-tactics/
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          path: classic-source
+          persist-credentials: false
+      - run: |
+          mkdir -p site/realm-tactics
+          cp classic-source/index.html classic-source/sw.js site/
+          cp -r classic-source/voices site/
+          for f in manifest.json icon-180.png icon-192.png icon-512.png; do
+            if [ -f classic-source/"$f" ]; then cp classic-source/"$f" site/; fi
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-tactics-installable-webapp
+          path: site/realm-tactics
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deployment

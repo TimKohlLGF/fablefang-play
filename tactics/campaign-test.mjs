@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
-import {roster} from './cards.mjs'
+import {roster,chapterDeck} from './cards.mjs'
+import {Tactics} from './engine.mjs'
 const read=n=>readFileSync(new URL(n,import.meta.url),'utf8')
 const ctx=vm.createContext({})
 const campaign=vm.runInContext(read('campaign.js')+'\nCampaign',ctx);
@@ -24,4 +25,5 @@ for(let i=0;i<48;i++){assert.equal(campaign.score(i,fake),3);assert.equal(campai
 assert.equal(campaign.score(1,{...fake,units:fake.units.slice(0,2)}),1)
 assert.equal(campaign.score(5,{...fake,reason:'crowns'}),2)
 assert.equal(roster.length-1,67)
+const formations=Array.from({length:48},(_,i)=>chapterDeck(i));assert(formations.every(d=>Tactics.validDeck(d)));assert.equal(new Set(formations.map(d=>d.slice().sort((a,b)=>a-b).join(','))).size,48);
 console.log('PASS: 48 distinct chapter/vault stories, four locale variants, 48 mission scores, 67 cards and all three original art atlases')

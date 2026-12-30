@@ -51,7 +51,11 @@ function ffClient(origin){
    return {version,updated,profile:JSON.parse(new TextDecoder().decode(plain))}
   }catch{throw Object.assign(Error('Deze code opent de kopie niet. Controleer je herstelcode.'),{status:400})}
  }
- return {request,login,create,upload,read,clear}
+ async function health(){
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
+  try{const response=await fetch(origin+'/health',{signal:ctrl.signal,credentials:'omit',cache:'no-store',redirect:'error'});if(!response.ok)return false;const result=await response.json();return Array.isArray(result.features)&&result.features.includes('realm-tactics-v4')}catch{return false}finally{clearTimeout(timer)}
+ }
+ return {request,login,create,upload,read,clear,health}
 }
 
 // Preserve the last acknowledged version across reconnects. A conflict always
