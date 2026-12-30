@@ -129,7 +129,7 @@
   const b=Ster.boards[g.arena],i=b.index,p=g.players[s],winner=g.crowns[s]>g.crowns[1-s]
   if(g.practice||g.custom||!chapterOpen(i))return 'Oefenduel · geen sterren\n'
   if(!winner)return 'Volgende poging · '+mission(i)+'\n'
-  const bonus=b.vault?g.crowns[1-s]<2:[!g.crowns[1-s],g.crowns[s]>=2,!g.extra,g.hp[s]>1650,p.damage[0]>0&&p.damage[2]>0,g.hp[1]===0][i%6]
+  const bonus=b.vault?g.crowns[1-s]<2:[!g.crowns[1-s],g.crowns[s]>=2,!g.extra,g.hp[s]>1650,p.damage[0]>0&&p.damage[2]>0,g.hp[1-s]===0][i%6]
   const n=1+Number(bonus)+Number(p.loss<=168)
   const record=starPath()
   if(record[i]<n){record[i]=n;realm.ster=record;save()}

@@ -4,11 +4,12 @@ import assert from 'node:assert/strict'
 import {api,env} from './harness.mjs'
 const {chromium,webkit}=createRequire(import.meta.url)('playwright')
 const engine=process.argv[2]||'chromium'
-const browser=await (engine==='webkit'?webkit:chromium).launch(process.env.FF_CHROMIUM&&engine==='chromium'?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}: {})
+const launch=()=> (engine==='webkit'?webkit:chromium).launch(process.env.FF_CHROMIUM&&engine==='chromium'?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}: {})
+const browser=await launch(),rival=await launch()
 const source=readFileSync(new URL('../index.html',import.meta.url)),errors=[]
 const tap=(p,t)=>p.getByText(t,{exact:true}).filter({visible:true}).first().click()
-async function player(w,h){
- const p=await browser.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true,locale:'nl-NL',serviceWorkers:'block'})
+async function player(w,h,device=browser){
+ const p=await device.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true,locale:'nl-NL',serviceWorkers:'block'})
  p.setDefaultTimeout(16000)
  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)})
  await p.route('**/*',async r=>{
@@ -60,13 +61,13 @@ try{
  await tap(a,'Vorige zet oefenen')
  await a.locator('#sterHost button[data-id="1"]').waitFor()
  await tap(a,'Pauze');await tap(a,'Oefening stoppen')
- const b=await player(320,568)
+ const b=await player(320,568,rival)
  for(const p of [a,b])await tap(p,'Online 1 tegen 1')
  await tap(a,'Maak Sterfang-kamer')
  const code=(await a.locator('#ffCloud p').filter({hasText:'Kamercode'}).first().textContent()).match(/[A-F0-9]{10}/)[0]
  await b.locator('#ffCloud input').fill(code);await tap(b,'Sluit aan')
- for(const p of [a,b])await hand(p).first().waitFor()
  await a.bringToFront()
+ for(const p of [a,b])await hand(p).first().waitFor()
  try{
   await a.waitForFunction(()=>document.querySelector('#sterHost')?.shadowRoot.querySelector('#clock').textContent.startsWith('2:'))
   await a.locator('#sterHost #leaf').tap()
@@ -106,4 +107,4 @@ try{
  await a.getByText('Speel dit level',{exact:true}).waitFor()
  assert.deepEqual(errors,[])
  console.log('Sterfang UI OK')
-}finally{await browser.close()}
+}finally{await Promise.all([browser.close(),rival.close()])}

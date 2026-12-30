@@ -149,11 +149,3 @@ try{
  console.log('Interactive training completed, no card overlaps or battle controls on home screen')
  assert.deepEqual(errors,[])
 } finally {await browser.close()}
-
-console.log(engine, 'Testing live duel and mirrored spell placement')
-// Exercise both modes even if an earlier test fails.
-const failures=[]
-for(const test of ['./ster-mobile.mjs','./live-mobile.mjs']){
- try{await import(test)}catch(e){console.error(test,e);failures.push(e)}
-}
-if(failures.length)throw new AggregateError(failures,'Mobile duel tests failed')

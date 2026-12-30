@@ -31,6 +31,13 @@ for(const [a,b] of [
  else if(!after.includes(b))throw Error('Missing renderer integration: '+a)
 }
 after=patchMap(after)
+for(const [a,b] of [
+ ['if(live||window.ffLivePlaying||pointer||now-rendered>=50)','if(!window.ffSterActive&&(live||window.ffLivePlaying||pointer||now-rendered>=50))'],
+ ['.ffPortraitMap .ffMagicScroll{min-height:0;max-height:none!important}', '.ffPortraitMap .ffMagicScroll{min-height:0;height:0!important;flex:1 1 0!important;max-height:none!important}'],
+ ['#ffMapClose{margin:4px 0!important;min-height:40px}', '#ffMapClose{margin:4px 0!important;min-height:40px;height:40px;flex:none;transform:none!important;animation:none!important;transition:none!important}']
+]){
+ if(!after.includes(b)){if(!after.includes(a))throw Error('Missing layout anchor '+a);after=after.replace(a,b)}
+}
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
 }else writeFileSync(root,after)

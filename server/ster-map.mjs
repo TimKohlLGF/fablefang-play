@@ -45,5 +45,19 @@ export function patchMap(html){
           layer.appendChild(marker)
         }
       })`)
+ edit('if(typeof panel==="function") panel("worldmap", html);',`if(typeof panel==="function") panel("worldmap", html);
+    const closeMap=document.getElementById("ffMapClose")
+    if(closeMap)closeMap.onclick=()=>dlg.close()`)
+ edit("layer.style.height=mapScroll.querySelector('img').offsetHeight+'px';",`const height=mapScroll.querySelector('img').offsetHeight+'px';
+        if(layer.style.height!==height)layer.style.height=height;`)
+ edit('var t0 = performance.now();\n    function frame(){\n      if (!sky.isConnected) { if(skyObserver)skyObserver.disconnect(); return; }\n      paintBands(sky, (performance.now() - t0) / 1000);\n      requestAnimationFrame(frame);\n    }',`var t0=performance.now(),nextFrame=0;
+    function frame(now){
+      if(!dlg.open||!sky.isConnected){if(skyObserver)skyObserver.disconnect();sky.remove();return}
+      if(!document.hidden&&now>=nextFrame){
+        paintBands(sky,motion?(now-t0)/1000:0);
+        nextFrame=now+50;
+      }
+      requestAnimationFrame(frame);
+    }`)
  return html.slice(0,begin)+map+html.slice(end)
 }

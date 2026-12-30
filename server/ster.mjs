@@ -305,35 +305,81 @@ function step(g){
 }
 // Local rival uses only its own hand and visible positions.
 function bot(g,s=1){
- const p=g.players[s],t=g.tick
- if(t<12||t<(p.consider||0)||t<(boards[g.arena].pace||0))return
+ const p=g.players[s],t=g.tick,b=boards[g.arena]
+ if(t<12||t<(p.consider||0)||t<(b.pace||0))return
  p.consider=t+12
- const danger=g.units.filter(u=>u.s!==s&&troop(u)&&rel(s,u.y)<17).sort((a,b)=>rel(s,a.y)-rel(s,b.y))[0]
- const front=danger&&(rel(s,danger.y)<10||p.seq%3===0)?danger:null
- const bases=g.units.filter(u=>fixed(u)&&u.s!==s&&u.h&&!u.core).sort((a,b)=>a.h-b.h)
- const aim=bases[0]||g.units.find(u=>u.core&&u.s!==s)
- const friend=g.units.find(u=>troop(u)&&u.s===s&&u.h<u.max*.7)
- const options=[]
+ const own=g.units.filter(u=>u.s===s&&u.h),enemy=g.units.filter(u=>u.s!==s&&u.h&&!(u.hidden>t)),troops=enemy.filter(troop)
+ const threats=troops.filter(u=>rel(s,u.y)<17).sort((a,b)=>rel(s,a.y)-rel(s,b.y))
+ const front=threats[0],urgent=front&&rel(s,front.y)<11
+ const liveBeacons=enemy.filter(v=>fixed(v)&&!v.core).sort((a,b)=>a.h-b.h||a.x-b.x)
+ const aim=liveBeacons[0]||enemy.find(u=>u.core)
+ if(!aim)return
+ const friendly=own.filter(troop),wounded=friendly.filter(u=>u.max-u.h>=45)
+ const options=[],yOf=y=>clamp(Math.round(y),1,13)
+ const push=(id,x,y,score,leaf=false)=>options.push({score,x:clamp(Math.round(x),1,17),y:rel(s,y),leaf,id,match:g.match,seq:p.seq+1})
+ const resource=p.m/56
+ const attackLane=lane(aim.x)
  for(const id of p.deck.slice(0,4)){
   const c=cards[id]
   if(c.cost*56>p.m)continue
-  let x=front?lane(front.x):aim.x,y=front?clamp(Math.round(rel(s,front.y))-3,3,12):13
-  let score=c.cost+(c.mask==='B'?4:0)
   if(c.type==='S'){
-   const v=id===18?friend:front||([16,19].includes(id)?aim:null)
-   if(!v)continue
-   x=clamp(Math.round(v.x),1,17);y=Math.round(rel(s,v.y));score=v===aim?(aim.h<=c.dmg/5?30:0):5
-  }else if(c.type==='B'){
-   if(id!==23&&!front&&p.m<500)continue
-   if(id===23){x=aim.x;y=13}else y=Math.min(11,y)
-  }else if(front)score+=c.mask==='B'?-4:c.mask.includes(front.type==='L'?'L':'G')?4:0
-  else if(p.seq%3===2&&c.type==='G')x=9
-  options.push({score,x,y:rel(s,y),leaf:x===9,id,match:g.match,seq:p.seq+1})
+   const targets=id===18?wounded:enemy
+   for(const v of targets){
+    if(id===17&&!troop(v)&&fixed(v)||id===20&&!troop(v))continue
+    const site={x:Math.round(v.x),y:Math.round(v.y)}
+    const hits=targets.filter(w=>dist(site,w)<=c.r)
+    let score=0
+    for(const w of hits){
+     if(id===18)score+=Math.min(w.max-w.h,220)/55
+     else if(id===17&&troop(w))score+=rel(s,w.y)<11?1.6:0.6
+     else if(id===20&&troop(w))score+=rel(s,w.y)<11?1.8:0.7
+     else if(c.dmg&&fixed(w))score+=w.h<=c.dmg/5?30:(resource>8?1.2:.1)
+     else if(c.dmg)score+=Math.min(w.h,c.dmg)/110+(w.h<=c.dmg?2.8:0)
+    }
+    if(id===17&&!friendly.some(w=>dist(w,v)<5))score*=.25
+    if(id===18&&hits.length<2&&v.max-v.h<150)score*=.4
+    if(score>=2.6||resource>=9&&score>0)push(id,site.x,rel(s,site.y),score+1-c.cost*.25)
+   }
+   continue
+  }
+  if(c.type==='B'){
+   if(id===23){
+    push(id,attackLane,13,resource>=6?7:2)
+   }else if(id===24){
+    const path=urgent?lane(front.x):attackLane
+    push(id,path,10,5.4)
+   }else if(id===25){
+    for(const w of wounded.filter(w=>rel(s,w.y)<=14))push(id,lane(w.x),yOf(rel(s,w.y)-.8),5+wounded.length*.3)
+   }else if(front&&(id!==22||threats.some(v=>v.type==='L'))){
+    push(id,lane(front.x),yOf(rel(s,front.y)-3),urgent?8:4)
+   }
+   continue
+  }
+  // Support an advancing tank, or spend spare mana on the threatened lane.
+  if(front){
+   const laneX=lane(front.x),can=c.mask.includes(front.type==='L'?'L':'G')
+   let score=can?5+Number(urgent)*2+c.dmg/c.delay/100:0
+   if((id===4||id===7)&&threats.filter(v=>dist(front,v)<2.5).length>1)score+=3
+   if(id===13&&front.mask==='B')score-=2
+   if(can)push(id,laneX,yOf(rel(s,front.y)-Math.max(1.3,Math.min(4,c.r-0.8))),score-c.cost*.22)
+  }
+  const main=friendly.filter(v=>v.max>=650&&rel(s,v.y)<18).sort((a,b)=>rel(s,b.y)-rel(s,a.y))[0]
+  if(main&&id!==main.id&&(id===8||c.r>=3)&&rel(s,main.y)>4)push(id,lane(main.x),yOf(rel(s,main.y)-2.5),6.5+Number(id===8)*1.5)
+  const attackScore=(c.mask==='B'?7.5:5)+Number(id===12||id===14)*.9-c.cost*.18
+  if(c.mask==='B'&&c.hp>=1000)push(id,attackLane,9,attackScore)
+  else push(id,attackLane,13,attackScore)
+  if(p.seq%3===2&&c.type==='G'&&tide(g)===attackLane)push(id,9,13,attackScore+.2,true)
+  if(c.cost<=2&&p.m>=480)push(id,attackLane===3?15:3,13,6)
  }
+ if(!urgent&&resource<4.2)return
+ if(b.index<6&&p.seq>=1&&t<p.last+Math.max(80,210-b.index*20))return
  for(const o of options.sort((a,b)=>b.score-a.score)){
-  if(!front&&p.m<340&&o.score<10)continue
-  if(boards[g.arena].index<6&&p.seq>=1&&t<p.last+Math.max(80,210-boards[g.arena].index*20))continue
-  if(!place(g,s,o)){p.consider=t+(boards[g.arena].pace||28);break}
+  const spell=cards[o.id].type==='S'
+  const alternatives=spell?[[0,0]]:[[0,0],[1,0],[-1,0],[0,2],[0,-2],[2,0],[-2,0],[0,-3]]
+  for(const [dx,dy] of alternatives){
+   const x=o.x+dx,y=rel(s,rel(s,o.y)+dy)
+   if(!place(g,s,{...o,x,y})){p.consider=t+(b.pace||28);return}
+  }
  }
 }
 return {boards,bot,cards,decks,valid,start,make,place,view,advance,tide,rel,lane,spots}

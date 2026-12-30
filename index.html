@@ -2277,7 +2277,7 @@ async function start(){
  mix=Math.min(1,acc*60)
  }else{mix=1;acc=0}
  if(!dlg.open&&!frozen)clock+=dt
- if(live||window.ffLivePlaying||pointer||now-rendered>=50){draw(clock);rendered=now}
+ if(!window.ffSterActive&&(live||window.ffLivePlaying||pointer||now-rendered>=50)){draw(clock);rendered=now}
  requestAnimationFrame(frame)
  }
  requestAnimationFrame(frame)
@@ -5893,6 +5893,8 @@ window.showProgressMap=function(bookIndex,sterMode=false){
     html += '<button type="button" class="gold" id="ffMapClose" style="margin-top:10px">Sluiten</button>';
 
     if(typeof panel==="function") panel("worldmap", html);
+    const closeMap=document.getElementById("ffMapClose")
+    if(closeMap)closeMap.onclick=()=>dlg.close()
 
     var switchBook=document.getElementById('ffSwitchBook');
     switchBook.disabled=!offset&&(sterMode?!window.ffStarRoute.unlocked(18):cur<18);
@@ -6024,7 +6026,8 @@ window.showProgressMap=function(bookIndex,sterMode=false){
         }
       }
       function fitNodes(){
-        layer.style.height=mapScroll.querySelector('img').offsetHeight+'px';
+        const height=mapScroll.querySelector('img').offsetHeight+'px';
+        if(layer.style.height!==height)layer.style.height=height;
       }
       fitNodes();
       var here=layer.querySelector('.current');
@@ -7870,10 +7873,13 @@ if (!window.ReactNativeWebView && location.pathname==='/spel/' && 'serviceWorker
     }
     scroll.addEventListener("scroll", region, {passive:true});
     region();
-    var t0 = performance.now();
-    function frame(){
-      if (!sky.isConnected) { if(skyObserver)skyObserver.disconnect(); return; }
-      paintBands(sky, (performance.now() - t0) / 1000);
+    var t0=performance.now(),nextFrame=0;
+    function frame(now){
+      if(!dlg.open||!sky.isConnected){if(skyObserver)skyObserver.disconnect();sky.remove();return}
+      if(!document.hidden&&now>=nextFrame){
+        paintBands(sky,motion?(now-t0)/1000:0);
+        nextFrame=now+50;
+      }
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
@@ -8280,8 +8286,8 @@ if(dlg) dlg.addEventListener("close", function(){
 dialog:has(.ffPortraitMap){width:min(96vw,660px)!important;height:92dvh!important;max-height:92dvh!important;padding:8px!important;overflow:hidden!important}
 dialog:has(.ffPortraitMap) .dlgBar{display:none!important}
 dialog .ffPortraitMap{height:calc(100% - 55px)!important;min-height:0}
-.ffPortraitMap .ffMagicScroll{min-height:0;max-height:none!important}
-#ffMapClose{margin:4px 0!important;min-height:40px}
+.ffPortraitMap .ffMagicScroll{min-height:0;height:0!important;flex:1 1 0!important;max-height:none!important}
+#ffMapClose{margin:4px 0!important;min-height:40px;height:40px;flex:none;transform:none!important;animation:none!important;transition:none!important}
 .ffPortraitMap .ffMagicLeg{font:600 12px system-ui;padding:7px;flex:none}
 .ffPortraitMap .ffBoss .ffNodeCore{background:radial-gradient(#a74246,#4c1528);border-color:#ffbe72;color:white}
 .ffBoss:before{content:'♛';position:absolute;top:-18px;left:-9px;color:#ffda69;font-size:23px;z-index:2;text-shadow:0 2px 3px black}
@@ -9149,35 +9155,81 @@ function step(g){
 }
 // Local rival uses only its own hand and visible positions.
 function bot(g,s=1){
- const p=g.players[s],t=g.tick
- if(t<12||t<(p.consider||0)||t<(boards[g.arena].pace||0))return
+ const p=g.players[s],t=g.tick,b=boards[g.arena]
+ if(t<12||t<(p.consider||0)||t<(b.pace||0))return
  p.consider=t+12
- const danger=g.units.filter(u=>u.s!==s&&troop(u)&&rel(s,u.y)<17).sort((a,b)=>rel(s,a.y)-rel(s,b.y))[0]
- const front=danger&&(rel(s,danger.y)<10||p.seq%3===0)?danger:null
- const bases=g.units.filter(u=>fixed(u)&&u.s!==s&&u.h&&!u.core).sort((a,b)=>a.h-b.h)
- const aim=bases[0]||g.units.find(u=>u.core&&u.s!==s)
- const friend=g.units.find(u=>troop(u)&&u.s===s&&u.h<u.max*.7)
- const options=[]
+ const own=g.units.filter(u=>u.s===s&&u.h),enemy=g.units.filter(u=>u.s!==s&&u.h&&!(u.hidden>t)),troops=enemy.filter(troop)
+ const threats=troops.filter(u=>rel(s,u.y)<17).sort((a,b)=>rel(s,a.y)-rel(s,b.y))
+ const front=threats[0],urgent=front&&rel(s,front.y)<11
+ const liveBeacons=enemy.filter(v=>fixed(v)&&!v.core).sort((a,b)=>a.h-b.h||a.x-b.x)
+ const aim=liveBeacons[0]||enemy.find(u=>u.core)
+ if(!aim)return
+ const friendly=own.filter(troop),wounded=friendly.filter(u=>u.max-u.h>=45)
+ const options=[],yOf=y=>clamp(Math.round(y),1,13)
+ const push=(id,x,y,score,leaf=false)=>options.push({score,x:clamp(Math.round(x),1,17),y:rel(s,y),leaf,id,match:g.match,seq:p.seq+1})
+ const resource=p.m/56
+ const attackLane=lane(aim.x)
  for(const id of p.deck.slice(0,4)){
   const c=cards[id]
   if(c.cost*56>p.m)continue
-  let x=front?lane(front.x):aim.x,y=front?clamp(Math.round(rel(s,front.y))-3,3,12):13
-  let score=c.cost+(c.mask==='B'?4:0)
   if(c.type==='S'){
-   const v=id===18?friend:front||([16,19].includes(id)?aim:null)
-   if(!v)continue
-   x=clamp(Math.round(v.x),1,17);y=Math.round(rel(s,v.y));score=v===aim?(aim.h<=c.dmg/5?30:0):5
-  }else if(c.type==='B'){
-   if(id!==23&&!front&&p.m<500)continue
-   if(id===23){x=aim.x;y=13}else y=Math.min(11,y)
-  }else if(front)score+=c.mask==='B'?-4:c.mask.includes(front.type==='L'?'L':'G')?4:0
-  else if(p.seq%3===2&&c.type==='G')x=9
-  options.push({score,x,y:rel(s,y),leaf:x===9,id,match:g.match,seq:p.seq+1})
+   const targets=id===18?wounded:enemy
+   for(const v of targets){
+    if(id===17&&!troop(v)&&fixed(v)||id===20&&!troop(v))continue
+    const site={x:Math.round(v.x),y:Math.round(v.y)}
+    const hits=targets.filter(w=>dist(site,w)<=c.r)
+    let score=0
+    for(const w of hits){
+     if(id===18)score+=Math.min(w.max-w.h,220)/55
+     else if(id===17&&troop(w))score+=rel(s,w.y)<11?1.6:0.6
+     else if(id===20&&troop(w))score+=rel(s,w.y)<11?1.8:0.7
+     else if(c.dmg&&fixed(w))score+=w.h<=c.dmg/5?30:(resource>8?1.2:.1)
+     else if(c.dmg)score+=Math.min(w.h,c.dmg)/110+(w.h<=c.dmg?2.8:0)
+    }
+    if(id===17&&!friendly.some(w=>dist(w,v)<5))score*=.25
+    if(id===18&&hits.length<2&&v.max-v.h<150)score*=.4
+    if(score>=2.6||resource>=9&&score>0)push(id,site.x,rel(s,site.y),score+1-c.cost*.25)
+   }
+   continue
+  }
+  if(c.type==='B'){
+   if(id===23){
+    push(id,attackLane,13,resource>=6?7:2)
+   }else if(id===24){
+    const path=urgent?lane(front.x):attackLane
+    push(id,path,10,5.4)
+   }else if(id===25){
+    for(const w of wounded.filter(w=>rel(s,w.y)<=14))push(id,lane(w.x),yOf(rel(s,w.y)-.8),5+wounded.length*.3)
+   }else if(front&&(id!==22||threats.some(v=>v.type==='L'))){
+    push(id,lane(front.x),yOf(rel(s,front.y)-3),urgent?8:4)
+   }
+   continue
+  }
+  // Support an advancing tank, or spend spare mana on the threatened lane.
+  if(front){
+   const laneX=lane(front.x),can=c.mask.includes(front.type==='L'?'L':'G')
+   let score=can?5+Number(urgent)*2+c.dmg/c.delay/100:0
+   if((id===4||id===7)&&threats.filter(v=>dist(front,v)<2.5).length>1)score+=3
+   if(id===13&&front.mask==='B')score-=2
+   if(can)push(id,laneX,yOf(rel(s,front.y)-Math.max(1.3,Math.min(4,c.r-0.8))),score-c.cost*.22)
+  }
+  const main=friendly.filter(v=>v.max>=650&&rel(s,v.y)<18).sort((a,b)=>rel(s,b.y)-rel(s,a.y))[0]
+  if(main&&id!==main.id&&(id===8||c.r>=3)&&rel(s,main.y)>4)push(id,lane(main.x),yOf(rel(s,main.y)-2.5),6.5+Number(id===8)*1.5)
+  const attackScore=(c.mask==='B'?7.5:5)+Number(id===12||id===14)*.9-c.cost*.18
+  if(c.mask==='B'&&c.hp>=1000)push(id,attackLane,9,attackScore)
+  else push(id,attackLane,13,attackScore)
+  if(p.seq%3===2&&c.type==='G'&&tide(g)===attackLane)push(id,9,13,attackScore+.2,true)
+  if(c.cost<=2&&p.m>=480)push(id,attackLane===3?15:3,13,6)
  }
+ if(!urgent&&resource<4.2)return
+ if(b.index<6&&p.seq>=1&&t<p.last+Math.max(80,210-b.index*20))return
  for(const o of options.sort((a,b)=>b.score-a.score)){
-  if(!front&&p.m<340&&o.score<10)continue
-  if(boards[g.arena].index<6&&p.seq>=1&&t<p.last+Math.max(80,210-boards[g.arena].index*20))continue
-  if(!place(g,s,o)){p.consider=t+(boards[g.arena].pace||28);break}
+  const spell=cards[o.id].type==='S'
+  const alternatives=spell?[[0,0]]:[[0,0],[1,0],[-1,0],[0,2],[0,-2],[2,0],[-2,0],[0,-3]]
+  for(const [dx,dy] of alternatives){
+   const x=o.x+dx,y=rel(s,rel(s,o.y)+dy)
+   if(!place(g,s,{...o,x,y})){p.consider=t+(b.pace||28);return}
+  }
  }
 }
 return {boards,bot,cards,decks,valid,start,make,place,view,advance,tide,rel,lane,spots}
@@ -9244,9 +9296,9 @@ function sterPlay(client,initial,exit){
  <nav><button id="leaf">Recht</button><button id="depth">Voor</button><button>Links</button><button>Midden</button><button>Rechts</button></nav>
  <div id="hand"></div><div id="energy"><b id="num"></b><div id="mana"><div id="bar"></div></div><b id="flow"></b></div>
  <div id="modal" hidden><article></article></div></section>`
- dlg.close();document.body.append(host);window.ffLivePlaying=true
+ dlg.close();document.body.append(host);window.ffLivePlaying=true;window.ffSterActive=true
  const $s=q=>root.querySelector(q),cv=$s('canvas'),ctx=cv.getContext('2d'),modal=$s('#modal')
- let g=initial,chosen=0,leaf=false,depth=0,hover=null,drag=null,stopped=false,paused=false,done=false,busy=false,frame,poll,key='',message='',msgEnd=0,last=performance.now(),sample=last,base=g.sim,preview,checkpoint,elapsed=g.sim,fxNumber=0,moving=false,request=0,finishing=false
+ let g=initial,chosen=0,leaf=false,depth=0,hover=null,drag=null,stopped=false,paused=false,done=false,busy=false,frame,poll,key='',message='',msgEnd=0,last=performance.now(),sample=last,base=g.sim,preview,checkpoint,elapsed=g.sim,fxNumber=0,moving=false,request=0,finishing=false,predictedEnd=false
  const me=()=>g.players[s],card=()=>C[me().deck[chosen]],now=()=>performance.now()
  const x=v=>v*40,y=v=>(30-S.rel(s,v))*40
  const colors=['#46ceff','#ff685d'],color=i=>colors[i===s?0:1]
@@ -9258,7 +9310,7 @@ function sterPlay(client,initial,exit){
   items.forEach(([text,fn],i)=>{const b=document.createElement('button');b.textContent=text;if(!i)b.className='on';b.onclick=fn;a.append(b)})
  }
  function close(){
-  stopped=true;clearTimeout(poll);cancelAnimationFrame(frame);host.remove();window.ffLivePlaying=false
+  stopped=true;clearTimeout(poll);cancelAnimationFrame(frame);host.remove();window.ffLivePlaying=false;window.ffSterActive=false
   window.removeEventListener('ffbackground',wake);document.removeEventListener('visibilitychange',wake);window.removeEventListener('ffforeground',wake)
   exit()
  }
@@ -9315,23 +9367,24 @@ function sterPlay(client,initial,exit){
  async function sync(move){
   if(stopped||done||finishing||moving||busy&&!move||document.hidden||window.ffBackground)return
   const serial=++request,sent=now()
-  moving=!!move;busy=true;clearTimeout(poll)
+  moving=!!move;busy=true;clearTimeout(poll);let retry=1500
   try{
    const next=await client.request(move?'move':'duel',move?'POST':'GET',move)
    if(stopped||serial!==request)return
    if(next.match!==g.match||next.liveVersion!==3){close();return}
-   g=next;base=g.sim;sample=now()-Math.min(300,(now()-sent)/2)
+   g=next;predictedEnd=false;base=g.sim;sample=now()-Math.min(300,(now()-sent)/2)
    if(g.state==='finished')result()
-  }catch(e){if(serial===request)say(e.message+(move?'':' · Herverbinden…'))}
+  }catch(e){if(serial===request){say(e.message+(move?'':' · Herverbinden…'));if(e.status===429)retry=5000}}
   finally{
    if(serial!==request)return
    moving=false;busy=false;preview=null
-   if(!done&&!stopped)poll=setTimeout(()=>sync(),1250)
+   if(!done&&!stopped)poll=setTimeout(()=>sync(),retry)
   }
  }
  function send(v){
   if(!v||paused||done||!modal.hidden)return
   if(g.tick<0)return say('Wacht op de start')
+  if(online&&predictedEnd)return say('Uitslag ophalen…')
   if(busy&&moving)return say('Zet onderweg…')
   const d={...v,match:g.match,id:card().id,seq:me().seq+1,leaf}
   const before=clone(g)
@@ -9511,7 +9564,7 @@ function sterPlay(client,initial,exit){
  function loop(ts){
   if(stopped||done)return
   if(!paused&&!window.ffBackground&&!document.hidden){
-   if(online&&g.hp.every(Boolean)&&(!g.extra||g.crowns[0]===g.crowns[1]))S.advance(g,base+Math.min(2200,ts-sample))
+   if(online&&!predictedEnd)predictedEnd=S.advance(g,base+Math.min(2800,ts-sample))
    else if(!online){
     elapsed+=Math.max(0,Math.min(250,ts-last))
     while(g.sim+50<=elapsed){
@@ -9825,7 +9878,7 @@ function sterPlay(client,initial,exit){
   const b=Ster.boards[g.arena],i=b.index,p=g.players[s],winner=g.crowns[s]>g.crowns[1-s]
   if(g.practice||g.custom||!chapterOpen(i))return 'Oefenduel · geen sterren\n'
   if(!winner)return 'Volgende poging · '+mission(i)+'\n'
-  const bonus=b.vault?g.crowns[1-s]<2:[!g.crowns[1-s],g.crowns[s]>=2,!g.extra,g.hp[s]>1650,p.damage[0]>0&&p.damage[2]>0,g.hp[1]===0][i%6]
+  const bonus=b.vault?g.crowns[1-s]<2:[!g.crowns[1-s],g.crowns[s]>=2,!g.extra,g.hp[s]>1650,p.damage[0]>0&&p.damage[2]>0,g.hp[1-s]===0][i%6]
   const n=1+Number(bonus)+Number(p.loss<=168)
   const record=starPath()
   if(record[i]<n){record[i]=n;realm.ster=record;save()}

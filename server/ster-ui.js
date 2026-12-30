@@ -60,9 +60,9 @@ function sterPlay(client,initial,exit){
  <nav><button id="leaf">Recht</button><button id="depth">Voor</button><button>Links</button><button>Midden</button><button>Rechts</button></nav>
  <div id="hand"></div><div id="energy"><b id="num"></b><div id="mana"><div id="bar"></div></div><b id="flow"></b></div>
  <div id="modal" hidden><article></article></div></section>`
- dlg.close();document.body.append(host);window.ffLivePlaying=true
+ dlg.close();document.body.append(host);window.ffLivePlaying=true;window.ffSterActive=true
  const $s=q=>root.querySelector(q),cv=$s('canvas'),ctx=cv.getContext('2d'),modal=$s('#modal')
- let g=initial,chosen=0,leaf=false,depth=0,hover=null,drag=null,stopped=false,paused=false,done=false,busy=false,frame,poll,key='',message='',msgEnd=0,last=performance.now(),sample=last,base=g.sim,preview,checkpoint,elapsed=g.sim,fxNumber=0,moving=false,request=0,finishing=false
+ let g=initial,chosen=0,leaf=false,depth=0,hover=null,drag=null,stopped=false,paused=false,done=false,busy=false,frame,poll,key='',message='',msgEnd=0,last=performance.now(),sample=last,base=g.sim,preview,checkpoint,elapsed=g.sim,fxNumber=0,moving=false,request=0,finishing=false,predictedEnd=false
  const me=()=>g.players[s],card=()=>C[me().deck[chosen]],now=()=>performance.now()
  const x=v=>v*40,y=v=>(30-S.rel(s,v))*40
  const colors=['#46ceff','#ff685d'],color=i=>colors[i===s?0:1]
@@ -74,7 +74,7 @@ function sterPlay(client,initial,exit){
   items.forEach(([text,fn],i)=>{const b=document.createElement('button');b.textContent=text;if(!i)b.className='on';b.onclick=fn;a.append(b)})
  }
  function close(){
-  stopped=true;clearTimeout(poll);cancelAnimationFrame(frame);host.remove();window.ffLivePlaying=false
+  stopped=true;clearTimeout(poll);cancelAnimationFrame(frame);host.remove();window.ffLivePlaying=false;window.ffSterActive=false
   window.removeEventListener('ffbackground',wake);document.removeEventListener('visibilitychange',wake);window.removeEventListener('ffforeground',wake)
   exit()
  }
@@ -131,23 +131,24 @@ function sterPlay(client,initial,exit){
  async function sync(move){
   if(stopped||done||finishing||moving||busy&&!move||document.hidden||window.ffBackground)return
   const serial=++request,sent=now()
-  moving=!!move;busy=true;clearTimeout(poll)
+  moving=!!move;busy=true;clearTimeout(poll);let retry=1500
   try{
    const next=await client.request(move?'move':'duel',move?'POST':'GET',move)
    if(stopped||serial!==request)return
    if(next.match!==g.match||next.liveVersion!==3){close();return}
-   g=next;base=g.sim;sample=now()-Math.min(300,(now()-sent)/2)
+   g=next;predictedEnd=false;base=g.sim;sample=now()-Math.min(300,(now()-sent)/2)
    if(g.state==='finished')result()
-  }catch(e){if(serial===request)say(e.message+(move?'':' · Herverbinden…'))}
+  }catch(e){if(serial===request){say(e.message+(move?'':' · Herverbinden…'));if(e.status===429)retry=5000}}
   finally{
    if(serial!==request)return
    moving=false;busy=false;preview=null
-   if(!done&&!stopped)poll=setTimeout(()=>sync(),1250)
+   if(!done&&!stopped)poll=setTimeout(()=>sync(),retry)
   }
  }
  function send(v){
   if(!v||paused||done||!modal.hidden)return
   if(g.tick<0)return say('Wacht op de start')
+  if(online&&predictedEnd)return say('Uitslag ophalen…')
   if(busy&&moving)return say('Zet onderweg…')
   const d={...v,match:g.match,id:card().id,seq:me().seq+1,leaf}
   const before=clone(g)
@@ -327,7 +328,7 @@ function sterPlay(client,initial,exit){
  function loop(ts){
   if(stopped||done)return
   if(!paused&&!window.ffBackground&&!document.hidden){
-   if(online&&g.hp.every(Boolean)&&(!g.extra||g.crowns[0]===g.crowns[1]))S.advance(g,base+Math.min(2200,ts-sample))
+   if(online&&!predictedEnd)predictedEnd=S.advance(g,base+Math.min(2800,ts-sample))
    else if(!online){
     elapsed+=Math.max(0,Math.min(250,ts-last))
     while(g.sim+50<=elapsed){

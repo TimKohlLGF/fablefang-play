@@ -3,14 +3,14 @@ on:
   workflow_dispatch:
   push:
     branches: [spelcontrole-dec-2026]
-    paths: [index.html, tests/preview-webkit.mjs, tests/WebKitSmoke.swift, server/mobile.mjs, server/screens.mjs, server/stage.mjs, server/offline.js, server/offline-test.mjs, .github/workflows/game-check.yml]
+    paths: [index.html, tests/preview-webkit.mjs, tests/ster-parity.mjs, tests/WebKitSmoke.swift, server/mobile.mjs, server/live-mobile.mjs, server/ster-*.mjs, server/screens.mjs, server/stage.mjs, server/offline.js, server/offline-test.mjs, .github/workflows/game-check.yml]
 permissions:
   contents: read
 jobs:
   game:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +27,17 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - if: matrix.browser == 'webkit'
         run: node tests/preview-webkit.mjs
-      - run: node server/mobile.mjs ${{ matrix.browser }}
+      - name: Sterfang campaign and online match
+        run: node server/ster-mobile.mjs ${{ matrix.browser }}
+      - name: Same illustrated arena offline and online
+        if: '!cancelled()'
+        run: node tests/ster-parity.mjs ${{ matrix.browser }}
+      - name: Classic game and screen layouts
+        if: '!cancelled()'
+        run: node server/mobile.mjs ${{ matrix.browser }}
+      - name: Classic live duel
+        if: '!cancelled()'
+        run: node server/live-mobile.mjs ${{ matrix.browser }}
       - if: matrix.browser == 'chromium'
         run: node server/stage.mjs && node server/offline-test.mjs
       - if: matrix.browser == 'chromium'
