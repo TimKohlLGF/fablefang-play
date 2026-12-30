@@ -169,6 +169,8 @@
  /* ster-menu */
  window.ffTacticsMenu=()=>ffTactics(code?client:null,null,openCloud,openCloud)
  window.ffSter=window.ffTacticsMenu
+ // New rules are the default only in the v4 development build; the original game remains accessible.
+ window.addEventListener('load',()=>{if(window.ffTacticsAutoStart!==false)ffTactics(code?client:null,null,()=>{if(dlg.open)dlg.close()},openCloud)},{once:true})
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
   if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')
