@@ -91,6 +91,7 @@ try{
  await page.getByRole('button',{name:'Pause',exact:true}).waitFor()
  await page.screenshot({path:'tactics-rush-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
+ await page.emulateMedia({reducedMotion:'no-preference'});await page.goto(url+'/rush.html');await page.locator('.rush .board canvas').waitFor();assert.equal(await page.getByRole('button',{name:'Pass',exact:true}).count(),0);await page.waitForTimeout(1400);await page.screenshot({path:'tactics-bridge-'+process.argv[2]+'.png'});assert.deepEqual(failures,[])
  // Sample actual moving portraits and projectile trails with motion enabled.
  await page.emulateMedia({reducedMotion:'no-preference'})
  await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor()
