@@ -7066,7 +7066,7 @@ if (firstBoot()) {
     if(Number.isInteger(profile.meta.starterId)){ov.remove();startMandatoryTutorial(heroMeta(profile.meta.starterId));}
     else showExpectations(ov);
   } else
-  setTimeout(showWelcomeChest, 1600);
+  window.ffClaimWelcome=()=>{if(!profile.meta?.welcomeLoot&&!profile.meta?.welcomeDone&&!document.getElementById("ffWelcome"))showWelcomeChest()};
 } else {
   try { localStorage.setItem("ff.firstBoot", "1"); localStorage.setItem(WELCOME_KEY, "1"); } catch(e) {}
 }
@@ -8393,7 +8393,7 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
   page=next
   const m=Meta.ensureMeta(),e=eventState(),slots=m.slots||[]
   const ready=slots.filter(s=>s&&s.state==='ready').length
-  const key=[page,profile.xp,profile.coins,realm.gems,current(),storyFinished(),e.day,e.count,e.claimed,ready,slots.filter(Boolean).length,m.clanName,$('#taskText').textContent,$('#ffBell')?.textContent,$('#ffSoundBtn')?.textContent].join('|')
+  const key=[page,!!window.ffClaimWelcome,!!profile.meta?.welcomeLoot,!!profile.meta?.welcomeDone,profile.xp,profile.coins,realm.gems,current(),storyFinished(),e.day,e.count,e.claimed,ready,slots.filter(Boolean).length,m.clanName,$('#taskText').textContent,$('#ffBell')?.textContent,$('#ffSoundBtn')?.textContent].join('|')
   if(last===key)return
   last=key
   main.classList.remove('stack')
@@ -8429,6 +8429,7 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
    el(title,'h1','Fablefang')
    el(title,'small',current()<18?'DE BRIEF VAN MORGEN':'DE VERLOREN DAG')
    el(main,'div',null,'space')
+   if(window.ffClaimWelcome&&!profile.meta?.welcomeLoot&&!profile.meta?.welcomeDone)button(main,'Open je sterrenkist',window.ffClaimWelcome,'gold','Je eerste legendarische held')
    const story=button(main,null,campaign,'story')
    const pic=el(story,'img');pic.src=$('#storyArt').src;pic.alt=''
    const words=el(story,'div')
@@ -8439,16 +8440,17 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
    button(play,'Wereldkaart',()=>window.showProgressMap())
    button(main,e.title,eventsPanel,'event',e.claimed?'Dagprijs ontvangen · Bekijk je clan':e.count>=e.goal?'Dagprijs ophalen':'Vandaag · '+e.count+' / '+e.goal)
    const nav=el(main,'nav')
-   for(const [label,action,id] of [['Helden',press('collection'),'cardsArt'],['Clan',Meta.clan,'cupArt'],['Meer',()=>render('more'),'questArt']]){
+   for(const [label,action,id] of [['Helden',()=>render('heroes'),'cardsArt'],['Clan',Meta.clan,'cupArt'],['Meer',()=>render('more'),'questArt']]){
     const b=button(nav,null,action)
     const img=el(b,'img');img.src=$('#'+id).src;img.alt=''
     el(b,'span',label)
    }
   }else{
    button(main,'‹ Hoofdmenu',()=>render('start'),'back')
-   if(page==='fight'){
-    button(main,'Kasteelduel',press('classic'),'gold')
-    group('Tegen spelers',[['Sterfang',()=>window.ffSter(),'Offline of online'],['Online duel',()=>window.ffDuel(),'1 tegen 1 of 2 tegen 2'],['Clanbaas',Meta.raid,'Samen of alleen']])
+   if(page==='heroes'){group('Helden',[['Verzameling',press('collection')],['Online team',()=>window.ffOpenMode('heroes')],['Kaartendeck',()=>window.ffOpenMode('deck')],['Smederij',press('ffSmith')]])}else if(page==='fight'){
+    button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 3D-helden')
+    group('Arena',[['Kasteelduel',press('classic')],['Tactische campagne',()=>window.ffOpenMode('map'),'48 missies'],['Kaartendeck',()=>window.ffOpenMode('deck')],['Arena trainen',()=>window.ffOpenMode('train')],['Eerste gevecht',()=>window.ffOpenMode('learn')],['Arenaregels',()=>window.ffOpenMode('rules')]])
+    group('Tegen spelers',[['Sterfang',()=>window.ffSter(),'Offline of online'],['Online spelen',()=>window.ffOpenMode('cloud'),'Duels en clans'],['Online team',()=>window.ffOpenMode('heroes'),'47 helden'],['Clanbaas',Meta.raid,'Samen of alleen']])
     group('Uitdagingen',[['Kristalsprint',press('rush')],['Weekuitdaging',press('draft')],['Oefenen',press('practiceDoor')],['Spelschool',schoolMenu]])
    }else{
     group('Mijn avontuur',[[ready?'Kist openen':'Kisten',Meta.chests,slots.filter(Boolean).length+' van 4 plekken bezet'],['Markt',press('store')],[$('#taskText').textContent,missions],['Trofeeën',press('pathBtn'),profile.cups+' trofeeën'],['Smederij',press('ffSmith')],['Verhalenboek',press('ffTales')],['Seizoenspas',()=>window.showBattlePass()],['Spelschool',schoolMenu]])
@@ -8462,7 +8464,7 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
   if(change){home.scrollTop=0;main.querySelector('button')?.focus({preventScroll:true})}
  }
  window.ffRefreshLanding=()=>render()
- window.ffLandingHome=()=>render('start')
+ window.ffLandingHome=()=>render('start');window.ffLandingFight=()=>render('fight')
  if(art)render()
  setInterval(()=>{if(!home.hidden&&!dlg.open&&art)render()},1500)
 })()
@@ -10395,18 +10397,18 @@ const Campaign=(()=>{
 
 // Complete interface strings for campaign, settings, feedback and online status.
 const TacticsExtraStrings={
- hall:['Classic heroes','Klassische Helden','Héros classiques','经典英雄'],
+ hall:['Heroes','Helden','Héros','英雄'],
  starClassic:['Sterfang','Sterfang','Sterfang','星牙之战'],
  network:['Cloudflare','Cloudflare','Cloudflare','Cloudflare'],
  saveFail:['Could not save this team.','Team konnte nicht gespeichert werden.','Enregistrement impossible.','无法保存队伍。'],
- classicTeam:['Classic online team. Remove one hero before adding another.','Klassisches Online-Team. Erst einen Helden entfernen.','Équipe classique en ligne. Retire un héros avant de le remplacer.','经典在线队伍。请先移除一名英雄再替换。'],
+ classicTeam:['Online team. Remove one hero before adding another.','Online-Team. Erst einen Helden entfernen.','Équipe en ligne. Retire un héros avant de le remplacer.','经典在线队伍。请先移除一名英雄再替换。'],
  resetTeam:['Undo changes','Zurücksetzen','Annuler les modifications','撤销修改'],
- liveClassic:['Classic live · 1v1, 2v2 & private rooms','Live · 1v1, 2v2 und Privaträume','Direct · 1 contre 1, 2 contre 2 et salons privés','经典实时对战 · 1v1、2v2 和私人房间'],
+ liveClassic:['Live · 1v1, 2v2 & private rooms','Live · 1v1, 2v2 und Privaträume','Direct · 1 contre 1, 2 contre 2 et salons privés','经典实时对战 · 1v1、2v2 和私人房间'],
  clanBoss:['Clans & daily boss','Clans und Tagesboss','Clans et boss du jour','公会与每日首领'],
- cloudSave:['Account & Classic backup','Konto und Classic-Sicherung','Compte et sauvegarde classique','账号和经典模式备份'],
+ cloudSave:['Account & adventure backup','Konto und Abenteuersicherung','Compte et sauvegarde de l’aventure','账号和经典模式备份'],
  tactical:['Realm Tactics · turn-based','Reichstaktik · rundenbasiert','Tactique des royaumes · au tour par tour','王国战术 · 回合制'],
  retryCloud:['Refresh server status','Serverstatus aktualisieren','Actualiser le statut','刷新服务器状态'],
- connected:['Test server connected · Classic menus are in Dutch.','Testserver verbunden · Classic-Menüs auf Niederländisch.','Serveur de test connecté · menus classiques en néerlandais.','已连接测试服务器 · 经典菜单为荷兰语。'],
+ connected:['Test server connected · Adventure menus are in Dutch.','Testserver verbunden · Abenteuer-Menüs auf Niederländisch.','Serveur de test connecté · menus aventure en néerlandais.','已连接测试服务器 · 经典菜单为荷兰语。'],
  mode:['Game mode','Spielmodus','Mode de jeu','游戏模式'],
  flux:['Aether storm','Äthersturm','Tempête d’éther','以太风暴'],
  draftRush:['Mystery deck','Zufallsdeck','Deck surprise','随机卡组'],
@@ -10578,7 +10580,7 @@ const BattleRig=(()=>{
 })()
 
 // The same interface consumes a public server view or a local engine view.
-function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
+function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=null){
  if(document.getElementById('ffTacticsHost'))return
  const T=Tactics,C=T.roster
  const languages=['en-US','de-DE','fr-FR','zh-CN']
@@ -10702,7 +10704,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
    const meter=el('progress','',boss);meter.max=daily.target;meter.value=daily.total;meter.style.width='100%';meter.setAttribute('aria-label',daily.boss)
   }
  }
- function menu(){nextClassic='';reset('menu');section.className='lobby';controls();section.querySelector('header span').remove();const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');const title=tr('title').split(/[:：]/);const logo=el('h1',title[0].trim(),vista);el('small',title[1].trim(),logo);const total=Object.values(progress).reduce((a,b)=>a+b,0);const metric=el('p',tr('completion'));metric.className='status';const bar=el('progress','',metric);bar.max=144;bar.value=total;bar.setAttribute('aria-label',tr('completion'));el('b',total+'/144 ★',metric);if(client?.classic){
+ function menu(){if(client?.classic){close();return}nextClassic='';reset('menu');section.className='lobby';controls();section.querySelector('header span').remove();const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');const title=tr('title').split(/[:：]/);const logo=el('h1',title[0].trim(),vista);el('small',title[1].trim(),logo);const total=Object.values(progress).reduce((a,b)=>a+b,0);const metric=el('p',tr('completion'));metric.className='status';const bar=el('progress','',metric);bar.max=144;bar.value=total;bar.setAttribute('aria-label',tr('completion'));el('b',total+'/144 ★',metric);if(client?.classic){
    const strip=el('div');strip.className='heritage'
    const heroes=btn('hall',()=>{lineup=client.classic.team();hall()},strip)
    const faces=el('div','',heroes);const roster=client.classic.roster()
@@ -10710,7 +10712,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
    const star=btn('starClassic',()=>leaveFor('star'),strip);star.prepend(art(C[18]))
    const cloud=btn('network',hub,strip);cloud.prepend(art(C[65]))
   }
-  const m=el('div');m.className='menu';btn('rush',rushIntro,m,'gold');btn('campaign',map,m);btn('offline',()=>training(false),m);btn('online',client?.classic?hub:openOnline,m);btn('deck',()=>deckEditor(saved.slice()),m);btn('beginner',()=>training(true),m);btn('rules',rules,m);btn('classic',()=>{if(confirm(tr('classicNotice')))close()},m);const portraits=[2,8,7,saved[0],17,3];portraits.forEach((id,i)=>{const b=m.children[i+1],label=b.textContent;b.textContent='';el('strong',label,b);const pic=art(C[id]);pic.setAttribute('aria-hidden','true');b.append(pic)});const n=el('small','',section);n.className='voice-warning';syncSound()}
+  const m=el('div');m.className='menu';btn('rush',rushIntro,m,'gold');btn('campaign',map,m);btn('offline',()=>training(false),m);btn('online',client?.classic?hub:openOnline,m);btn('deck',()=>deckEditor(saved.slice()),m);btn('beginner',()=>training(true),m);btn('rules',rules,m);const portraits=[2,8,7,saved[0],17,3];portraits.forEach((id,i)=>{const b=m.children[i+1],label=b.textContent;b.textContent='';el('strong',label,b);const pic=art(C[id]);pic.setAttribute('aria-hidden','true');b.append(pic)});const n=el('small','',section);n.className='voice-warning';syncSound()}
  let trainingMode=false;function training(beginner){trainingMode=beginner;reset('training');controls();el('h1',tr(beginner?'beginner':'offline'));realmArt(region,section);chooseArena(section);el('p',tr('instructions'));if(beginner)el('p',tr('beginnerRules'));btn('begin',()=>start(beginner),section,'gold')}
  let serverAvailable=false,recovery='';
  async function openOnline(){
@@ -11134,7 +11136,20 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
   }catch(e){msg=tr(e.message==='mana'?'manaError':e.message==='power'?'powerError':e.message==='hero'?'heroError':strings[e.message]?e.message:'connection')}
   finally{busy=false;paint()}
  }
- TacticsArt.ready.catch(()=>{}).then(()=>{if(!closed){if(initial)receive(initial);else if(client?.classic&&location.pathname.endsWith('/cloud.html'))hub();else if(client?.classic&&location.pathname.endsWith('/heroes.html')){lineup=client.classic.team();hall()}else if(location.pathname.endsWith('/rush.html')){syncSound();startRush()}else menu()}})
+ TacticsArt.ready.catch(()=>{}).then(()=>{
+  if(closed)return
+  if(initial){receive(initial);return}
+  syncSound()
+  if(entry==='play'||(!client&&location.pathname.endsWith('/rush.html')))startRush()
+  else if(entry==='rush')rushIntro()
+  else if(entry==='map')map()
+  else if(entry==='train'||entry==='learn')training(entry==='learn')
+  else if(entry==='rules')rules()
+  else if(entry==='deck')deckEditor(saved.slice())
+  else if(entry==='cloud')hub()
+  else if(entry==='heroes'){lineup=client.classic.team();hall()}
+  else menu()
+ })
 }
 
 ;(function(){
@@ -11461,15 +11476,17 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
   login:async value=>{await sync.stop();await client.login(value);code=value.trim();status='uit'},
   create:async()=>{await sync.stop();code=await client.create();status='uit';return code}
  }
- window.ffTacticsMenu=()=>ffTactics(tacticsClient,null,()=>{if(dlg.open)dlg.close()},openCloud)
- window.ffSter=window.ffTacticsMenu
- // New rules are the default only in the v4 development build; the original game remains accessible.
- window.addEventListener('load',()=>{if(window.ffTacticsAutoStart!==false)ffTactics(tacticsClient,null,()=>{if(dlg.open)dlg.close()},openCloud)},{once:true})
+ window.ffOpenMode=mode=>{
+  if(dlg.open)dlg.close()
+  ffTactics(tacticsClient,null,()=>window.ffRefreshLanding?.(),openCloud,mode)
+ }
+ window.ffTacticsMenu=()=>window.ffLandingFight?.()
+ window.ffSter=starMenu
  function openCloud(){
   screen('Speler en cloud','Testserver · lokaal spelen kan zonder account.')
   if(code&&pendingLevel!==null)add('Verder met Sterfang · '+(pendingLevel+1),()=>{const i=pendingLevel;pendingLevel=null;return starOnline(i+3)},'gold')
-  add('Fablefang: Realm Tactics',window.ffTacticsMenu,'gold')
-  add('Slag om de Sterfang · Classic',starMenu)
+  add('Hoofdmenu',()=>{dlg.close();window.ffLandingHome?.()},'gold')
+  add('Slag om de Sterfang',starMenu)
   if(code){
    note('Automatisch opslaan · '+status).id='ffSyncStatus'
    add('Spelstand beheren',()=>compare(),'gold')
