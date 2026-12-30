@@ -47,3 +47,26 @@ window.ffOnlinePresentation={
  inspect(){return {towers:towers.map(t=>({...t})),crowns:crowns.slice(),bubbles:bubbles.slice()}},
  end(){window.ffStopVoice?.();$('#ffOnlineIntro')?.remove();$('#arena').querySelectorAll('.talk,.banner').forEach(n=>n.remove());towers=[];crowns=[0,0];bubbles=[];fallen=[];impacts=[];pick=null;cool=[0,0,0];box.style.display='none'}
 }
+
+// Realm Tactics shares the existing original game audio, with independent mute.
+let ffTacticsPreviousAudio=null;
+window.ffTacticsAudio=function(enabled){
+ if(enabled===null){if(ffTacticsPreviousAudio!==null){mode2=ffTacticsPreviousAudio;ffTacticsPreviousAudio=null;vol()}return}
+ if(ffTacticsPreviousAudio===null)ffTacticsPreviousAudio=mode2;
+ mode2=enabled?0:2;
+ if(enabled)wake();
+ vol();
+};
+window.ffTacticsSound=function(kind){
+ if(mode2>=2||window.ffBackground)return;
+ wake();
+ switch(kind){
+  case 'select':sfx.tap();break;
+  case 'deploy':sfx.deploy(1);break;
+  case 'attack':sfx.hit();break;
+  case 'spell':sfx.spell(2);break;
+  case 'destroy':sfx.crown();break;
+  case 'win':sfx.win();break;
+  case 'lose':sfx.lose();break;
+ }
+};

@@ -4,7 +4,8 @@ const read=n=>readFileSync(new URL(n,import.meta.url),'utf8')
 export function bundle(){
  const cards=read('cards.mjs').replace(/^export /gm,'')
  const engine=read('engine.mjs').replace(/^import .*\n/gm,'').replace(/^export \{.*\}\n/gm,'').replace(/^export /gm,'')
- return ['const Tactics=(()=>{',cards,engine,'return Tactics})()',read('ui.js')].join('\n')
+ const sources=['realms','troops','remaining'].map(n=>'data:image/webp;base64,'+readFileSync(new URL('art/'+n+'.webp',import.meta.url)).toString('base64'))
+ return ['const Tactics=(()=>{',cards,engine,'return Tactics})()',read('campaign.js'),read('strings-extra.js'),'const ART_DATA='+JSON.stringify(sources)+';',read('art.js'),read('ui.js')].join('\n')
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const target=process.argv[2]||'tactics-preview.html'

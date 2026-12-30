@@ -59,6 +59,7 @@ export function validate(g,s,o){
  if(g.state!=='playing'||![0,1].includes(s)||!o||o.round!==g.round||!Array.isArray(o.cards)||o.cards.length>(g.beginner?1:2))return 'order'
  const used=new Set(),spots=new Set();let cost=0
  for(const a of o.cards){
+  if(!a||typeof a!=='object'||Array.isArray(a))return 'card';
   const c=roster[a.id],p=a
   if(!c||!hand(g,s).includes(a.id)||used.has(a.id)||!inside(p.x,p.y))return 'card'
   used.add(a.id);cost+=c.cost
@@ -68,7 +69,7 @@ export function validate(g,s,o){
    spots.add(k)
    if(c.hero&&allies(g,s).some(u=>u.id===c.id))return 'hero'
   }else if(c.effect==='copy'&&!at(g,p).some(u=>u.side===s&&troop(u)&&!roster[u.id].hero))return 'target'
-  if(a.fallback!==undefined&&(!inside(a.fallback.x,a.fallback.y)||d(a,a.fallback)!==1))return 'placement'
+  if(a.fallback!==undefined&&(!a.fallback||!inside(a.fallback.x,a.fallback.y)||d(a,a.fallback)!==1))return 'placement'
  }
  if(cost>g.players[s].mana)return 'mana'
  if(o.power){
@@ -210,9 +211,7 @@ function movement(g,orders){
  const lists=[0,1].map(s=>allies(g,s).filter(u=>troop(u)&&u.born<g.round&&!u.root&&!u.freeze).sort((a,b)=>bySide(s,a,b)))
  for(let i=0;i<Math.max(lists[0].length,lists[1].length);i++)for(const s of [init,1-init]){
   const u=lists[s][i];if(!u)continue
-  const from=cell(u.x,u.y)
-  for(let k=0;k<u.speed+u.speedBoost;k++)if(!step(u))break
-  if(d(from,u))event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})
+  for(let k=0;k<u.speed+u.speedBoost;k++){const from=cell(u.x,u.y);if(!step(u))break;event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})}
  }
 }
 function attack(g,orders){
