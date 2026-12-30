@@ -99,3 +99,29 @@ for(let r=0;r<6;r++){
  for(let i=0;i<19;i++){T.pulse(g);hits+=g.events.filter(e=>e.melee).length;moves+=g.events.filter(e=>e.type==='move').length}
  assert(moves>=2&&hits>=1);assert.equal(g.round,1)
 }
+
+// Rush paths may bend diagonally, but may never clip the river bank.
+{
+ let diagonals=0
+ for(let r=0;r<6;r++){
+  const g=T.make(T.decks[r],T.decks[(r+1)%6],r,801+r)
+  T.openRush(g)
+  const replay=JSON.parse(JSON.stringify(g))
+  for(let n=0;n<720&&g.state==='playing';n++){
+   T.pulse(g);T.pulse(replay)
+   assert.deepEqual(g.events,replay.events)
+   for(const e of g.events.filter(e=>e.type==='move')){
+    const u=g.units.find(v=>v.uid===e.uid)
+    if(!u||u.air||u.cross)continue
+    if(e.from.x!==e.to.x&&e.from.y!==e.to.y){
+     diagonals++
+     assert(e.from.y!==5&&e.to.y!==5)
+    }
+    if(e.to.y===5)assert([1,5].includes(e.to.x))
+   }
+  }
+  assert.equal(g.state,'finished');assert.deepEqual(g,replay)
+ }
+ assert(diagonals>0)
+ console.log('PASS: diagonal Rush movement, bridge restrictions and six deterministic replays',diagonals)
+}

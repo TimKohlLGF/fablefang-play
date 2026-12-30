@@ -52,7 +52,7 @@ function traversable(g,u,p){
  if(!inside(p.x,p.y)||(!u.air&&!u.cross&&river(p)))return false
  return !at(g,p).some(v=>v.uid!==u.uid&&(u.air?v.air:ground(v)))
 }
-function relocate(g,u,p){if(!traversable(g,u,p))return false;u.x=p.x;u.y=p.y;return true}
+function relocate(g,u,p){if(!traversable(g,u,p))return false;if(g.rush){delete u.travelFrom;delete u.stepAt}u.x=p.x;u.y=p.y;return true}
 const targets=(g,u)=>enemies(g,u.side).filter(v=>u.target==='T'?structure(v):u.target==='L'?v.air:u.target==='A'||!v.air)
 function ordered(g,u,a,priority){return a.slice().sort((v,w)=>d(u,v)-d(u,w)||(v.uid===priority?-1:w.uid===priority?1:bySide(u.side,v,w)))}
 export function validate(g,s,o){
@@ -188,19 +188,48 @@ function deploy(g,orders){
   cycle(g,v.s,v.id);spawn(g,roster[v.id],v.s,p);event(g,'deploy',{side:v.s,id:v.id,x:p.x,y:p.y})
  }
 }
+// Rush reserves the destination for pathfinding but resolves weapon reach
+// against the interpolated position, including while crossing a bridge.
+function rushPosition(u,now){
+ if(!u.travelFrom||now>=u.stepAt)return u
+ const t=Math.max(0,(now-u.departed)/(u.stepAt-u.departed))
+ return {x:u.travelFrom.x+(u.x-u.travelFrom.x)*t,y:u.travelFrom.y+(u.y-u.travelFrom.y)*t}
+}
+function rushRadius(range){return range+(range===1?.42:.12)}
+function rushReach(a,b,range){
+ return Math.hypot(a.x-b.x,a.y-b.y)<=rushRadius(range)
+}
+function rushSteps(g,u,p){
+ const steps=neighbors(p)
+ for(const dx of [-1,1])for(const dy of [-1,1]){
+  if(traversable(g,u,cell(p.x+dx,p.y))&&traversable(g,u,cell(p.x,p.y+dy)))
+   steps.push(cell(p.x+dx,p.y+dy))
+ }
+ return steps
+}
 function movement(g,orders,now=null){
  const init=initiative(g)
  function step(u){
   const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
-  if(ts.some(t=>d(u,t)<=u.range))return false
+  if(!ts.length)return false
+  const inRange=(p,t)=>now===null?d(p,t)<=u.range:rushReach(p,t,u.range)
+  if(ts.some(t=>inRange(u,t)||now!==null&&inRange(u,rushPosition(t,now))))return false
   // Breadth-first search to a legal attack tile. Nearest reachable attack tile wins;
   // tie: preferred target, target Manhattan distance, mirrored coordinates.
   const queue=[{x:u.x,y:u.y,first:null,depth:0}],seen=new Set([u.x+','+u.y]);let best=null
   for(let i=0;i<queue.length;i++){
    const p=queue[i];if(best&&p.depth>best.depth)break
-   const target=ts.find(t=>d(p,t)<=u.range)
+   const target=ts.find(t=>inRange(p,t))
    if(p.first&&target){const rank=ts.indexOf(target);if(!best||rank<best.rank)best={...p,rank};continue}
-   for(const v of neighbors(p).sort((a,b)=>bySide(u.side,a,b))){
+   const steps=now===null?neighbors(p):rushSteps(g,u,p)
+   for(const v of steps.sort((a,b)=>{
+    if(now!==null&&ts[0]){
+     const score=v=>Math.hypot(v.x-ts[0].x,v.y-ts[0].y)+.45*Math.hypot(v.x-p.x,v.y-p.y)
+     const delta=score(a)-score(b)
+     if(delta)return delta
+    }
+    return bySide(u.side,a,b)
+   })){
     const k=v.x+','+v.y
     if(!seen.has(k)&&traversable(g,u,v)){seen.add(k);queue.push({...v,first:p.first||v,depth:p.depth+1})}
    }
@@ -211,7 +240,10 @@ function movement(g,orders,now=null){
  const lists=[0,1].map(s=>allies(g,s).filter(u=>troop(u)&&(now===null?u.born<g.round:(u.stepAt||0)<=now)&&!u.root&&!u.freeze).sort((a,b)=>bySide(s,a,b)))
  for(let i=0;i<Math.max(lists[0].length,lists[1].length);i++)for(const s of [init,1-init]){
   const u=lists[s][i];if(!u)continue
-  for(let k=0;k<(now===null?u.speed+u.speedBoost:1);k++){const from=cell(u.x,u.y);if(!step(u))break;if(now!==null)u.stepAt=now+Math.round(20/Math.max(1,u.speed+u.speedBoost));event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})}
+  for(let k=0;k<(now===null?u.speed+u.speedBoost:1);k++){const from=cell(u.x,u.y);if(!step(u))break;if(now!==null){
+   u.travelFrom=from;u.departed=now
+   u.stepAt=now+Math.round(16*Math.hypot(u.x-from.x,u.y-from.y)/Math.max(1,u.speed+u.speedBoost))
+  }event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})}
  }
 }
 function attack(g,orders,now=null){
@@ -219,9 +251,9 @@ function attack(g,orders,now=null){
  for(const u of active(g)){
   if(now!==null&&Math.max(u.hitAt||0,u.stepAt||0)>now)continue
   if(!u.dmg||!u.awake||u.freeze||u.silence)continue
-  const v=ordered(g,u,targets(g,u).filter(v=>d(u,v)<=u.range),orders[u.side].priority?.[u.uid])[0]
+  const v=ordered(g,u,targets(g,u).filter(v=>now===null?d(u,v)<=u.range:rushReach(u,rushPosition(v,now),u.range)),orders[u.side].priority?.[u.uid])[0]
   if(!v)continue
-  if(now!==null)u.hitAt=now+20
+  if(now!==null)u.hitAt=now+(structure(u)?16:u.speed>=3?13:u.speed===2?15:18)
   const n=u.dmg+u.boost
   const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&d(v,w)===1)]:[v]
   for(const t of affected)hits.set(t.uid,(hits.get(t.uid)||0)+n)
@@ -355,4 +387,4 @@ function openRush(g){
  }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
-export const Tactics={openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+export const Tactics={rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

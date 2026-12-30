@@ -101,6 +101,23 @@ try{
  await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled().then(ok=>assert(ok,'Held hero drag survived resource refresh'))
  await page.waitForTimeout(300);await page.screenshot({path:'tactics-hero-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
+ // Run the deployed hero match to completion, then replay its inputs.
+ const fastForward=()=>page.evaluate(()=>{
+  const t=performance.now.bind(performance)
+  Object.defineProperty(performance,'now',{configurable:true,value:()=>t()+75000})
+ })
+ await fastForward()
+ const report=page.locator('.rushReport')
+ await report.waitFor({timeout:18000})
+ const firstReport=await report.innerText()
+ assert.equal(await report.locator('strong').first().innerText(),'1')
+ await page.getByRole('button',{name:'Watch replay',exact:true}).click()
+ await page.locator('.rush .rack').waitFor()
+ assert.equal(await page.locator('.rush .rack button:enabled').count(),0)
+ await fastForward()
+ await report.waitFor({timeout:18000})
+ assert.equal(await report.innerText(),firstReport)
+ assert.deepEqual(failures,[])
  // Sample actual moving portraits and projectile trails with motion enabled.
  await page.emulateMedia({reducedMotion:'no-preference'})
  await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor()
