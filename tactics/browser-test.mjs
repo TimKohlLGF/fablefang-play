@@ -12,10 +12,15 @@ const browser=await type.launch(process.env.FF_CHROMIUM&&type===chromium?{execut
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true})
  const failures=[];page.on('pageerror',e=>failures.push(e.message))
- page.on('dialog',d=>d.accept());await page.goto(url);await page.getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
+ page.on('dialog',d=>d.accept());await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor();await page.evaluate(()=>TacticsArt.ready);await page.screenshot({path:'tactics-menu-'+process.argv[2]+'.png'});await page.getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  const board=page.locator('.board canvas');await board.waitFor()
  const offline=await board.evaluate(c=>c.toDataURL())
  const bounds=await board.boundingBox();assert(bounds.width>200&&bounds.height>300)
+ const frame=await page.locator('.board').boundingBox();assert(bounds.y>=frame.y-1&&bounds.y+bounds.height<=frame.y+frame.height+1,'The full arena canvas, including both keeps, must be inside its frame')
+ const viewport=page.viewportSize();assert(frame.y+frame.height<=viewport.height,'Arena must fit inside the viewport')
+ // Both the north and south keep must be rendered and tappable in the fitted canvas.
+ const fitted=await board.evaluate(c=>{const r=c.getBoundingClientRect(),s=Math.min(r.width/c.width,r.height/c.height);return {top:(r.height-c.height*s)/2+40*s,bottom:(r.height-c.height*s)/2+840*s,height:r.height}});assert(fitted.top>0&&fitted.bottom<fitted.height,'Both keep centers fit the canvas')
+
  // Language persists in the same game, and does not change board state.
  await page.getByRole('combobox').selectOption('1');await page.getByText('Runde 1',{exact:true}).waitFor()
  await page.getByRole('combobox').selectOption('2');await page.getByText('Manche 1',{exact:true}).waitFor()
@@ -27,9 +32,9 @@ try{
  await page.getByRole('button',{name:'World map',exact:true}).click()
  assert.equal(await page.locator('.map button').count(),48)
  assert.equal(await page.locator('.map button:enabled').count(),1)
- await page.locator('.map button:enabled').first().click();await page.getByRole('heading',{name:'The broken seal'}).waitFor();await page.getByRole('combobox').selectOption('1');await page.getByRole('heading',{name:'Das gebrochene Siegel'}).waitFor();await page.getByRole('combobox').selectOption('2');await page.getByRole('heading',{name:'Le sceau brisé'}).waitFor();await page.getByRole('combobox').selectOption('3');await page.getByRole('heading',{name:'破碎封印'}).waitFor();await page.getByRole('combobox').selectOption('0');await page.getByRole('button',{name:'Back',exact:true}).first().click();await page.getByRole('button',{name:'Back',exact:true}).first().click()
+ await page.locator('.map button:enabled').first().click();await page.getByRole('heading',{name:'The broken seal'}).waitFor();await page.screenshot({path:'tactics-story-'+process.argv[2]+'.png'});await page.getByRole('combobox').selectOption('1');await page.getByRole('heading',{name:'Das gebrochene Siegel'}).waitFor();await page.getByRole('combobox').selectOption('2');await page.getByRole('heading',{name:'Le sceau brisé'}).waitFor();await page.getByRole('combobox').selectOption('3');await page.getByRole('heading',{name:'破碎封印'}).waitFor();await page.getByRole('combobox').selectOption('0');await page.getByRole('button',{name:'Back',exact:true}).first().click();await page.getByRole('button',{name:'Back',exact:true}).first().click()
  await page.getByRole('button',{name:'Build deck',exact:true}).click()
- assert.equal(await page.locator('.rack button').count(),67)
+ assert.equal(await page.locator('.rack button').count(),67);await page.screenshot({path:'tactics-deck-'+process.argv[2]+'.png'})
  await page.getByRole('button',{name:'Back',exact:true}).first().click()
  await page.getByRole('button',{name:'Back',exact:true}).click()
  await page.evaluate(()=>{
@@ -40,6 +45,11 @@ try{
  await board.waitFor();assert.equal(await board.evaluate(c=>c.toDataURL()),offline)
  await page.screenshot({path:'tactics-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
+ const compact=await browser.newPage({viewport:{width:375,height:667},deviceScaleFactor:1,isMobile:true,hasTouch:true})
+ await compact.goto(url);await compact.getByRole('button',{name:'Training',exact:true}).click();await compact.getByRole('button',{name:'Begin battle',exact:true}).click();
+ const c=await compact.locator('.board canvas').boundingBox(),f=await compact.locator('.board').boundingBox(),pass=await compact.getByRole('button',{name:'Pass',exact:true}).boundingBox();
+ assert(c.height>200&&c.y>=f.y-1&&c.y+c.height<=f.y+f.height+1,'Small display: full canvas fits');assert(pass.y+pass.height<=667,'Small display: Pass remains visible')
+ await compact.screenshot({path:'tactics-compact-'+process.argv[2]+'.png'});await compact.close()
  // Integrated game must boot and expose the same new route.
  if(!process.env.FF_STANDALONE_ONLY){
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
