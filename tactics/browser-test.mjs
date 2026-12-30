@@ -122,6 +122,7 @@ try{
  console.log('Motion and miniature coverage',qa,atlasQA.length);await page.screenshot({path:'tactics-motion-'+process.argv[2]+'.png'})
  // Integrated game must boot and expose the same new route.
  if(!process.env.FF_STANDALONE_ONLY){
+ await page.emulateMedia({reducedMotion:'reduce'})
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
  await page.waitForFunction(()=>typeof window.ffTacticsMenu==='function',{timeout:20000})
  await page.evaluate(()=>window.ffTacticsMenu())
