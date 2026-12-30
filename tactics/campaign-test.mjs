@@ -16,7 +16,7 @@ for(let i=0;i<48;i++){
  for(let l=0;l<4;l++)assert(c.story[l].length<1000)
 }
 for(const [key,v] of Object.entries(extra))assert(v.length===4&&v.every(s=>s.trim()),key)
-for(const name of ['realms','troops','remaining','terrain','units-a','units-b','units-c','structures']){
+for(const name of ['realms','troops','remaining','terrain','units-a','units-b','units-c','structures','premium-realms']){
  const b=readFileSync(new URL('art/'+name+'.webp',import.meta.url))
  assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WEBP');assert(b.length>100000)
 }
@@ -29,7 +29,7 @@ assert.equal(campaign.score(5,{...fake,reason:'crowns',units:fake.units.slice(0,
 assert.equal(campaign.score(5,{...fake,crowns:[0,0]}),3)
 assert.equal(roster.length-1,67)
 const formations=Array.from({length:48},(_,i)=>chapterDeck(i));assert(formations.every(d=>Tactics.validDeck(d)));assert.equal(new Set(formations.map(d=>d.slice().sort((a,b)=>a-b).join(','))).size,48);
-console.log('PASS: 48 distinct chapter/vault stories, four locale variants, 48 mission scores, 67 cards and all eight original art atlases')
+console.log('PASS: 48 distinct chapter/vault stories, four locale variants, 48 mission scores, 67 cards and all nine original art atlases')
 
 // One reproducible legal three-star run per mission. No state edits or special player bonuses.
 const runs=[

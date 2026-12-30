@@ -1,4 +1,4 @@
-// Orthographic low-poly rigs. Coordinates are lateral, height, forward.
+// Articulated orthographic meshes. Coordinates are lateral, height, forward.
 // Each joint is posed in model space before camera projection and depth sorting.
 const BattleRig=(()=>{
  const styles={1:[0xe6a13c,0x904120,'lion'],2:[0xf78a37,0x39734b,'fox'],5:[0x9871db,0x342456,'hood'],7:[0xf2ba83,0x72432d,'giant'],65:[0xc89142,0x376859,'smith'],66:[0xc4b9f4,0x613a89,'bug'],67:[0xb8c788,0x495735,'sage']}
@@ -48,15 +48,16 @@ const BattleRig=(()=>{
   function project(x,h,z){
    x*=width;h*=stature
    const spine=Math.max(0,h-14)
-   z+=spine*(lean*hit*.008+run*.067)
+   z+=spine*(lean*hit*.008+run*.067+(a.charge||0)*.13)
    x+=spine*(roll*hit*.008+swing*.04)
    const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45]}
-  function face(p,color){
+  function face(p,color,normals=null){
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
    if(nz<=0)return
-   const light=(-.52*nx+.69*ny+.50*nz)/Math.hypot(nx,ny,nz)
-   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.round(12+7*light))])
+   const mag=Math.hypot(nx,ny,nz)||1,n=[nx/mag,ny/mag,nz/mag]
+   const light=(-.52*nx-.69*ny+.50*nz)/mag
+   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.round(12+7*light)),color,n,normals])
   }
   function part(x,h,z,w,height,depth,color,top=.72,lean=0,shift=0,n=6){
    const lo=[],hi=[]
@@ -66,11 +67,17 @@ const BattleRig=(()=>{
    face(hi.slice().reverse(),color);face(lo,color)
   }
   function rounded(x,h,z,w,height,depth,color,top=.9,lean=0,n=10){
-   const rings=[[-.03,.70],[.19,.96],[.58,1],[.88,top*.84],[1,top*.40]].map(([f,r])=>
+   const rings=[[-.03,.58],[.12,.86],[.32,.99],[.61,1],[.83,top*.93],[.96,top*.57],[1,top*.19]].map(([f,r])=>
     circles[n].map(([cx,cz])=>project(x+w*r*cx,h+height*f,z+depth*r*cz+lean*f)))
+   const normals=rings.map((ring,j)=>ring.map((v,i)=>{
+    const a=ring[(i+n-1)%n],b=ring[(i+1)%n],c=rings[Math.max(0,j-1)][i],d=rings[Math.min(rings.length-1,j+1)][i]
+    const tx=b[0]-a[0],ty=b[1]-a[1],tz=b[2]-a[2],ux=d[0]-c[0],uy=d[1]-c[1],uz=d[2]-c[2]
+    const cross=[ty*uz-tz*uy,tz*ux-tx*uz,tx*uy-ty*ux],l=Math.hypot(...cross)||1
+    return cross.map(x=>x/l)
+   }))
    for(let j=1;j<rings.length;j++){
     const lo=rings[j-1],hi=rings[j]
-    for(let i=0;i<n;i++)face([lo[i],lo[(i+1)%n],hi[(i+1)%n],hi[i]],color)
+    for(let i=0;i<n;i++){const k=(i+1)%n;face([lo[i],lo[k],hi[k],hi[i]],color,[normals[j-1][i],normals[j-1][k],normals[j][k],normals[j][i]])}
    }
    face(rings.at(-1).slice().reverse(),color)
   }
@@ -80,24 +87,59 @@ const BattleRig=(()=>{
     part(side*width,h+2,z+2,1.5,2,1.5,0xfffaad)
    }
   }
+  function panel(points,color){
+   const p=points.map(v=>project(...v))
+   face(p,color);face(p.slice().reverse(),color)
+  }
+  function orb(x,h,z,r,color){
+   rounded(x,h-r,z,r,2*r,r,color,.95,0,10)
+  }
   if(flying.has(kind)){
-   const flap=sin(t*(kind==='moth'?12:7)+id),h=35+flap*4-hit*6,neck=12+hit*9
-   part(0,h-11,0,12,22,17,coat,.8)
-   part(0,h-4,2,13,6,18,team,.96)
-   part(0,h-6,-10,7,10,9,fur,.18,-20)
+   const hz=kind==='moth'?11:id===40?4.7:7.3
+   const flap=sin(t*hz+id),h=35+flap*4-hit*6,neck=12+hit*9
+   rounded(0,h-11,0,13,22,18,coat,.87,0,10)
+   rounded(0,h-4,2,14,7,18,team,.96,0,8)
+   // Hinged wings, articulated at shoulder and elbow, with cambered tips.
    for(const side of [-1,1]){
-    for(let i=0;i<4;i++){
-     const span=(kind==='moth'?25:32)-i*3
-     const root=h+3+flap*span*.63
-     const tip=root+6+9*sin(t*(kind==='moth'?12:7)+id-.8)
-     const low=Math.min(h,tip),base=tip<h?4:9,end=tip<h?9:4
-     part(side*(tip<h?span+9:9),low,9-i*7+(tip<h?-5:0),base,Math.abs(tip-h)+3,base,i%2?coat:fur,end/base,tip<h?5:-5,side*(tip<h?-span:span),4)
+    const span=kind==='moth'?35:kind==='dragon'?43:id===40?47:38
+    const lift=flap*(kind==='moth'?15:21),fold=4+Math.abs(flap)*8
+    const root=[side*8,h+1,7],elbow=[side*21,h+lift*.48,11],tip=[side*span,h+lift,-2-fold]
+    if(kind==='dragon'||kind==='moth'){
+     for(let i=0;i<5;i++){
+      const a=i/5,edge=[side*(span-4-i*5),h+lift*(1-a*.57)-i*1.6,-14-i*3-fold]
+      const prev=i===0?tip:[side*(span-4-(i-1)*5),h+lift*(1-(i-1)/5*.57)-(i-1)*1.6,-14-(i-1)*3-fold]
+      panel([root,elbow,prev,edge],i%2?coat:fur)
+      panel([[root[0],root[1]-.7,root[2]],[elbow[0],elbow[1]-.7,elbow[2]],edge,prev],coat)
+      const h1=Math.min(elbow[1],edge[1])
+      part(edge[0],h1,edge[2],1.6,Math.abs(elbow[1]-edge[1])+1.2,1.2,i%2?fur:coat,.75,elbow[2]-edge[2],elbow[0]-edge[0],6)
+     }
+     if(kind==='moth'){
+      for(const k of [0,1])orb(side*(22+k*5),h+lift*.65-2,-7-k*9,3.8,k===0?gold:0xeee2ff)
+     }else{
+      part(side*20,Math.min(h,elbow[1]),4,2.4,Math.abs(elbow[1]-h)+3,2.1,fur,.8,4,side*3)
+     }
+    }else{
+     // Overlapping tapered feather surfaces; the tips trail the power stroke.
+     for(let i=0;i<7;i++){
+      const a=i/6,xx=span-12*a,zz=-6-23*a-fold,hh=h+lift*(1-.45*a)-2
+      panel([root,[side*(13+5*a),h+lift*.32,7-13*a],[side*xx,hh,zz],[side*(xx-3),hh-2,zz-8]],i%2?coat:fur)
+      panel([[side*(13+5*a),h+lift*.32+1,7-13*a],[side*xx,hh+1,zz],[side*(xx-4),hh,zz-4]],i%3===0?gold:fur)
+     }
+     panel([root,elbow,tip,[side*(span-9),h+lift*.78,-12-fold]],coat)
     }
     if(kind==='dragon'||kind==='owl')part(side*9,h+16,neck,5,11,5,gold,.04,-6,side*3)
+    if(kind==='falcon'||kind==='owl')part(side*6,h-16,9,3,7,4,gold,.7,1,side*2)
+   }
+   for(let j=0;j<3;j++){
+    const zz=-13-j*9,hh=h-6+j*sin(t*4)*2
+    rounded(0,hh,zz,kind==='dragon'?5-j:6-j,9-j,7-j,coat,.68,-3,8)
    }
    rounded(0,h+1,neck,kind==='owl'?16:13,20,13,fur,.84)
    eyes(h+7,neck+10)
    part(0,h+2,neck+17,3,6,4,kind==='dragon'?coat:gold,2,-6)
+   if(kind==='dragon'){
+    for(let i=0;i<4;i++)part(0,h+8-i*1.7,-i*9,2.8,7-i*.8,4,gold,.02,-3)
+   }
   }else if(beasts.has(kind)){
    const h=21+bob+hit*3,neck=15+hit*8
    for(const side of [-1,1])for(const end of [-1,1]){
@@ -170,12 +212,26 @@ const BattleRig=(()=>{
    }else if(sign===1&&kind==='stone'){
     part(x,y,z+4,11,16,12,fur,.82)
    }else if(sign===1){
-
-    const long=id===67||id===7||kind==='mage'||kind==='pike'
-    const tilt=smash?hit*30:hit*16
-    part(x+3,y,z,2.1,(long?41:15)-(smash?hit*10:0),2.1,gold,1,tilt)
-    if(long||id===65)part(x+3,y+(long?36:14)-(smash?hit*10:0),z+tilt,6,10,id===67?6:13,kind==='mage'?fur:id===67?0x76ffed:steel,.85)
-    else {part(x+3,y+12,z+hit*16,8,3,4,gold);part(x+3,y+15,z+hit*16,5,fox?17:25,4,steel,.05,6+hit*12,5)}
+    const w=move.weapon,tilt=smash?hit*30:hit*16
+    if(w==='hammer'||w==='slam'){
+     part(x+3,y,z,2.7,30,2.7,0x684b38,.9,tilt)
+     rounded(x+3,y+22,z+tilt,9,12,10,steel,.94,0,8)
+     part(x+3,y+24,z+tilt,12,8,7,gold,.96,0,0,4)
+    }else if(kind==='pike'||w==='spear'){
+     part(x+3,y-6,z,1.8,52,1.8,0x855937,1,tilt)
+     part(x+3,y+42,z+tilt,5,14,3,steel,.03,8,0,4)
+     part(x+3,y+39,z+tilt,3,4,3,gold,.8)
+    }else if(['orb','bolt','shard','fire'].includes(w)||kind==='mage'||kind==='sage'){
+     part(x+3,y-4,z,2.1,43,2.1,0x735238,.9,tilt)
+     orb(x+3,y+46,z+tilt,5.5+Math.max(0,-hit)*2,fur)
+     for(const side of [-1,1])part(x+3+side*5,y+35,z+tilt,2.2,12,2.2,gold,.12,0,side*-2)
+    }else{
+     part(x+3,y,z,2.5,12,2.5,0x794b38,.9,hit*8)
+     part(x+3,y+10,z+hit*8,9,3,3,gold,.68)
+     const blade=w==='stab'?17:kind==='guard'?28:31
+     part(x+3,y+13,z+hit*10,5.1,blade,2.9,steel,.04,5+hit*12,4,4)
+     part(x+3,y+14,z+hit*10,1.4,blade*.82,3.1,0xf4f6ed,.02,5+hit*12,4,4)
+    }
    }
   }
   const head=y+22
@@ -240,6 +296,7 @@ const BattleRig=(()=>{
   }
   q.save();q.translate(0,size*.29);q.scale(size/82,size/82)
   q.globalAlpha*=1-(a.nu?.weg||0);q.rotate(a.nu?.rot||0)
+  if(typeof BattleLight!=='undefined'&&BattleLight.paint(q,faces)){q.restore();return}
   faces.sort((a,b)=>a[0]-b[0]);q.lineWidth=.38;q.lineJoin='round'
   for(const [,p,col] of faces){q.fillStyle=q.strokeStyle=col;q.beginPath();q.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)q.lineTo(p[i][0],p[i][1]);q.closePath();q.fill();q.stroke()}
   q.restore()

@@ -269,15 +269,112 @@ function rushSteps(g,u,p){
 function around(p,dist){
  return Array.from({length:16},(_,i)=>({x:exact(p.x+dist*Math.cos(i*Math.PI/8)),y:exact(p.y+dist*Math.sin(i*Math.PI/8))}))
 }
+// Individual combat disciplines. Wind-up, flight speed, attack cadence,
+// acceleration, tracking distance and movement style are independent of damage.
+const combatRows=[
+ ['royal',4,4.2,18,.75,0], // keep
+ ['vanguard',4,0,15,.70,0],['duelist',2,0,12,1,0],['marksman',3,5.6,15,.81,.82],
+ ['bulwark',5,0,19,.48,0],['assassin',2,0,12,1.12,0],['caster',4,3.8,17,.64,1.04],
+ ['juggernaut',6,0,21,.40,0],['charger',3,0,15,.92,0],['bulwark',4,0,18,.52,0],
+ ['flame',3,4.2,16,.72,.68],['skirmisher',2,6.3,12,.94,.57],['caster',3,9.5,14,.85,.66],
+ ['assassin',3,0,13,1.06,0],['juggernaut',6,0,21,.36,0],['duelist',2,0,11,1.08,0],
+ ['hopper',3,0,14,.82,0],['diver',2,0,12,1.14,0],['hunter',4,0,16,.70,0],
+ ['guardian',4,0,16,.68,0],['sniper',4,7.2,17,.60,.92],['charger',4,0,17,.70,0],
+ ['hopper',2,0,11,1.17,0],['diver',3,0,13,1.10,0],['vanguard',4,0,16,.77,0],
+ ['flame',4,3.1,19,.66,.58],['duelist',2,0,14,.87,0],['artillery',5,4.7,18,.54,1.05],
+ ['spearman',3,7.0,15,.69,.46],['juggernaut',5,0,20,.50,0],['skirmisher',2,8.0,12,1.01,.71],
+ ['hunter',3,6.0,15,.79,.43],['marksman',2,6.5,13,.83,.68],['juggernaut',6,0,22,.39,0],
+ ['caster',4,4.9,17,.74,.90],['duelist',3,0,13,1.04,0],['guardian',5,0,18,.55,0],
+ ['hunter',3,0,14,.88,0],['caster',5,8.2,19,.58,1.11],['charger',3,0,16,.84,0],
+ ['diver',5,4.0,20,.67,.40],
+ ['barrier',0,0,0,0,0],['barrier',0,0,0,0,0],['marksman',3,6.4,15,0,0],['trap',2,4.8,14,0,0],
+ ['artillery',5,3.4,22,0,0],['guardian',4,0,18,0,0],['caster',3,10,16,0,0],['flame',4,3.7,17,0,0],
+ ['sniper',3,7.8,16,0,0],['artillery',6,3.1,23,0,0],['shelter',0,0,0,0,0],['caster',4,5.2,16,0,0],
+ ...Array.from({length:12},()=>null),
+ ['vanguard',4,0,17,.72,0],['assassin',2,0,13,1.03,0],['skirmisher',3,5.1,16,.89,.53],
+ ['marksman',3,6.8,16,0,0],['caster',4,5.7,17,0,0]
+]
+function combatId(u){return u.id||(u.lane==='left'?68:u.lane==='right'?69:0)}
+function combatProfile(id){const row=combatRows[id];return row?{stance:row[0],wind:row[1],speed:row[2],cadence:row[3],agility:row[4],retreat:row[5]}:null}
+function attackDistance(u,v){return u.range===1?Math.max(.75,radius(u)+radius(v)+.23):rushRadius(u.range)}
+function freeReach(u,v){return distance(u,v)<=attackDistance(u,v)}
+function targetScore(g,u,v,profile){
+ const a=distance(u,v)
+ let s=a
+ if(u.target==='T')return a
+ if(['assassin','hunter'].includes(profile.stance))s-=Math.min(.5,(1-v.hp/v.max)*.6)
+ if(profile.stance==='guardian'){
+  const forts=allies(g,u.side).filter(w=>w.type==='tower')
+  if(forts.some(w=>distance(w,v)<2.1))s-=.58
+ }
+ if(profile.stance==='sniper'&&v.air)s-=.27
+ if(profile.stance==='diver'&&v.air)s-=.21
+ if(v.uid===u.focus)s-=.20
+ return s
+}
+function freeTargets(g,u){
+ const p=combatProfile(combatId(u))
+ return targets(g,u).sort((a,b)=>targetScore(g,u,a,p)-targetScore(g,u,b,p)||bySide(u.side,a,b))
+}
+function freeCombat(g,now){
+ g.strikes??=[]
+ const hits=new Map(),remaining=[]
+ // Once the projectile leaves its weapon, the attacker may be destroyed
+ // without removing the shot. An interrupted wind-up never deals damage.
+ for(const a of g.strikes){
+  const u=g.units.find(v=>v.uid===a.uid),v=g.units.find(v=>v.uid===a.target)
+  if(!a.released&&now>=a.releaseAt){
+   if(!u||!v||u.freeze||u.silence||distance(u,v)>attackDistance(u,v)+.48){
+    event(g,'cancelStrike',{key:a.key,uid:a.uid});continue
+   }
+   a.released=true;event(g,'release',{uid:a.uid,side:a.side,id:a.id,key:a.key,melee:a.melee,x:u.x,y:u.y});u.holdUntil=Math.min(u.holdUntil??now,now+(a.melee?2:1))
+  }
+  if(now<a.impactAt){remaining.push(a);continue}
+  if(!v){event(g,'cancelStrike',{key:a.key,uid:a.uid});continue}
+  if(a.melee&&(!u||distance(u,v)>attackDistance(u,v)+.62)){
+   event(g,'cancelStrike',{key:a.key,uid:a.uid});continue
+  }
+  const foes=active(g).filter(w=>w.side!==a.side&&(a.targetType==='T'?structure(w):a.targetType==='L'?w.air:a.targetType==='A'||!w.air))
+  const affected=[v,...(a.splash?foes.filter(w=>w.uid!==v.uid&&distance(v,w)<=1.05):[])]
+  for(const w of affected){
+   hits.set(w.uid,(hits.get(w.uid)||0)+a.damage)
+   if([9,31,52].includes(a.id)&&troop(w))w.slowUntil=Math.max(w.slowUntil||0,now+7)
+   if(w.id===42&&a.melee&&u)hits.set(u.uid,(hits.get(u.uid)||0)+1)
+  }
+  event(g,'impact',{uid:a.uid,target:v.uid,side:a.side,id:a.id,styleId:a.id,key:a.key,x:v.x,y:v.y,damage:a.damage,charge:a.charge,splash:a.splash})
+ }
+ g.strikes=remaining
+ damages(g,hits)
+ for(const shelter of active(g).filter(u=>u.id===51&&((u.healAt||0)<=now))){
+  const patient=allies(g,shelter.side).filter(v=>troop(v)&&v.hp<v.max&&distance(v,shelter)<1.40).sort((a,b)=>a.hp/a.max-b.hp/b.max||a.uid-b.uid)[0]
+  if(patient){patient.hp=Math.min(patient.max,patient.hp+1);shelter.healAt=now+20;event(g,'restore',{uid:shelter.uid,target:patient.uid,id:51,side:shelter.side,x:patient.x,y:patient.y,amount:1})}
+ }
+ for(const u of active(g)){
+  if((u.hitAt||0)>now||!u.dmg||!u.awake||u.freeze||u.silence)continue
+  const p=combatProfile(combatId(u)),v=freeTargets(g,u).find(v=>freeReach(u,v))
+  if(!v)continue
+  const melee=u.range===1,charge=p.stance==='charger'&&(u.runDistance||0)>=1.1
+  const flight=melee?1:Math.max(1,Math.min(5,Math.round(distance(u,v)*10/p.speed)))
+  const releaseAt=now+p.wind,impactAt=releaseAt+flight,key=u.uid+'-'+now
+  u.focus=v.uid;u.holdUntil=releaseAt+1;u.hitAt=now+Math.max(p.cadence,p.wind+flight+2);u.runDistance=0
+  const a={key,uid:u.uid,target:v.uid,side:u.side,id:combatId(u),releaseAt,impactAt,damage:u.dmg+u.boost+(charge?1:0),targetType:u.target,melee,splash:!!u.splash,charge,released:false}
+  g.strikes.push(a)
+  event(g,'attack',{...a,from:cell(u.x,u.y),to:cell(v.x,v.y),visualMs:Math.round((impactAt-now)*100/.78),releasePhase:p.wind/(p.wind+flight)*.78})
+ }
+}
 function freeMovement(g,orders,now){
  const init=initiative(g),units=active(g).filter(u=>troop(u)&&!u.freeze&&!u.root&&!((u.holdUntil||0)>now))
  units.sort((a,b)=>a.side===b.side?bySide(a.side,a,b):a.side===init?-1:1)
  for(const u of units){
-  const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
-  if(!ts.length||ts.some(v=>rushReach(u,v,u.range)))continue
-  const t=ts[0],from=cell(u.x,u.y),step=Math.min(.30,(u.speed+u.speedBoost)/16)
-  let goal=t,bridge=false
-  if(!u.air&&!u.cross){
+  const profile=combatProfile(combatId(u)),ts=freeTargets(g,u)
+  if(!ts.length)continue
+  const inRange=ts.find(v=>freeReach(u,v)),t=inRange||ts[0]
+  const gap=distance(u,t),retreat=!!(inRange&&profile.retreat&&gap<profile.retreat&&troop(t)&&!t.air===!u.air)
+  if(inRange&&!retreat){u.velocity=0;continue}
+  const from=cell(u.x,u.y),maxSpeed=Math.min(.30,(u.speed+u.speedBoost)/16*((u.slowUntil||0)>now?.65:1)),step=Math.min(maxSpeed,Math.max(maxSpeed*.34,(u.velocity||0)+maxSpeed*profile.agility*.48))
+  let goal=retreat?{x:u.x+(u.x-t.x)*2,y:u.y+(u.y-t.y)*2}:t,bridge=false
+  if(retreat&&(u.y>4.24&&u.y<5.76)){u.velocity=0;continue}
+  if(!retreat&&!u.air&&!u.cross){
    const onBank=u.y<4.49?-1:u.y>5.51?1:0,targetBank=t.y<4.49?-1:t.y>5.51?1:0
    if(onBank!==targetBank||!onBank){
     bridge=true
@@ -294,18 +391,21 @@ function freeMovement(g,orders,now){
    }else delete u.crossing
   }
   const angle=Math.atan2(goal.y-u.y,goal.x-u.x)
+  const agility=profile.agility||1
   const offsets=[0,.22,-.22,.44,-.44,.68,-.68,1,-1,1.35,-1.35,1.65,-1.65,2.1,-2.1,Math.PI]
   let best=null,score=-Infinity
   for(const a of offsets){
    const theta=angle+a,p={x:exact(bound(u.x+Math.cos(theta)*step,-.28,6.28)),y:exact(bound(u.y+Math.sin(theta)*step,-.28,10.28))}
    if(distance(p,u)<.002||!freePath(g,u,u,p))continue
    const dir=u.heading??angle,turn=Math.abs(Math.atan2(Math.sin(theta-dir),Math.cos(theta-dir)))
-   const value=(distance(u,goal)-distance(p,goal))*5-turn*.075+(bridge&&Math.abs(p.x-u.crossing)<.12?.035:0)
+   const value=(distance(u,goal)-distance(p,goal))*5-turn*.075/agility+(bridge&&Math.abs(p.x-u.crossing)<.12?.035:0)
    if(value>score){best={...p,theta};score=value}
   }
   if(best){
-   u.x=best.x;u.y=best.y;u.heading=best.theta
-   event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})
+   u.x=best.x;u.y=best.y;u.heading=best.theta;u.velocity=step
+   u.runDistance=Math.min(2.2,(u.runDistance||0)+distance(from,u))
+   event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y),stance:profile.stance,retreat})
+  }else{u.velocity=0;u.runDistance=0
   }
  }
 }
@@ -398,7 +498,7 @@ function advance(g){
  return g
 }
 export function view(g,s,submitted=[false,false]){
- const v=clone(g);delete v.seed
+ const v=clone(g);delete v.seed;delete v.strikes
  v.side=s;v.submitted=submitted.map(Boolean)
  v.players=v.players.map((p,i)=>i===s?{mana:p.mana,heroUsed:p.heroUsed,hand:p.deck.slice(0,4),next:p.deck[4]}:{mana:p.mana,heroUsed:p.heroUsed})
  return v
@@ -486,7 +586,7 @@ function pulse(g){
  }
  const orders=[{round:g.round,cards:[]},boundary?bot(g,1):{round:g.round,cards:[]}]
  if(boundary){powers(g,orders);spells(g,orders);if(kings(g))return;deploy(g,orders)}
- movement(g,orders,now);attack(g,orders,now)
+ movement(g,orders,now);if(g.free)freeCombat(g,now);else attack(g,orders,now)
  if(boundary){settle(g,before);advance(g)}
  else if(!kings(g)&&g.round>30&&g.crowns.some((v,i)=>v!==before[i]))settle(g,before)
 }
@@ -499,4 +599,4 @@ function openRush(g){
  }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
-export const Tactics={freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+export const Tactics={combatProfile,attackDistance,freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

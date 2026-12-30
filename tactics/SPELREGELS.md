@@ -10,7 +10,7 @@ Fablefang: Realm Tactics laat de middeleeuwse fantasyrijken Sunward en Duskward 
 
 - Kaarten worden rechtstreeks op de gekozen positie geplaatst binnen het eigen vrije grondgebied. Er zijn geen vaste banen of plaatsingsvakken. Na vernietiging van een vijandelijke wachttoren komt de voorste strook van de andere oever over de volle breedte vrij. Spreuken mogen op het gehele veld worden ingezet.
 - De simulatie werkt met doorlopende coördinaten, fysieke botsingsgrenzen en Euclidische afstand (rechte afstand). Grondeenheden steken de rivier alleen via de twee bruggen over, terwijl vliegende en daarvoor geschikte eenheden rechtstreeks over water bewegen.
-- Elke 100 ms berekent het spel nieuwe posities. De weergave interpoleert tussen die posities. De bestaande heldenkrachten, kaartkosten en aanvalsprofielen blijven behouden. De tactische campagne- en onlinemodus behouden hun rondeplanning.
+- Elke 100 ms berekent het spel nieuwe posities. De weergave interpoleert tussen die posities. De bestaande heldenkrachten en kaartkosten blijven behouden. Elk strijdend personage en gebouw heeft een eigen aanvalstempo en voorbereiding. Projectielen hebben reistijd. Onderbreek de voorbereiding met bevriezing. Aanvallen raken pas bij inslag; reeds gelanceerde projectielen blijven bestaan. Ladende strijders kunnen +1 schade krijgen na voldoende aanloop. IJsaanvallen vertragen troepen kort; de Doornmuur geeft 1 schade terug bij melee en een Riethut geneest nabijgelegen bondgenoten beperkt. De tactische campagne- en onlinemodus behouden hun rondeplanning.
 
 ## 2. Volledig spelregelboek (tactische modi)
 

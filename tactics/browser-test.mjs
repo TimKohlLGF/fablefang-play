@@ -21,7 +21,7 @@ try{
    const p=q.getImageData(0,0,128,128).data;let visible=0,clear=0;for(let i=3;i<p.length;i+=4){if(p[i]>170)visible++;if(p[i]<20)clear++}out.push([c.id,visible,clear])
   }
   for(const king of [true,false])for(const side of [0,1])if(!TacticsArt.sprite(q,{id:0,king},0,0,128,128,side))throw Error('Missing fortress')
-  for(let i=0;i<6;i++)if(!TacticsArt.ground(q,i,0,0,128,128))throw Error('Missing ground '+i)
+  for(let i=0;i<6;i++){if(!TacticsArt.ground(q,i,0,0,128,128)||!TacticsArt.premium(q,i,0,0,128,128))throw Error('Missing arena ground '+i)}
   for(const stone of [true,false])if(!TacticsArt.bridge(q,stone,0,0,128,128))throw Error('Missing bridge')
   return out
  });assert.equal(atlasQA.length,55);assert(atlasQA.every(([id,visible,clear])=>visible>1200&&clear>350),JSON.stringify(atlasQA))
@@ -127,6 +127,20 @@ try{
   })
  })
  assert(rigs,'Every troop has animated geometry')
+ const premiumQA=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=cv.height=216;const q=cv.getContext('2d')
+  const forts=new Set(),arenas=new Set()
+  for(let i=0;i<6;i++){
+   q.clearRect(0,0,216,216);q.save();q.translate(108,105);ArenaFort.render(q,0,i,0,105);q.restore()
+   const pixels=q.getImageData(0,0,216,216).data
+   if(!pixels.some((v,i)=>i%4===3&&v>170))throw Error('Blank 3D fortress '+i)
+   forts.add(cv.toDataURL())
+   q.clearRect(0,0,216,216);TacticsArt.premium(q,i,0,0,216,216);arenas.add(cv.toDataURL())
+  }
+  return {forts:forts.size,arenas:arenas.size,lighting:BattleLight.status()}
+ })
+ assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6)
+ console.log('Premium arenas and shared lighting',premiumQA)
  const ability=page.getByRole('button',{name:'Hero power',exact:true})
  await ability.click()
  assert(await ability.isDisabled(),'Single press activates the hero power')

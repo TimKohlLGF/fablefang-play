@@ -23,11 +23,11 @@ const Signature=(()=>{
   ice:[.53,.28,.96,4.19],wood:[.73,.52,.33,2.43],spark:[1.21,.56,.98,1.03],wind:[-.53,.96,.16,2]}
  function synth(id,kind){
   const [mat,hz,ms,n]=voices[id],rate=24000,dur=ms/1000,[bend,mix,lp,ratio]=material[mat]
-  const wave=new Float32Array(Math.ceil(rate*dur)),deploy=kind==='deploy',power=kind==='power'
+  const wave=new Float32Array(Math.ceil(rate*dur*(kind==='release'?.55:1))),deploy=kind==='deploy',power=kind==='power',release=kind==='release'
   let seed=id+51
   for(let k=0;k<n;k++){
    let p=0,noise=0
-   const start=Math.floor(k*wave.length*.44/n),freq=hz*(1+.11*k)*(deploy?.76:power?1.38:1)
+   const start=Math.floor(k*wave.length*.44/n),freq=hz*(1+.11*k)*(release?1.55:deploy?.76:power?1.38:1)
    for(let i=start;i<wave.length;i++){
     const t=(i-start)/(wave.length-start)
     seed=Math.imul(seed,1664525)+1013904223|0
@@ -57,7 +57,7 @@ const Signature=(()=>{
      buf.getChannelData(0).set(data);cache.set(key,buf)
     }
     const src=ctx.createBufferSource(),gain=ctx.createGain()
-    gain.gain.value=(kind==='deploy'?.19:.33)/Math.sqrt(1+active.size*.4)
+    gain.gain.value=(kind==='release'?.12:kind==='deploy'?.19:.33)/Math.sqrt(1+active.size*.4)
     src.buffer=cache.get(key);src.connect(gain);gain.connect(ctx.destination)
     src.onended=()=>{active.delete(src);src.disconnect();gain.disconnect()}
     src.start(ctx.currentTime+delay);active.add(src);return true

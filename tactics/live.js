@@ -212,9 +212,9 @@ class Kaart {
       g.globalAlpha = 1;
     }
   }
-  teken(g, dt) {
+  teken(g, dt, atmosphereOnly=false) {
     this.t += dt; const t = this.t;
-    if (this.img.naturalWidth) {
+    if (!atmosphereOnly&&this.img.naturalWidth) {
       if (!this.field) {
         const field=this.field=document.createElement('canvas')
         field.width=560;field.height=880
@@ -246,10 +246,10 @@ class Kaart {
       g.fillStyle = "rgba(20,12,8,.3)"; g.beginPath(); g.ellipse(f.x, f.y - 4, f.grootte * .34, f.grootte * .09, 0, 0, 7); g.fill();
       f.update(dt); f.teken(g); gloed(g, f.x, f.y - f.grootte * .4, f.grootte * .45, this.d.licht, .12 + .08 * Math.sin(t * 2 + f.y));
     }
-    for (const x of [30, 806]) { this.vlag(g, x, 420); this.vlag(g, x, 900); this.vuur(g, x, 140);  this.vuur(g, x, 1180); }
+    for (const x of [30, 806]) { if(!atmosphereOnly){this.vlag(g, x, 420);this.vlag(g, x, 900)} this.vuur(g, x, 140);this.vuur(g, x, 1180); }
     if (this.d.mist) for (let i = 0; i < 7; i++) gloed(g, (i * 260 + t * (12 + i * 3)) % 1100 - 130, 150 + i * 170, 190, "#d8f0ee", .16);
     const k = (t % 14) / 9;
-    if (k < 1) { this.dier.x = -100 + k * 1040; this.dier.y = 520 - k * 180 + Math.sin(t * 2) * 30; this.dier.update(dt); this.dier.teken(g); }
+    if (k < 1) { this.dier.grootte=atmosphereOnly?105:150; this.dier.x = -100 + k * 1040; this.dier.y = 520 - k * 180 + Math.sin(t * 2) * 30; this.dier.update(dt); this.dier.teken(g); }
     this.weer(g, dt);
     gloed(g, 418, -80, 560, this.d.licht, .2);
     const v = g.createRadialGradient(418, 627, 380, 418, 627, 780); v.addColorStop(0, "transparent"); v.addColorStop(1, "rgba(8,6,20,.45)"); g.fillStyle = v; g.fillRect(0, 0, 836, 1254);
