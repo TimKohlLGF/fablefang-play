@@ -44,7 +44,7 @@ try{
  await page.getByRole('button',{name:'Back',exact:true}).click()
  await page.getByRole('button',{name:'Sterfang',exact:true}).click()
  await page.getByText('Offline oefenen',{exact:true}).waitFor({timeout:5000})
- await context.setOffline(true);await page.reload();await page.getByRole('button',{name:'World map',exact:true}).click()
+ await context.setOffline(true);await page.reload();await page.locator('.chosen button').first().waitFor();await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).click()
  await page.locator('.map button:enabled').first().click();await page.getByRole('heading',{name:'The broken seal'}).waitFor()
  await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await page.locator('.board canvas').waitFor()
