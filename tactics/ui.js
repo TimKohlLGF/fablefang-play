@@ -156,8 +156,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{}){
    if(boundary)deadline+=2000
    if(!boundary&&!local.events.length&&local.state==='playing')continue
    const next=T.view(local,0)
-   if(!boundary&&next.state==='playing'&&!reduced()){
+   if(!boundary&&next.state==='playing'){
     prepareMotion(game,next);game=next
+    if(reduced()){const board=section.querySelector('.board canvas');if(board)drawBoard(board);if(next.events.some(e=>e.type==='attack'))feedback('attack')}
     if(next.events.some(e=>e.type==='destroy'))feedback('destroy')
    }else{
     lastEvents='';setGame(next)
