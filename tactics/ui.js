@@ -284,7 +284,8 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   if(!replaying){
    section.querySelectorAll('.rack button.poor').forEach(b=>b.style.setProperty('--charge',Math.min(100,100*(game.players[0].mana+(1-ms/2000)*(game.flux||game.round>=20?2:1))/Number(b.querySelector('.cost').textContent))+'%'))
   }
-  for(let i=0;i<5&&local.state==='playing'&&now>=deadline-1900+(local.pulse%20||0)*100;i++){
+  const budget=now>deadline+2000?20:5
+  for(let i=0;i<budget&&local.state==='playing'&&now>=deadline-1900+(local.pulse%20||0)*100;i++){
    T.pulse(local)
    const boundary=local.pulse%20===0
    if(boundary)deadline+=2000
@@ -428,7 +429,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   q.strokeStyle=tint;q.lineWidth=2.7;q.beginPath();q.ellipse(0,base+3,base*.88,base*.34,0,0,Math.PI*2);q.stroke()
   q.fillStyle=tint+'38';q.fill()
   if(game.rush&&BattleRig.styles[c.id]){
-   BattleRig.render(q,c.id,size,side,actor||{tijd:0});q.restore();return
+   BattleRig.draw(q,c.id,size,side,actor);q.restore();return
   }
   const z=aerial?-6:0,h=fort?size*1.05:size,w=fort&&c.king?size*1.13:size
   q.save();if(c.type==='troop')q.scale(facing,1);if(actor?.img.naturalWidth){actor.y=base+2+z;actor.grootte=size;actor.teken(q);q.restore();q.restore();return}const rendered=TacticsArt.sprite(q,c,-w/2,-h/2-5+bob+z,w,h,side);q.restore();if(!rendered){q.restore();drawToken(q,c,x,y,size*.38,tint);return}
@@ -483,6 +484,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    drawUnit(q,c,x,y,62,'#e5bf74',0)
   }
   const previousVisible=new Map(visible);visible.clear();const now=timeNow(),units=game.units.concat(fallen.filter(u=>now<u.end))
+  if(actors.size>units.length)for(const id of actors.keys())if(!units.some(u=>u.uid===id))actors.delete(id)
   for(const u of units.sort((a,b)=>pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
    const path=paths.get(u.uid),motion=path?clamp((timeNow()-path.start)/(path.end-path.start)):1,p=path&&motion<1?travel(path.points,motion):pos(u,s)
    if(game.rush&&!reduced()&&u.type==='troop'){

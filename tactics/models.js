@@ -154,5 +154,24 @@ const BattleRig=(()=>{
   for(const [,p,col] of faces){q.fillStyle=q.strokeStyle=col;q.beginPath();q.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)q.lineTo(p[i][0],p[i][1]);q.closePath();q.fill();q.stroke()}
   q.restore()
  }
- return {styles,render}
+ // Store one pose per active actor. Keep movement at display refresh rate
+ // and redraw immediately on turning, attacking, landing or changing action.
+ function draw(q,id,size,enemy,a){
+  if(!a){render(q,id,size,enemy,{tijd:0});return}
+  if(!a.pose){
+   a.pose=document.createElement('canvas')
+   a.pose.width=a.pose.height=144
+  }
+  const age=a.tijd-(a.poseTime??-1)
+  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.064:.032
+  if(age>=interval||a.poseAction!==a.actie||Math.abs(a.poseYaw-a.yaw)>.02||
+    Math.abs(a.poseStrike-a.strike)>.01||a.poseSize!==size||a.actie==='verslagen'){
+   const ctx=a.pose.getContext('2d')
+   ctx.setTransform(1,0,0,1,72,80);ctx.clearRect(-72,-80,144,144)
+   render(ctx,id,size,enemy,a)
+   a.poseTime=a.tijd;a.poseAction=a.actie;a.poseYaw=a.yaw;a.poseStrike=a.strike;a.poseSize=size
+  }
+  q.drawImage(a.pose,-72,-80)
+ }
+ return {styles,render,draw}
 })()
