@@ -4,6 +4,12 @@ export const VERSION=4
 export const W=7,H=11
 const clone=x=>JSON.parse(JSON.stringify(x))
 const inside=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y<H
+const bound=(v,a,b)=>Math.max(a,Math.min(b,v))
+const exact=v=>Math.round(v*1000000)/1000000
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+const freeInside=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=-.28&&x<=6.28&&y>=-.28&&y<=10.28
+const coordinates=(g,x,y)=>g.free?freeInside(x,y):inside(x,y)
+const metric=(g,a,b)=>g.free?distance(a,b):d(a,b)
 const d=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)
 const cell=(x,y)=>({x,y})
 const neighbors=p=>[[0,-1],[-1,0],[1,0],[0,1]].map(([x,y])=>cell(p.x+x,p.y+y)).filter(p=>inside(p.x,p.y))
@@ -15,7 +21,7 @@ const troop=u=>u.type==='troop'
 const structure=u=>!troop(u)
 const allies=(g,s)=>active(g).filter(u=>u.side===s)
 const enemies=(g,s)=>active(g).filter(u=>u.side!==s)
-const at=(g,p)=>active(g).filter(u=>u.x===p.x&&u.y===p.y)
+const at=(g,p)=>active(g).filter(u=>(g.free?distance(u,p)<.48:u.x===p.x&&u.y===p.y))
 const bank=(s,y)=>s===0?y<5:y>5
 const river=p=>p.y===5&&p.x!==1&&p.x!==5
 const sortPos=(a,b)=>a.y-b.y||a.x-b.x||a.uid-b.uid
@@ -40,7 +46,28 @@ export function make(a,b,region=0,seed=1,beginner=false){
 export function hand(g,s){return g.players[s].deck.slice(0,4)}
 export function next(g,s){return g.players[s].deck[4]}
 const initiative=g=>g.round%2===1?0:1
+// The bridges are physical crossings, not movement lanes. Positions are
+// measured continuously in world units, with the bank at y=4.5 / 5.5.
+const water=p=>p.y>4.49&&p.y<5.51&&Math.abs(p.x-1)>.38&&Math.abs(p.x-5)>.38
+function radius(u){return u.type==='tower'?(u.king?.48:.40):u.type==='building'?.35:u.air?.19:.22}
+function freeClear(g,u,p){
+ if(!freeInside(p.x,p.y)||(!u.air&&!u.cross&&water(p)))return false
+ return !active(g).some(v=>v.uid!==u.uid&&!!v.air===!!u.air&&distance(v,p)<radius(v)+radius(u)-.015)
+}
+function freePath(g,u,a,b){
+ const n=Math.max(1,Math.ceil(distance(a,b)/.09))
+ for(let i=1;i<=n;i++)if(!freeClear(g,u,{x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n}))return false
+ return true
+}
+function freeTerritory(g,s,p){
+ const y=s===0?p.y:10-p.y
+ if(y<=4.46)return true
+ if(y<5.54||y>6.6||g.beginner)return false
+ return enemies(g,s).filter(u=>u.type==='tower'&&!u.king).length<2
+}
 export function placement(g,s,p){
+ if(g.free)return freeInside(p.x,p.y)&&freeTerritory(g,s,p)&&!active(g).some(v=>distance(v,p)<radius(v)+.27)
+
  if(!inside(p.x,p.y)||p.y===5||at(g,p).length)return false
  if(bank(s,p.y))return true
  if(g.beginner)return false
@@ -49,19 +76,20 @@ export function placement(g,s,p){
  return !enemies(g,s).some(u=>u.type==='tower'&&u.lane===lane)
 }
 function traversable(g,u,p){
+ if(g.free)return freeClear(g,u,p)
  if(!inside(p.x,p.y)||(!u.air&&!u.cross&&river(p)))return false
  return !at(g,p).some(v=>v.uid!==u.uid&&(u.air?v.air:ground(v)))
 }
 function relocate(g,u,p){if(!traversable(g,u,p))return false;if(g.rush){delete u.travelFrom;delete u.stepAt}u.x=p.x;u.y=p.y;return true}
 const targets=(g,u)=>enemies(g,u.side).filter(v=>u.target==='T'?structure(v):u.target==='L'?v.air:u.target==='A'||!v.air)
-function ordered(g,u,a,priority){return a.slice().sort((v,w)=>d(u,v)-d(u,w)||(v.uid===priority?-1:w.uid===priority?1:bySide(u.side,v,w)))}
+function ordered(g,u,a,priority){return a.slice().sort((v,w)=>metric(g,u,v)-metric(g,u,w)||(v.uid===priority?-1:w.uid===priority?1:bySide(u.side,v,w)))}
 export function validate(g,s,o){
  if(g.state!=='playing'||![0,1].includes(s)||!o||o.round!==g.round||!Array.isArray(o.cards)||o.cards.length>(g.beginner?1:2))return 'order'
  const used=new Set(),spots=new Set();let cost=0
  for(const a of o.cards){
   if(!a||typeof a!=='object'||Array.isArray(a))return 'card';
   const c=roster[a.id],p=a
-  if(!c||!hand(g,s).includes(a.id)||used.has(a.id)||!inside(p.x,p.y))return 'card'
+  if(!c||!hand(g,s).includes(a.id)||used.has(a.id)||!coordinates(g,p.x,p.y))return 'card'
   used.add(a.id);cost+=c.cost
   if(c.type!=='spell'){
    const k=p.x+','+p.y
@@ -76,13 +104,25 @@ export function validate(g,s,o){
   const u=allies(g,s).find(u=>u.uid===o.power.uid&&roster[u.id]?.hero)
   if(g.beginner||!u||g.players[s].heroUsed||u.freeze||u.silence)return 'power'
   const h=roster[u.id].hero
-  if(h==='blink'&&(!inside(o.power.x,o.power.y)||d(u,o.power)>4||!traversable(g,u,o.power)))return 'power'
-  if(h==='palisade'&&(!inside(o.power.x,o.power.y)||d(u,o.power)!==1||!placement(g,s,o.power)))return 'power'
+  if(h==='blink'&&(!coordinates(g,o.power.x,o.power.y)||metric(g,u,o.power)>4||!traversable(g,u,o.power)))return 'power'
+  if(h==='palisade'&&(!coordinates(g,o.power.x,o.power.y)||(g.free?(metric(g,u,o.power)>.99||metric(g,u,o.power)<.56):d(u,o.power)!==1)||!placement(g,s,o.power)))return 'power'
  }
  if(o.priority!==undefined&&(!o.priority||typeof o.priority!=='object'||Array.isArray(o.priority)||Object.keys(o.priority).length>100||Object.entries(o.priority).some(([k,v])=>!Number.isSafeInteger(+k)||!Number.isSafeInteger(v)||!allies(g,s).some(u=>u.uid===+k)||!enemies(g,s).some(u=>u.uid===v))))return 'target'
  return null
 }
-function area(c,a,p,s){
+function area(c,a,p,s,free=false){
+ if(free){
+  const dx=p.x-a.x,dy=p.y-a.y,dir=s===0?1:-1
+  switch(c.shape){
+   case 'single':return Math.hypot(dx,dy)<=.55
+   case 'square2':return Math.abs(dx)<=.95&&Math.abs(dy)<=.95
+   case 'square3':return Math.abs(dx)<=1.5&&Math.abs(dy)<=1.5
+   case 'plus':return Math.abs(dx)+Math.abs(dy)<=1.6
+   case 'line4':return Math.abs(dx)<=.5&&dy*dir>=-.5&&dy*dir<=3.5
+   default:return false
+  }
+ }
+
  const dx=p.x-a.x,dy=p.y-a.y
  switch(c.shape){
  case 'single':return dx===0&&dy===0
@@ -114,6 +154,17 @@ function cleanup(g){
 function finish(g,winner,reason){g.state='finished';g.winner=winner;g.reason=reason;event(g,'finish',{winner,reason})}
 function kings(g){const alive=[0,1].map(s=>allies(g,s).some(king));if(!alive[0]||!alive[1]){finish(g,alive[0]===alive[1]?null:alive[0]?0:1,'king');return true}return false}
 function push(g,u,origin,n){
+ if(g.free){
+  let angle=Math.atan2(u.y-origin.y,u.x-origin.x)
+  if(distance(u,origin)<.01)angle=u.side===0?-Math.PI/2:Math.PI/2
+  for(let i=0;i<n*10;i++){
+   const p={x:exact(u.x+Math.cos(angle)*.1),y:exact(u.y+Math.sin(angle)*.1)}
+   if(!freeClear(g,u,p))break
+   relocate(g,u,p)
+  }
+  return
+ }
+
  for(let i=0;i<n;i++){
   const ps=neighbors(u).filter(p=>d(p,origin)>d(u,origin)&&traversable(g,u,p)).sort((a,b)=>d(b,origin)-d(a,origin)||bySide(u.side,a,b))
   if(!ps.length)break;relocate(g,u,ps[0])
@@ -136,14 +187,14 @@ function powers(g,orders){
   const u=snapshot.find(u=>u.uid===a.uid),h=roster[u.id].hero
   g.players[s].heroUsed=true
   event(g,'power',{side:s,id:u.id,x:u.x,y:u.y})
-  if(h==='rally')for(const v of snapshot.filter(v=>v.side===s&&troop(v)&&v.uid!==u.uid&&d(u,v)===1))pending.push([v.uid,'boost',2])
+  if(h==='rally')for(const v of snapshot.filter(v=>v.side===s&&troop(v)&&v.uid!==u.uid&&(g.free?distance(u,v)<=1.25:d(u,v)===1)))pending.push([v.uid,'boost',2])
   if(h==='silence')for(const v of snapshot.filter(v=>v.side!==s&&troop(v)&&Math.abs(v.x-u.x)<=1&&Math.abs(v.y-u.y)<=1))pending.push([v.uid,'silence',1])
  }
  for(const [uid,k,v] of pending){const u=g.units.find(u=>u.uid===uid);if(u)applyStatus(g,u,k,v)}
  for(const {s,a} of actions.sort((a,b)=>a.s===initiative(g)?-1:1)){
   const u=g.units.find(v=>v.uid===a.uid),h=roster[u.id].hero
   if(h==='blink')relocate(g,u,a)
-  if(h==='repel')for(const v of enemies(g,s).filter(v=>troop(v)&&d(v,u)===1).sort((a,b)=>bySide(s,a,b)))push(g,v,u,2)
+  if(h==='repel')for(const v of enemies(g,s).filter(v=>troop(v)&&(g.free?distance(v,u)<=1.25:d(v,u)===1)).sort((a,b)=>bySide(s,a,b)))push(g,v,u,2)
   if(h==='palisade'&&placement(g,s,a))spawn(g,roster[41],s,a)
   if(h==='wander'){
    const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=cell(x,y);if(!at(g,p).length&&!river(p)&&!active(g).some(v=>v.type==='tower'&&d(p,v)<=1))ps.push(p)}
@@ -157,7 +208,7 @@ function spells(g,orders){
  for(const s of [0,1])for(const a of orders[s].cards){
   const c=roster[a.id];if(c.type!=='spell')continue
   cycle(g,s,c.id);event(g,'spell',{side:s,id:c.id,x:a.x,y:a.y})
-  let hit=snap.filter(u=>area(c,a,u,s))
+  let hit=snap.filter(u=>area(c,a,u,s,g.free))
   if(c.id===56)hit=hit.filter(u=>u.side!==s).sort((a,b)=>b.hp-a.hp||bySide(s,a,b)).slice(0,1)
   if(c.effect==='copy'){const src=hit.find(u=>u.side===s&&troop(u)&&!roster[u.id].hero);if(src)copies.push({s,src});continue}
   for(const u of hit){
@@ -179,7 +230,7 @@ function spells(g,orders){
  for(const [uid,k,n] of effects){const u=g.units.find(v=>v.uid===uid);if(u)applyStatus(g,u,k,n)}
  for(const p of pushes.sort((a,b)=>a.s===b.s?a.u-b.u:a.s===initiative(g)?-1:1)){const u=g.units.find(v=>v.uid===p.u);if(u)push(g,u,p.a,p.n)}
  for(const {s,src} of copies.sort((a,b)=>a.s===initiative(g)?-1:1)){
-  const p=neighbors(src).filter(p=>!at(g,p).length&&!river(p)).sort((a,b)=>bySide(s,a,b))[0]
+  const p=(g.free?around(src,.60):neighbors(src)).filter(p=>g.free?freeClear(g,{...src,uid:-1},p):!at(g,p).length&&!river(p)).sort((a,b)=>bySide(s,a,b))[0]
   if(p)spawn(g,roster[src.id],s,p,{hp:1,max:1})
  }
 }
@@ -189,7 +240,7 @@ function deploy(g,orders){
  for(const v of a){
   let p=v
   if(!placement(g,v.s,p)){
-   const alternatives=[...(v.fallback?[v.fallback]:[]),...neighbors(v)]
+   const alternatives=g.free?[]:[...(v.fallback?[v.fallback]:[]),...neighbors(v)]
    p=alternatives.find(p=>placement(g,v.s,p))
   }
   if(!p){event(g,'blocked',{side:v.s,id:v.id});continue}
@@ -215,7 +266,52 @@ function rushSteps(g,u,p){
  }
  return steps
 }
+function around(p,dist){
+ return Array.from({length:16},(_,i)=>({x:exact(p.x+dist*Math.cos(i*Math.PI/8)),y:exact(p.y+dist*Math.sin(i*Math.PI/8))}))
+}
+function freeMovement(g,orders,now){
+ const init=initiative(g),units=active(g).filter(u=>troop(u)&&!u.freeze&&!u.root&&!((u.holdUntil||0)>now))
+ units.sort((a,b)=>a.side===b.side?bySide(a.side,a,b):a.side===init?-1:1)
+ for(const u of units){
+  const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
+  if(!ts.length||ts.some(v=>rushReach(u,v,u.range)))continue
+  const t=ts[0],from=cell(u.x,u.y),step=Math.min(.30,(u.speed+u.speedBoost)/16)
+  let goal=t,bridge=false
+  if(!u.air&&!u.cross){
+   const onBank=u.y<4.49?-1:u.y>5.51?1:0,targetBank=t.y<4.49?-1:t.y>5.51?1:0
+   if(onBank!==targetBank||!onBank){
+    bridge=true
+    const toSide=targetBank|| (t.y>=u.y?1:-1)
+    if(onBank&&onBank===toSide)delete u.crossing
+    if(u.crossing===undefined){
+     const score=x=>Math.hypot(u.x-x,u.y-5)+Math.hypot(t.x-x,t.y-5)+active(g).filter(v=>v.uid!==u.uid&&!v.air&&Math.abs(v.x-x)<.6&&Math.abs(v.y-5)<1.1).length*.18
+     const left=score(1),right=score(5)
+     u.crossing=left===right?(u.side===0?1:5):left<right?1:5
+    }
+    const bx=u.crossing
+    if(onBank&&Math.abs(u.x-bx)>.12)goal={x:bx,y:onBank<0?4.26:5.74}
+    else goal={x:bx,y:toSide<0?4.20:5.80}
+   }else delete u.crossing
+  }
+  const angle=Math.atan2(goal.y-u.y,goal.x-u.x)
+  const offsets=[0,.22,-.22,.44,-.44,.68,-.68,1,-1,1.35,-1.35,1.65,-1.65,2.1,-2.1,Math.PI]
+  let best=null,score=-Infinity
+  for(const a of offsets){
+   const theta=angle+a,p={x:exact(bound(u.x+Math.cos(theta)*step,-.28,6.28)),y:exact(bound(u.y+Math.sin(theta)*step,-.28,10.28))}
+   if(distance(p,u)<.002||!freePath(g,u,u,p))continue
+   const dir=u.heading??angle,turn=Math.abs(Math.atan2(Math.sin(theta-dir),Math.cos(theta-dir)))
+   const value=(distance(u,goal)-distance(p,goal))*5-turn*.075+(bridge&&Math.abs(p.x-u.crossing)<.12?.035:0)
+   if(value>score){best={...p,theta};score=value}
+  }
+  if(best){
+   u.x=best.x;u.y=best.y;u.heading=best.theta
+   event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y)})
+  }
+ }
+}
 function movement(g,orders,now=null){
+ if(g.free&&now!==null)return freeMovement(g,orders,now)
+
  const init=initiative(g)
  function step(u){
   const ts=ordered(g,u,targets(g,u),orders[u.side].priority?.[u.uid])
@@ -261,9 +357,9 @@ function attack(g,orders,now=null){
   if(!u.dmg||!u.awake||u.freeze||u.silence)continue
   const v=ordered(g,u,targets(g,u).filter(v=>now===null?d(u,v)<=u.range:rushReach(u,rushPosition(v,now),u.range)),orders[u.side].priority?.[u.uid])[0]
   if(!v)continue
-  if(now!==null)u.hitAt=now+(structure(u)?16:u.speed>=3?13:u.speed===2?15:18)
+  if(now!==null){u.hitAt=now+(structure(u)?16:u.speed>=3?13:u.speed===2?15:18);if(g.free)u.holdUntil=now+5}
   const n=u.dmg+u.boost
-  const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&d(v,w)===1)]:[v]
+  const affected=u.splash?[v,...targets(g,u).filter(w=>w.uid!==v.uid&&(g.free?distance(v,w)<=1.25:d(v,w)===1))]:[v]
   for(const t of affected)hits.set(t.uid,(hits.get(t.uid)||0)+n)
   event(g,'attack',{...(g.rush?{melee:u.range===1,side:u.side}:{}),uid:u.uid,target:v.uid,from:cell(u.x,u.y),to:cell(v.x,v.y)})
  }
@@ -295,7 +391,7 @@ export function resolve(g,orders){
 function advance(g){
  for(const u of active(g)){
   if(!g.rush||!g.pulse){u.root=Math.max(0,u.root-1);u.freeze=Math.max(0,u.freeze-1);u.silence=Math.max(0,u.silence-1);u.boost=0;u.speedBoost=0}
-  if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&d(u,v)===1)&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
+  if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&(g.free?distance(u,v)<=1.25:d(u,v)===1))&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
  }
  cleanup(g)
  if(g.state==='playing'){g.round++;for(const p of g.players)p.mana=Math.min(10,p.mana+(g.rush?(g.flux||g.round>=21?2:1):(g.round>=10?3:2)))}
@@ -315,16 +411,16 @@ export function bot(g,s){
  if(hero&&!g.beginner&&!g.players[s].heroUsed){
   const h=roster[hero.id].hero
   let pow=null
-  if(h==='rally'&&own.some(v=>troop(v)&&v.uid!==hero.uid&&d(hero,v)===1&&foes.some(f=>d(v,f)<=v.range)))pow={uid:hero.uid}
-  if(h==='repel'&&foes.some(v=>troop(v)&&d(v,hero)===1))pow={uid:hero.uid}
+  if(h==='rally'&&own.some(v=>troop(v)&&v.uid!==hero.uid&&(g.free?distance(hero,v)<=1.25:d(hero,v)===1)&&foes.some(f=>d(v,f)<=v.range)))pow={uid:hero.uid}
+  if(h==='repel'&&foes.some(v=>troop(v)&&(g.free?distance(v,hero)<=1.25:d(v,hero)===1)))pow={uid:hero.uid}
   if(h==='silence'&&foes.some(v=>troop(v)&&Math.abs(v.x-hero.x)<=1&&Math.abs(v.y-hero.y)<=1))pow={uid:hero.uid}
   if(h==='palisade'){
-   const tile=neighbors(hero).filter(p=>placement(g,s,p)).sort((a,b)=>d(a,{x:hero.x,y:s?5:6})-d(b,{x:hero.x,y:s?5:6}))[0]
+   const tile=(g.free?around(hero,.85):neighbors(hero)).filter(p=>placement(g,s,p)).sort((a,b)=>d(a,{x:hero.x,y:s?5:6})-d(b,{x:hero.x,y:s?5:6}))[0]
    if(tile&&foes.some(v=>d(hero,v)<=4))pow={uid:hero.uid,...tile}
   }
   if(h==='blink'){
    const goal=foes.filter(v=>v.type==='tower').sort((a,b)=>a.hp-b.hp||d(hero,a)-d(hero,b))[0]
-   if(goal&&d(hero,goal)>2){const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const q=cell(x,y);if(d(hero,q)<=4&&traversable(g,hero,q))ps.push(q)}
+   if(goal&&d(hero,goal)>2){const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const q=cell(x,y);if(metric(g,hero,q)<=4&&traversable(g,hero,q))ps.push(q)}
     ps.sort((a,b)=>d(a,goal)-d(b,goal)||bySide(s,a,b));if(ps[0]&&d(ps[0],goal)<d(hero,goal))pow={uid:hero.uid,...ps[0]}}
   }
   if(h==='wander'&&g.round>=4&&bank(s,hero.y)&&foes.some(v=>v.type==='tower'))pow={uid:hero.uid}
@@ -338,10 +434,13 @@ export function bot(g,s){
  for(const c of candidates){
   if(o.cards.length>=(g.beginner?1:2)||c.cost>budget)continue
   let chosen=null,best=-Infinity
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-   const p=cell(x,y)
+  const points=[]
+  for(let y=0;y<H;y+=g.free?.5:1)for(let x=0;x<W;x+=g.free?.5:1)points.push(cell(x,y))
+  if(g.free&&c.type==='spell')points.push(...active(g).map(u=>cell(u.x,u.y)))
+  for(const p of points){
+   const {x,y}=p
    if(c.type==='spell'){
-    const xs=active(g).filter(u=>area(c,p,u,s))
+    const xs=active(g).filter(u=>area(c,p,u,s,g.free))
     let score=0,threshold=1
     if(c.effect==='copy'){
      const src=xs.find(u=>u.side===s&&troop(u)&&!roster[u.id].hero)
@@ -358,7 +457,7 @@ export function bot(g,s){
     if(score>best&&score>=threshold){best=score;chosen=p}
    }else if(placement(g,s,p)&&!o.cards.some(a=>d(a,p)===0)){
     const ts=enemies(g,s).filter(u=>c.target==='T'?structure(u):c.target==='L'?u.air:c.target==='A'||!u.air)
-    const distance=Math.min(...ts.map(t=>d(p,t))),bridge=Math.min(Math.abs(x-1),Math.abs(x-5))
+    const distance=Math.min(...ts.map(t=>metric(g,p,t))),bridge=g.free?0:Math.min(Math.abs(x-1),Math.abs(x-5))
     const congestion=own.filter(u=>troop(u)&&d(u,p)<=1).length;const score=-distance-bridge*0.4-congestion*.6+(c.type==='building'&&ts.some(t=>d(p,t)<=c.range)?4:0)
     if(score>best){best=score;chosen=p}
    }
@@ -393,11 +492,11 @@ function pulse(g){
 }
 function openRush(g){
  if(g.rush||g.round!==1||g.units.length!==6)return
- g.rush=true
+ g.rush=true;g.free=true
  for(const player of g.players){
   const i=player.deck.findIndex(id=>roster[id].hero)
   if(i>=4)[player.deck[3],player.deck[i]]=[player.deck[i],player.deck[3]]
  }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
-export const Tactics={rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+export const Tactics={freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

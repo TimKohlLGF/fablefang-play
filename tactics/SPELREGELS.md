@@ -6,7 +6,13 @@
 
 Fablefang: Realm Tactics laat de middeleeuwse fantasyrijken Sunward en Duskward strijden om een riviergrens met twee bruggen. Iedere speler bouwt in het geheim een deck van acht unieke kaarten en probeert met een hand van vier kaarten zijn beperkte aether slim te besteden. Per ronde plannen beide spelers tegelijk maximaal twee kaarten, waarna spreuken, plaatsing, beweging en aanvallen volgens vaste regels worden afgehandeld. De tegenstander verslaan vereist anticiperen, positie kiezen, bruggen controleren en het juiste antwoord op troepen, gebouwen en vliegers bewaren. Vernietig de vijandelijke hoofdvesting of win op kronen en de beslissende rondes; alle rijken hebben identieke competitieve regels en eigen landschappen.
 
-## 2. Volledig spelregelboek
+## River Rush — realtime
+
+- Kaarten worden rechtstreeks op de gekozen positie geplaatst binnen het eigen vrije grondgebied. Er zijn geen vaste banen of plaatsingsvakken. Na vernietiging van een vijandelijke wachttoren komt de voorste strook van de andere oever over de volle breedte vrij. Spreuken mogen op het gehele veld worden ingezet.
+- De simulatie werkt met doorlopende coördinaten, fysieke botsingsgrenzen en Euclidische afstand (rechte afstand). Grondeenheden steken de rivier alleen via de twee bruggen over, terwijl vliegende en daarvoor geschikte eenheden rechtstreeks over water bewegen.
+- Elke 100 ms berekent het spel nieuwe posities. De weergave interpoleert tussen die posities. De bestaande heldenkrachten, kaartkosten en aanvalsprofielen blijven behouden. De tactische campagne- en onlinemodus behouden hun rondeplanning.
+
+## 2. Volledig spelregelboek (tactische modi)
 
 ### Materiaal en voorbereiding
 - Bord A–G × 1–11, fysieke vakken of in de app een verborgen raster. Rivier op rij 6, bruggen B6 en F6. Speler 1 bestuurt rijen 1–5, speler 2 rijen 7–11.

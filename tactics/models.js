@@ -19,7 +19,7 @@ const BattleRig=(()=>{
  const flying=new Set(['moth','falcon','owl','dragon']),beasts=new Set(['ram','tusk','wolf','tiger','lynx','hare'])
  const {sin,cos,PI}=Math,cache=new Map()
  const circles={}
- for(const n of [4,6,8])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
+ for(const n of [4,6,8,10,12])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
  function shade(color,n){
   const key=color*32+n
   if(!cache.has(key))cache.set(key,'rgb('+[16,8,0].map(b=>Math.min(255,Math.round(((color>>b)&255)*n/16))).join(',')+')')
@@ -40,10 +40,13 @@ const BattleRig=(()=>{
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
   const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw
   const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
+  const width=[1,1.08,.82,.83,1.32,.78,.85,1.52,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
+  const stature=[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
   const yaw=(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit,C=cos(yaw),S=sin(yaw)
   const bob=-(.55+bounce*.076)*run*cos(phase*2)+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16
   const faces=[]
   function project(x,h,z){
+   x*=width;h*=stature
    const spine=Math.max(0,h-14)
    z+=spine*(lean*hit*.008+run*.067)
    x+=spine*(roll*hit*.008+swing*.04)
@@ -52,8 +55,8 @@ const BattleRig=(()=>{
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
    if(nz<=0)return
-   const light=(.44*nx+.72*ny-.43*nz)/Math.hypot(nx,ny,nz)
-   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.round(13-6*light))])
+   const light=(-.52*nx+.69*ny+.50*nz)/Math.hypot(nx,ny,nz)
+   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.round(12+7*light))])
   }
   function part(x,h,z,w,height,depth,color,top=.72,lean=0,shift=0,n=6){
    const lo=[],hi=[]
@@ -61,6 +64,15 @@ const BattleRig=(()=>{
     lo.push(project(x+dx,h,z+dz));hi.push(project(x+shift+dx*top,h+height,z+lean+dz*top))}
    for(let i=0;i<n;i++){const j=(i+1)%n;face([lo[i],lo[j],hi[j],hi[i]],color)}
    face(hi.slice().reverse(),color);face(lo,color)
+  }
+  function rounded(x,h,z,w,height,depth,color,top=.9,lean=0,n=10){
+   const rings=[[-.03,.70],[.19,.96],[.58,1],[.88,top*.84],[1,top*.40]].map(([f,r])=>
+    circles[n].map(([cx,cz])=>project(x+w*r*cx,h+height*f,z+depth*r*cz+lean*f)))
+   for(let j=1;j<rings.length;j++){
+    const lo=rings[j-1],hi=rings[j]
+    for(let i=0;i<n;i++)face([lo[i],lo[(i+1)%n],hi[(i+1)%n],hi[i]],color)
+   }
+   face(rings.at(-1).slice().reverse(),color)
   }
   function eyes(h,z,width=6){
    for(const side of [-1,1]){
@@ -83,7 +95,7 @@ const BattleRig=(()=>{
     }
     if(kind==='dragon'||kind==='owl')part(side*9,h+16,neck,5,11,5,gold,.04,-6,side*3)
    }
-   part(0,h+1,neck,kind==='owl'?16:13,17,12,fur,.74)
+   rounded(0,h+1,neck,kind==='owl'?16:13,20,13,fur,.84)
    eyes(h+7,neck+10)
    part(0,h+2,neck+17,3,6,4,kind==='dragon'?coat:gold,2,-6)
   }else if(beasts.has(kind)){
@@ -93,10 +105,10 @@ const BattleRig=(()=>{
     part(side*8,lift,z,5,6,6,ink)
     part(side*8,lift+5,z,4,h-lift,5,fur,1.45,-side*end*swing*9)
    }
-   part(0,h-7,0,14,19,23,coat,.82)
+   rounded(0,h-7,0,15,20,23,coat,.92,0,8)
    part(0,h+4,0,15,10,11,team,.7)
    part(0,h,-17,4,17,4,fur,.45,-12,7*sin(t*4))
-   part(0,h,neck,16,19,14,fur,.86)
+   rounded(0,h-1,neck,16,23,14,fur,.96)
    part(0,h+1,neck+11,10,8,9,0xffdfa6,.78)
    part(0,h+6,neck+19,4,4,3,ink)
    eyes(h+10,neck+12,7)
@@ -115,7 +127,7 @@ const BattleRig=(()=>{
   const big=id===7||kind==='stone'?1.27:1
   for(const sign of [-1,1]){
    const z=sign*swing*10,h=Math.max(0,sign*cos(phase))*run*7
-   part(sign*7,h,z+2,6,7,9,ink,.86)
+   rounded(sign*7,h,z+2,7,8,10,ink,.85,0,8)
    const knee=z*.48+3+h*.68,mid=12+bob*.5+h*.35
    part(sign*7,h+5,z,5,mid-h-3,5,coat,1,knee-z)
    part(sign*7,mid,knee,6,10+bob-mid+12,6,coat,1,-knee)
@@ -123,17 +135,29 @@ const BattleRig=(()=>{
   }
   const y=19+bob
   part(0,y,-10-run*7+2*sin(4*t),16,23,5,team,.68,run*7+2*swing,-3*swing)
-  part(0,y,0,13*big,22,10,coat,1.23,3)
+  rounded(0,y-1,0,15*big,25,11,coat,1.13,3,10)
   part(0,y+4,0,15*big,4,12,gold,1)
   part(0,y+19,2,17*big,6,12,team,.79)
+  // Separate metal buckles, collar trim and chest insignia catch the key light.
+  part(0,y+4,12,5,5,2,gold,.9)
+  part(0,y+5,14,2.4,2.8,1.1,ink,.9)
+  if(['guard','lion','smith','stone','giant'].includes(kind)){
+   part(0,y+13,11,10*big,9,3,steel,.74)
+   part(0,y+14,14,4,5,1.2,gold,.65)
+  }else if(['mage','hood','sage','bug'].includes(kind)){
+   part(0,y+15,12,5,7,3,gold,.33)
+   part(0,y+16,15,3,4,2,fur,.4)
+  }
+  for(const sign of [-1,1])part(sign*10*big,y+15,10,1.5,8,1.5,gold,1,1,sign*2)
+
   if(fox) {part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)}
   for(const sign of [-1,1]){
    const z=3-sign*swing*10+(sign===1?hit*(move.weapon==='stab'?28:smash?22:14):kind==='archer'?-9*hit:0),x=sign*17*big
    const elbow=z*.38-5
    part(x,y+5,z,5,7,6,coat,1,elbow-z)
    part(x,y+11,elbow,6,8,6,coat,1,2-elbow)
-   part(x,y+14,2,9,8,9,id===1||id===65?gold:fur,.62)
-   part(x,y+3,z,6,8,6,ink,.85)
+   rounded(x,y+14,2,10,10,10,id===1||id===65?gold:fur,.76,0,8)
+   rounded(x,y+3,z,6.5,8,6.5,ink,.85,0,8)
    if(kind==='guard'&&sign===-1){
     part(x,y,z+6,13,25,5,team,.84);part(x,y+8,z+11,5,9,3,gold)
    }
@@ -155,14 +179,49 @@ const BattleRig=(()=>{
    }
   }
   const head=y+22
-  part(0,head,3,17,17,15,kind==='hood'?coat:fur,.88,0,0,8)
-  part(0,head+16,3,15,5,13,fur,.42)
-  if(id===1||id===65)part(0,head+16,3,16,6,14,gold,1.04)
+  const spellcaster=kind==='mage'||kind==='sage'
+  rounded(0,head-2,3,18,24,16,kind==='hood'?coat:fur,.91,0,12)
+  if(id===1){
+   for(let i=0;i<9;i++){
+    const a=PI*i/4,xx=16*cos(a),zz=8*sin(a)
+    rounded(xx,head-5+(i%3)*3,zz,8,19,8,0xa95122,.84,0,8)
+   }
+   part(0,head+21,4,13,5,12,gold,.82)
+   for(let j=-1;j<=1;j++)part(j*8,head+24,6,3,7+2*(j===0),3,gold,.12)
+  }
+  if(id===65){part(0,head+14,3,19,9,16,steel,.8);part(0,head+17,18,4,5,2,gold,.5)}
+  if(id===7){
+   for(const side of [-1,1]){
+    part(side*15,head+11,4,7,9,7,0xf5dfb4,.7,-3,side*7)
+    part(side*21,head+18,1,5,13,5,0xf5dfb4,.06,-2,side*6)
+   }
+   for(let j=-2;j<=2;j++)rounded(j*4,head-7,18,4,17+4*(2-Math.abs(j)),4,0xe9ddd0,.8,0,8)
+  }
+  if(id===4||id===14||id===9||id===33){
+   for(let i=0;i<5;i++){
+    const side=i%2?1:-1,z=-7+i*3,hh=y+17+i%3*3
+    part(side*(12+i%3*3),hh,z,6,12+i%3*5,6,id===9?0xa9f4ff:id===4?0x769749:id===14?0xcb8d55:0xd9b191,.08,-3,side*3,6)
+   }
+  }
+  if(fox){for(const side of [-1,1]){
+    part(side*13,head+19,2,6,14,5,fur,.08,-1,side*4,4)
+    part(side*13,head+20,7,3,9,2,0xf8d2ba,.04,-1,side*3,4)
+   }}
+  if(kind==='hood'){
+   part(0,head+11,-1,21,19,17,coat,.04,-8,0,8)
+   part(0,head+3,17,13,10,3,0x231c39,.74)
+  }
+  if(spellcaster){
+   part(0,y-7,0,17,25,11,coat,.74,-2,0,10)
+   for(const side of [-1,1])part(side*8,y-7,8,2,24,1.8,gold,.9,-1,side*-4)
+  }
   if(id===67||id===7)part(0,head-6,13,4,15,4,0xefe1c0,2.9)
   if(fox||id===1){part(0,head+1,15,10,8,7,0xffebbd,.6);part(0,head+6,21,4,4,3,ink)}
   for(const s of [-1,1]){
-   part(s*6,head+9,16,id===66?6:3,id===66?8:5,3,ink,.85)
-   part(s*6,head+11,18,1.4,2,1.4,0xffedac)
+   part(s*6,head+9,17,id===66?6:3.7,id===66?8:5,3,ink,.85)
+   part(s*6,head+10,20,2.1,2.9,1.4,kind==='stone'?0x8ffaff:kind==='hood'?0xd8a8ff:0xffedac)
+   part(s*6,head+11,21,1,1.2,.7,0xffffff)
+   part(s*6,head+15,17,5,2.2,2,kind==='hood'?coat:fur,.72,0,s*.7)
    part(s*10,head+15,2,fox?7:5,fox?14:9,6,id===1?gold:fur,.04,-1,s*5)
   }
   if(id===3){
@@ -171,7 +230,8 @@ const BattleRig=(()=>{
     part(side*7,head+7,20,4,7,3,ink,.85)
     part(side*7,head+10,23,1.4,2,1.4,gold)
    }
-   part(0,head,23,1,8,2,gold,3,-4)
+   part(0,head+1,19,4,7,6,0xc18932,.28,-1)
+   for(const side of [-1,1])for(let i=0;i<4;i++)part(side*(10+i*2),head+12-i*4,2,4,10,4,0xd4b68a,.20,-2,side*3)
   }
   if(id===1)for(const side of [-1,1])for(let i=0;i<3;i++)
    part(side*(12+i),head-6+i*6,7,5,10,6,0xb35a21,1.45,-1,side*3)
@@ -180,7 +240,7 @@ const BattleRig=(()=>{
   }
   q.save();q.translate(0,size*.29);q.scale(size/82,size/82)
   q.globalAlpha*=1-(a.nu?.weg||0);q.rotate(a.nu?.rot||0)
-  faces.sort((a,b)=>a[0]-b[0]);q.lineWidth=.65;q.lineJoin='round'
+  faces.sort((a,b)=>a[0]-b[0]);q.lineWidth=.38;q.lineJoin='round'
   for(const [,p,col] of faces){q.fillStyle=q.strokeStyle=col;q.beginPath();q.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)q.lineTo(p[i][0],p[i][1]);q.closePath();q.fill();q.stroke()}
   q.restore()
  }
@@ -190,18 +250,24 @@ const BattleRig=(()=>{
   if(!a){render(q,id,size,enemy,{tijd:0});return}
   if(!a.pose){
    a.pose=document.createElement('canvas')
-   a.pose.width=a.pose.height=144
+   a.pose.width=a.pose.height=192
+   a.shadow=document.createElement('canvas');a.shadow.width=a.shadow.height=192
   }
   const age=a.tijd-(a.poseTime??-1)
-  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.064:.032
-  if(age>=interval||a.poseAction!==a.actie||Math.abs(a.poseYaw-a.yaw)>.02||
-    Math.abs(a.poseStrike-a.strike)>.01||a.poseSize!==size||a.actie==='verslagen'){
+  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.085:.045+(a.detail||0)
+  if(age>=interval||a.poseAction!==a.actie||a.poseSize!==size){
    const ctx=a.pose.getContext('2d')
-   ctx.setTransform(1,0,0,1,72,80);ctx.clearRect(-72,-80,144,144)
+   ctx.setTransform(1,0,0,1,96,103);ctx.clearRect(-96,-103,192,192)
    render(ctx,id,size,enemy,a)
+   const sh=a.shadow.getContext('2d')
+   sh.clearRect(0,0,192,192);sh.drawImage(a.pose,0,0)
+   sh.globalCompositeOperation='source-in';sh.fillStyle='#192833';sh.fillRect(0,0,192,192);sh.globalCompositeOperation='source-over'
    a.poseTime=a.tijd;a.poseAction=a.actie;a.poseYaw=a.yaw;a.poseStrike=a.strike;a.poseSize=size
   }
-  q.drawImage(a.pose,-72,-80)
+  q.save();q.globalAlpha*=.30
+  q.translate(0,size*.29);q.transform(1,0,-.52,.40,0,0)
+  q.drawImage(a.shadow,-96,-103-size*.29);q.restore()
+  q.drawImage(a.pose,-96,-103)
  }
  return {styles,render,draw}
 })()

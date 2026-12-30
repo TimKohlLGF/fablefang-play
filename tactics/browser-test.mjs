@@ -93,12 +93,23 @@ try{
  assert.deepEqual(failures,[])
  await page.emulateMedia({reducedMotion:'no-preference'});await page.goto(url+'/rush.html');await page.locator('.rush .board canvas').waitFor();assert.equal(await page.getByRole('button',{name:'Pass',exact:true}).count(),0);await page.waitForTimeout(1400);await page.screenshot({path:'tactics-bridge-'+process.argv[2]+'.png'});assert.deepEqual(failures,[])
  // A finger can remain down across a resource tick without losing its card or canvas.
+ await page.evaluate(()=>{
+  const cast=Tactics.castNow
+  window.freeQA=null
+  Tactics.castNow=(g,order)=>{
+   const result=cast(g,order)
+   if(order.cards.length)window.freeQA={free:g.free,card:order.cards[0],result,placed:g.units.some(u=>u.id===order.cards[0].id&&u.side===0&&u.x===order.cards[0].x&&u.y===order.cards[0].y)}
+   return result
+  }
+ })
  const lion=page.locator('.rush .rack button').filter({hasText:'Aldric'}).first()
  const finger=await lion.boundingBox(),field=await board.boundingBox()
  await page.mouse.move(finger.x+finger.width/2,finger.y+finger.height/2);await page.mouse.down()
- await page.mouse.move(field.x+field.width*.5,field.y+field.height*.68,{steps:5})
+ await page.mouse.move(field.x+field.width*.438,field.y+field.height*.68,{steps:5})
  await page.waitForTimeout(2100);await page.mouse.up()
  await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled().then(ok=>assert(ok,'Held hero drag survived resource refresh'))
+ const freeQA=await page.evaluate(()=>window.freeQA)
+ assert(freeQA?.free&&freeQA.placed&&!freeQA.result&&!Number.isInteger(freeQA.card.x)&&!Number.isInteger(freeQA.card.y),JSON.stringify(freeQA))
  await page.waitForTimeout(300);await page.screenshot({path:'tactics-hero-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
  const profiles=await page.evaluate(()=>Tactics.roster.slice(1).map(c=>JSON.stringify(BattleStyle[c.id])))

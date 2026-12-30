@@ -106,7 +106,7 @@ const RealmFX=(()=>{
  }
  function stone(q,r,x,y,i){
   const p=palettes[r]
-  q.save();q.translate(x,y);q.scale(.8+.24*Math.cos(i),.84+.18*Math.sin(i))
+  q.save();q.translate(x,y);q.scale(.66+.19*Math.cos(i),.72+.16*Math.sin(i))
   oval(q,'#08122269',3,4,36,13)
   if(r===0){
    flower(q)

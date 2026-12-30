@@ -353,6 +353,10 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  function start(beginner=false,chapter=null){pausedAt=0;level=chapter;const opponent=chapter===null?T.decks[(region+1)%6]:T.chapterDeck(chapter);local=T.make(saved,opponent,region,Date.now()>>>0,beginner);finishedSaved=false;game=null;lastEvents='';lastRound=0;setGame(T.view(local,0));speak('round',game.round)}
  function setGame(g){const previous=game;const fresh=!game||g.round!==game.round||g.match!==game.match;if(fresh){selected=0;orders=[];power=null;priority={};targetMode='';firstTarget=null;msg='';lastRound=g.round;if(game&&!g.rush)speak(g.events.some(e=>e.tower)?'castleDown':'round',g.round)}game=g;region=g.region;const signature=(g.match||'local')+':'+g.round+':'+g.state+':'+g.events.length;if(signature!==lastEvents){lastEvents=signature;prepareMotion(previous,g);fxUntil=performance.now()+(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:duration);if(g.events.some(e=>e.type==='destroy'))feedback('destroy');else if(g.events.some(e=>e.type==='spell'))feedback('spell');else if(g.events.some(e=>e.type==='attack')&&fxUntil<=performance.now())feedback('attack');else if(g.events.some(e=>e.type==='deploy'))feedback('deploy');if(g.state==='finished'){feedback(g.winner===null?'select':g.winner===g.side?'win':'lose');speak(g.winner===null?'draw':g.winner===g.side?'win':'lose');if(local&&level!==null&&!finishedSaved&&g.winner===g.side){const points=Campaign.score(level,g);progress[level]=Math.max(progress[level]||0,points);store('progress',JSON.stringify(progress));finishedSaved=true}}}paint()}
  function quit(){if(!game||local||game.state==='finished'){if(local&&game?.state==='playing'&&!confirm(tr('leaveTraining')))return;clearTimeout(poll);game=null;local=null;const chapter=level;level=null;if(chapter!==null&&chapter!==undefined)story(chapter);else menu();return}if(!confirm(tr('resign')))return;client.request('queue','DELETE').then(()=>{clearTimeout(poll);game=null;waiting=null;menu()}).catch(()=>{msg=tr('connection');paint()})}
+ const arenaPoint=(x,y)=>game.free?
+  {x:Math.round(Math.max(-.28,Math.min(6.28,x/80-.5))*10000)/10000,y:Math.round(Math.max(-.28,Math.min(10.28,y/80-.5))*10000)/10000}:
+  {x:Math.floor(x/80),y:Math.floor(y/80)}
+ const sameSpot=(v,p)=>game.free?Math.hypot(v.x-p.x,v.y-p.y)<.48:v.x===p.x&&v.y===p.y
  const pos=(u,s)=>s===0?{x:u.x,y:10-u.y}:{x:6-u.x,y:u.y}
  let overlay=null,scene=null,sceneRegion=-1,previousFrame=0,offset=0,pausedAt=0
  const motionPref=window.matchMedia?.('(prefers-reduced-motion: reduce)'),visible=new Map(),actors=new Map(),reduced=()=>!!motionPref?.matches
@@ -379,7 +383,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }
   const incoming=new Map(),attacks=g.events.some(e=>e.type==='attack')
   oldUnits=new Map((fresh?[]:previous.units).map(u=>[u.uid,u]))
-  if(!reduced&&g.events.length)batches.push({events:g.events,start:now,end:now+span,attacks,impactPlayed:false,heard:new Set()})
+  if(!reduced&&g.events.some(e=>e.type!=='move'))batches.push({events:g.events,start:now,end:now+span,attacks,impactPlayed:false,heard:new Set()})
   for(const e of g.events){
    if(e.type==='power'){const hero=g.units.find(u=>u.id===e.id&&u.side===e.side);if(hero)actors.get(hero.uid)?.speel('speciaal')}
    if(e.type==='destroy')actors.get(e.uid)?.speel('verslagen')
@@ -397,7 +401,11 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(!reduced&&e.type==='destroy'&&oldUnits.has(e.uid))fallen.push({...oldUnits.get(e.uid),x:e.x,y:e.y,end:now+span*(attacks?.86:.28)})
   }
   if(!reduced){
-   for(const [id,points] of incoming)paths.set(id,{points,start:now,end:now+(g.rush?100*Math.max(1,(g.units.find(u=>u.uid===id)?.stepAt||g.pulse+1)-g.pulse):span*.56)})
+   for(const [id,points] of incoming){
+    // Retarget from the rendered position, keeping motion smooth across updates.
+    if(g.free&&actors.get(id)?.last)points[0]={...actors.get(id).last}
+    paths.set(id,{points,start:now,end:now+(g.rush?100*Math.max(1,(g.units.find(u=>u.uid===id)?.stepAt||g.pulse+1)-g.pulse):span*.56)})
+   }
    for(const u of g.units){
     const before=oldUnits.get(u.uid);if(!before||before.hp===u.hp)continue
     hpTracks.set(u.uid,{from:before.hp,to:u.hp,start:now+span*(attacks?.76:.06),end:now+span*(attacks?.95:.3)})
@@ -416,6 +424,16 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   q.fillStyle=gradient;q.beginPath();q.arc(x,y,r,0,Math.PI*2);q.fill()
  }
  function aura(q,c,a,side,color){
+  if(game.free){
+   const z=pos(a,game.side),x=z.x*80+40,y=z.y*80+40
+   q.save();q.fillStyle=color;q.strokeStyle='#e7d0ff';q.lineWidth=2;q.globalAlpha=.48
+   q.beginPath()
+   if(c.shape==='line4'){const dir=side===game.side?-1:1;q.rect(x-40,y+(dir<0?-280:-40),80,320)}
+   else if(c.shape==='square2'||c.shape==='square3'){const w=c.shape==='square2'?76:120;q.roundRect(x-w,y-w,w*2,w*2,9)}
+   else if(c.shape==='plus'){q.moveTo(x,y-128);q.lineTo(x+128,y);q.lineTo(x,y+128);q.lineTo(x-128,y);q.closePath()}
+   else q.arc(x,y,44,0,Math.PI*2)
+   q.fill();q.globalAlpha=.9;q.stroke();q.restore();return
+  }
   for(let y=0;y<11;y++)for(let x=0;x<7;x++)if(T.area(c,a,{x,y},side)){
    const z=pos({x,y},game.side);glow(q,z.x*80+40,z.y*80+40,82,color)
   }
@@ -438,6 +456,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   for(let i=0;i<42;i++){const x=(i*71+18)%WW,y=(i%2?393:489)+Math.sin(i*1.4)*3;if(Math.abs(x-120)<48||Math.abs(x-440)<48)continue;q.fillStyle=i%3?'#7b8272':'#bbc4ac';q.beginPath();q.ellipse(x,y,4+i%6,2+i%4,i%5,0,6.283);q.fill()}
   for(const x of [120,440]){const stone=game.region===1||game.region===2||game.region===5;q.save();q.shadowBlur=10;q.shadowColor='#081813ac';q.shadowOffsetY=3;if(!TacticsArt.bridge(q,stone,x-44,375,88,130)){q.fillStyle='#926c45';q.fillRect(x-33,388,66,104);for(let y=393;y<488;y+=11){q.fillStyle='#d5b17c';q.fillRect(x-29,y,58,7)}}q.restore()}
   RealmFX.paint(q,game.region)
+  const light=q.createRadialGradient(248,410,85,270,440,460)
+  light.addColorStop(0,'#fff2c91a');light.addColorStop(.72,'#e1db8210');light.addColorStop(1,'transparent')
+  q.fillStyle=light;q.fillRect(0,0,WW,HH)
   const vignette=q.createRadialGradient(280,440,210,280,440,520);vignette.addColorStop(0,'transparent');vignette.addColorStop(1,'#07152257');q.fillStyle=vignette;q.fillRect(0,0,WW,HH)
  }
  function drawUnit(q,c,x,y,size,tint,side=0,bob=0,facing=1,actor=null){
@@ -445,12 +466,14 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   q.save();q.translate(x,y)
   const aerial=c.air===true,fort=c.type==='tower',base=fort?size*.34:size*.29
   if(c.type==='troop'||fort){
-   q.save();q.translate(9,base+9);q.rotate(-.27);q.fillStyle='#09142948'
-   q.beginPath();q.ellipse(6,0,size*.38,size*.16,0,0,Math.PI*2);q.fill();q.restore()
+   q.save();q.translate(10,base+7);q.rotate(-.30);q.scale(1,.51)
+   const r=size*(fort?.61:.51),shadow=q.createRadialGradient(0,0,r*.18,0,0,r)
+   shadow.addColorStop(0,'#071522ba');shadow.addColorStop(.52,'#0e203c75');shadow.addColorStop(1,'#0c182000')
+   q.fillStyle=shadow;q.fillRect(-r,-r,r*2,r*2);q.restore()
   }
   q.fillStyle='#06161078';q.beginPath();q.ellipse(0,base+5,base*.94,base*.35,0,0,Math.PI*2);q.fill()
-  q.strokeStyle=tint;q.lineWidth=2.7;q.beginPath();q.ellipse(0,base+3,base*.88,base*.34,0,0,Math.PI*2);q.stroke()
-  q.fillStyle=tint+'38';q.fill()
+  q.strokeStyle=tint;q.lineWidth=1.6;q.beginPath();q.ellipse(0,base+3,base*.88,base*.34,0,0,Math.PI*2);q.stroke()
+  q.fillStyle=tint+'18';q.fill()
   if(c.type==='building'&&actor){
    const style=BattleStyle[c.id],strength=.26+.12*Math.sin(actor.tijd*(1.6+c.id%5))
    q.save();q.globalAlpha*=strength;glow(q,0,-12,size*.7,style.color);q.restore()
@@ -498,11 +521,18 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    q.restore()
   }
   if(selected&&C[selected]?.type!=='spell'){
+   if(game.free&&game.units.filter(u=>u.side!==s&&u.type==='tower'&&!u.king).length<2){
+    q.fillStyle='#78ffbc23';q.fillRect(0,312,560,91)
+   }
    const mist=q.createLinearGradient(0,480,0,880);mist.addColorStop(0,'#a8f3bd38');mist.addColorStop(1,'#82e2d009');q.fillStyle=mist;q.fillRect(0,480,560,400)
   }
   if(game.rush&&targetMode==='destination'){
    const hero=game.units.find(u=>u.uid===firstTarget)
-   if(hero)for(let y=0;y<11;y++)for(let x=0;x<7;x++){
+   if(hero&&game.free){
+    const p=pos(hero,s),r=C[hero.id].hero==='blink'?320:79.2
+    q.save();q.strokeStyle='#ffe296';q.fillStyle='#e8cc5a18';q.lineWidth=2;q.beginPath();q.arc(p.x*80+40,p.y*80+40,r,0,Math.PI*2);q.fill();q.stroke();q.restore()
+   }
+   if(hero&&!game.free)for(let y=0;y<11;y++)for(let x=0;x<7;x++){
     if(Math.abs(x-hero.x)+Math.abs(y-hero.y)>4||T.validate(game,s,{round:game.round,cards:[],power:{uid:firstTarget,x,y}}))continue
     const z=pos({x,y},s)
     glow(q,z.x*80+40,z.y*80+40,26,'#ffe792c9')
@@ -526,7 +556,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    const path=paths.get(u.uid),motion=path?clamp((timeNow()-path.start)/(path.end-path.start)):1,p=path&&motion<1?travel(path.points,motion):pos(u,s)
    if(game.rush&&!reduced()&&u.type==='troop'){
     const a=actors.get(u.uid)
-    if(a?.last&&Math.hypot(p.x-a.last.x,p.y-a.last.y)<1.6){
+    if(!game.free&&a?.last&&Math.hypot(p.x-a.last.x,p.y-a.last.y)<1.6){
      // Exact critically damped tracking with a moving goal.
      const w=24,decay=Math.exp(-w*dt)
      for(const k of ['x','y']){
@@ -546,7 +576,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    }
    const hpt=hpTracks.get(u.uid),hpProgress=hpt?clamp((now-hpt.start)/(hpt.end-hpt.start)):1,hp=hpt?hpt.from+(hpt.to-hpt.from)*ease(hpProgress):u.hp
    const c=u.id?C[u.id]:{id:0,type:'tower',king:u.king}
-   const size=game.rush&&u.type==='troop'?(c.hero?88:u.air?80:74):u.type==='tower'?(u.king?86:79):u.type==='building'?72:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
+   const size=game.rush&&u.type==='troop'?(c.hero?96:u.air?86:82):u.type==='tower'?(u.king?100:88):u.type==='building'?72:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
    const bob=motion<1?Math.sin(motion*Math.PI*8)*2.5:0
    if(u.type==='tower')y=Math.max(58,Math.min(818,y))
    const aim=shot?aimPoint:path?.points.at(-1),facing=aim&&aim.x<p.x? -1:1;let actor=null
@@ -564,6 +594,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     actor.stride=(actor.stride||0)+Math.min(.2,dist)*style.stride
     actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
     actor.last={...p};actor.strike=-.46*ease(clamp((attackPhase-.12)/(style.release-.12)))+1.46*ease(clamp((attackPhase-style.release)/(.73-style.release)))-ease(clamp((attackPhase-.73)/.27))
+    actor.detail=units.length>20?.035:units.length>12?.015:0
     actor.update(dt)
    }
    if(game.rush&&!reduced()){
@@ -644,9 +675,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
   if(drag?.active&&drag.preview){
-   const {x,y}=drag.preview,c=C[drag.id],a=pos({x:Math.floor(x/80),y:Math.floor(y/80)},s)
+   const {x,y}=drag.preview,c=C[drag.id],a=pos(arenaPoint(x,y),s)
    if(c&&x>=0&&x<560&&y>=0&&y<880){
-    const spot=game.rush&&c.type!=='spell'?dropSpot(a,s):a,player=game.players[s],ok=player.hand.includes(c.id)&&(c.cost<=player.mana||almostReady(c))&&(c.type==='spell'||T.placement(game,s,spot))&&(c.effect!=='copy'||game.units.some(u=>u.side===s&&u.x===spot.x&&u.y===spot.y&&u.type==='troop'&&!C[u.id]?.hero))&&(!c.hero||!game.units.some(u=>u.side===s&&u.id===c.id))
+    const spot=game.rush&&c.type!=='spell'?dropSpot(a,s):a,player=game.players[s],ok=player.hand.includes(c.id)&&(c.cost<=player.mana||almostReady(c))&&(c.type==='spell'||T.placement(game,s,spot))&&(c.effect!=='copy'||game.units.some(u=>u.side===s&&sameSpot(u,spot)&&u.type==='troop'&&!C[u.id]?.hero))&&(!c.hero||!game.units.some(u=>u.side===s&&u.id===c.id))
     if(c.type==='spell')aura(q,c,a,s,'#dbadff99')
     if(game.rush&&ok&&c.type!=='spell'){const z=pos(spot,s);q.strokeStyle='#bcffe2';q.lineWidth=3;q.beginPath();q.ellipse(z.x*80+40,z.y*80+55,29,12,0,0,Math.PI*2);q.stroke()}
     const snap=game.rush&&ok&&c.type!=='spell'?pos(spot,s):null
@@ -658,8 +689,8 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
       q.save();q.lineWidth=2;q.strokeStyle='#d7fff1aa';q.fillStyle='#a5fff319'
       q.beginPath();q.arc(ax,ay,80*T.rushRadius(c.range),0,Math.PI*2);q.fill();q.stroke();q.restore()
      }
-     q.save();q.strokeStyle='#cefbe7';q.lineWidth=2;q.setLineDash([4,5])
-     q.beginPath();q.moveTo(x,y);q.lineTo(ax,ay+22);q.stroke();q.restore()
+     if(!game.free){q.save();q.strokeStyle='#cefbe7';q.lineWidth=2;q.setLineDash([4,5])
+     q.beginPath();q.moveTo(x,y);q.lineTo(ax,ay+22);q.stroke();q.restore()}
     }
    }
   }
@@ -792,10 +823,11 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   function chooseCell(cv,e){
   if((game.rush&&(paused||replaying))||game.state!=='playing'||game.submitted[game.side]||busy)return
   const r=cv.getBoundingClientRect(),scale=Math.min(r.width/560,r.height/880),ox=(r.width-560*scale)/2,oy=(r.height-880*scale)/2
-  const px=Math.floor((e.clientX-r.left-ox)/(80*scale)),py=Math.floor((e.clientY-r.top-oy)/(80*scale))
-  if(px<0||px>6||py<0||py>10)return
+  const xx=(e.clientX-r.left-ox)/scale,yy=(e.clientY-r.top-oy)/scale
+  if(xx<0||xx>=560||yy<0||yy>=880)return
+  const {x:px,y:py}=arenaPoint(xx,yy)
   buffered=null
-  const s=game.side;let p=s===0?{x:px,y:10-py}:{x:6-px,y:py},u=game.units.find(v=>v.x===p.x&&v.y===p.y)
+  const s=game.side;let p=s===0?{x:px,y:10-py}:{x:6-px,y:py},u=game.units.find(v=>sameSpot(v,p))
   if(game.rush&&targetMode==='hero'){
    const distance=v=>{
     const point=visible.get(v.uid)
@@ -813,14 +845,14 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }else if(targetMode==='hero'){
    if(u?.side===s&&C[u.id]?.hero){const h=C[u.id].hero;if(['blink','palisade'].includes(h)){firstTarget=u.uid;targetMode='destination'}else{power={uid:u.uid};targetMode='';msg=''}}
    else msg=tr('powerError')
-  }else if(targetMode==='destination'){const h=game.units.find(u=>u.uid===firstTarget),kind=C[h?.id]?.hero,dist=h?Math.abs(h.x-p.x)+Math.abs(h.y-p.y):99;const ok=kind==='blink'?dist<=4&&!game.units.some(u=>!u.air&&u.x===p.x&&u.y===p.y)&&!(p.y===5&&![1,5].includes(p.x)):kind==='palisade'&&dist===1&&T.placement(game,s,p);if(ok){power={uid:firstTarget,...p};targetMode='';firstTarget=null;msg=''}else msg=tr('powerError')}
+  }else if(targetMode==='destination'){const h=game.units.find(u=>u.uid===firstTarget),kind=C[h?.id]?.hero,dist=h?Math.abs(h.x-p.x)+Math.abs(h.y-p.y):99;const ok=game.free?!T.validate(game,s,{round:game.round,cards:[],power:{uid:firstTarget,...p}}):kind==='blink'?dist<=4&&!game.units.some(u=>!u.air&&u.x===p.x&&u.y===p.y)&&!(p.y===5&&![1,5].includes(p.x)):kind==='palisade'&&dist===1&&T.placement(game,s,p);if(ok){power={uid:firstTarget,...p};targetMode='';firstTarget=null;msg=''}else msg=tr('powerError')}
   else if(selected){
    const c=C[selected],existing=orders.findIndex(a=>a.id===selected),nextOrders=orders.filter(a=>a.id!==selected)
    if(nextOrders.length>=(game.beginner?1:2))msg=tr('order')
    else if(c.type!=='spell'&&nextOrders.some(a=>C[a.id].type!=='spell'&&a.x===p.x&&a.y===p.y))msg=tr('sameTile')
    else if(c.type!=='spell'&&!T.placement(game,s,p))msg=tr('placement')
    else if(c.hero&&game.units.some(u=>u.id===c.id&&u.side===s))msg=tr('heroError')
-   else if(c.effect==='copy'&&!game.units.some(u=>u.x===p.x&&u.y===p.y&&u.side===s&&u.type==='troop'&&!C[u.id]?.hero))msg=tr('target')
+   else if(c.effect==='copy'&&!game.units.some(u=>sameSpot(u,p)&&u.side===s&&u.type==='troop'&&!C[u.id]?.hero))msg=tr('target')
    else if(almostReady(c)){
     buffered={id:selected,...p};msg=tr('readySoon')+' · '+name(selected);selectInPlace();return
    }
@@ -831,6 +863,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   paint()
  }
  function dropSpot(p,s){
+  if(game.free)return p
   if(T.placement(game,s,p)||p.y===5||!game.units.some(u=>u.x===p.x&&u.y===p.y&&u.side===s))return p
   return [{x:p.x,y:p.y+(s?-1:1)},{x:p.x-1,y:p.y},{x:p.x+1,y:p.y},{x:p.x,y:p.y+(s?1:-1)}].find(a=>T.placement(game,s,a))||p
  }
