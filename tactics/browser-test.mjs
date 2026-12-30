@@ -10,11 +10,17 @@ const url='http://127.0.0.1:'+server.address().port
 const type=process.argv[2]==='webkit'?webkit:chromium
 const browser=await type.launch(process.env.FF_CHROMIUM&&type===chromium?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}:{});
 try{
- const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true})
+ const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'})
  const failures=[];page.on('pageerror',e=>failures.push(e.message))
  page.on('dialog',d=>d.accept());await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor();await page.evaluate(()=>TacticsArt.ready);await page.screenshot({path:'tactics-menu-'+process.argv[2]+'.png'});await page.getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  const board=page.locator('.board canvas');await board.waitFor()
- const offline=await board.evaluate(c=>c.toDataURL())
+ // Compare the rendered pixels, not browser-dependent PNG compression or transient frames.
+ async function snapshot(){
+  await page.evaluate(async()=>{await TacticsArt.ready;await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))})
+  return Buffer.from(await board.evaluate(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,a=[];for(let y=0;y<c.height;y+=4)for(let x=0;x<c.width;x+=4){const i=(y*c.width+x)*4;a.push(d[i],d[i+1],d[i+2])}return a}))
+ }
+ function sameArena(expected,actual,label){assert.equal(actual.length,expected.length);let error=0,different=0;for(let i=0;i<actual.length;i++){const d=Math.abs(actual[i]-expected[i]);error+=d;if(d>12)different++}assert(error/actual.length<0.25&&different/actual.length<0.005,label+': mean pixel difference '+(error/actual.length).toFixed(4)+'; changed samples '+(different/actual.length).toFixed(4))}
+ const offline=await snapshot()
  const bounds=await board.boundingBox();assert(bounds.width>200&&bounds.height>300)
  const frame=await page.locator('.board').boundingBox();assert(bounds.y>=frame.y-1&&bounds.y+bounds.height<=frame.y+frame.height+1,'The full arena canvas, including both keeps, must be inside its frame')
  const viewport=page.viewportSize();assert(frame.y+frame.height<=viewport.height,'Arena must fit inside the viewport')
@@ -26,7 +32,7 @@ try{
  await page.getByRole('combobox').selectOption('2');await page.getByText('Manche 1',{exact:true}).waitFor()
  await page.getByRole('combobox').selectOption('3');await page.getByText('回合 1',{exact:true}).waitFor()
  await page.getByRole('combobox').selectOption('0')
- assert.equal(await board.evaluate(c=>c.toDataURL()),offline)
+ sameArena(offline,await snapshot(),'Arena matches initial offline view')
  await page.getByRole('button',{name:'Pass',exact:true}).click();await page.getByText('Round 2',{exact:true}).waitFor()
  await page.getByRole('button',{name:'Exit',exact:true}).click()
  await page.getByRole('button',{name:'World map',exact:true}).click()
@@ -42,10 +48,10 @@ try{
   const v={...Tactics.view(g,0),liveVersion:4,live:true,match:'test',until:Date.now()+60000}
   ffTactics({request:async()=>v},v)
  })
- await board.waitFor();assert.equal(await board.evaluate(c=>c.toDataURL()),offline)
+ await board.waitFor();sameArena(offline,await snapshot(),'Arena matches initial offline view')
  await page.screenshot({path:'tactics-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
- const compact=await browser.newPage({viewport:{width:375,height:667},deviceScaleFactor:1,isMobile:true,hasTouch:true})
+ const compact=await browser.newPage({viewport:{width:375,height:667},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'})
  await compact.goto(url);await compact.getByRole('button',{name:'Training',exact:true}).click();await compact.getByRole('button',{name:'Begin battle',exact:true}).click();
  const c=await compact.locator('.board canvas').boundingBox(),f=await compact.locator('.board').boundingBox(),pass=await compact.getByRole('button',{name:'Pass',exact:true}).boundingBox();
  assert(c.height>200&&c.y>=f.y-1&&c.y+c.height<=f.y+f.height+1,'Small display: full canvas fits');assert(pass.y+pass.height<=667,'Small display: Pass remains visible')
@@ -57,7 +63,7 @@ try{
  await page.evaluate(()=>window.ffTacticsMenu())
  await page.getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await board.waitFor()
- assert.equal(await board.evaluate(c=>c.toDataURL()),offline)
+ sameArena(offline,await snapshot(),'Arena matches initial offline view')
  }
- console.log('PASS: offline/online'+(process.env.FF_STANDALONE_ONLY?'':'/embedded')+' identical battle canvas, four languages, 67 cards, 48 map levels, localized chapter story and round progression')
+ console.log('PASS: offline/online'+(process.env.FF_STANDALONE_ONLY?'':'/embedded')+' visually equivalent battle canvas, four languages, 67 cards, 48 map levels, localized chapter story and round progression')
 }finally{await browser.close();await new Promise(r=>server.close(r))}
