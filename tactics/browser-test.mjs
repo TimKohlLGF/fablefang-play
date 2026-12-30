@@ -56,7 +56,7 @@ try{
  await page.screenshot({path:'tactics-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
  const compact=await browser.newPage({viewport:{width:375,height:667},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'})
- await compact.goto(url);await compact.getByRole('button',{name:'Training',exact:true}).click();await compact.getByRole('button',{name:'Begin battle',exact:true}).click();
+ await compact.goto(url);await compact.getByRole('button',{name:'River rush',exact:true}).waitFor();await compact.evaluate(()=>TacticsArt.ready);await compact.screenshot({path:'tactics-home-small-'+process.argv[2]+'.png'});await compact.getByRole('button',{name:'Training',exact:true}).click();await compact.getByRole('button',{name:'Begin battle',exact:true}).click();
  const c=await compact.locator('.board canvas').boundingBox(),f=await compact.locator('.board').boundingBox(),pass=await compact.getByRole('button',{name:'Pass',exact:true}).boundingBox();
  assert(c.height>200&&c.y>=f.y-1&&c.y+c.height<=f.y+f.height+1,'Small display: full canvas fits');assert(pass.y+pass.height<=667,'Small display: Pass remains visible')
  await compact.screenshot({path:'tactics-compact-'+process.argv[2]+'.png'});await compact.close()
@@ -71,6 +71,8 @@ try{
  await page.mouse.move(arena.x+arena.width/2,arena.y+arena.height*.64,{steps:5});await page.mouse.up()
  await page.waitForFunction(old=>document.querySelector('#ffTacticsHost').shadowRoot.querySelector('.rush .row span').innerText!==old,beforeMana,{timeout:1700})
  await page.getByRole('button',{name:'Pause',exact:true}).click()
+ await page.getByRole('button',{name:'Exit',exact:true}).waitFor()
+ await page.screenshot({path:'tactics-pause-'+process.argv[2]+'.png'})
  await page.locator('.rest button').click()
  await page.getByRole('button',{name:'Pause',exact:true}).waitFor()
  await page.screenshot({path:'tactics-rush-'+process.argv[2]+'.png'})
