@@ -3,6 +3,9 @@ on:
   push:
     branches: [fablefang-tactiek-v4]
   workflow_dispatch:
+concurrency:
+  group: tactics-v4-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -16,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: node tactics/test.mjs && node tactics/online-test.mjs
+      - run: node tactics/test.mjs && node tactics/mechanics-test.mjs && node tactics/online-test.mjs
       - run: node server/embed.mjs && node server/embed.mjs --check
       - run: node tactics/build.mjs tactics-preview.html
       - uses: actions/upload-artifact@v4
