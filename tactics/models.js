@@ -25,14 +25,29 @@ const BattleRig=(()=>{
   if(!cache.has(key))cache.set(key,'rgb('+[16,8,0].map(b=>Math.min(255,Math.round(((color>>b)&255)*n/16))).join(',')+')')
   return cache.get(key)
  }
+ // Torso twist, forward weight transfer, shoulder roll, stride bounce, wind-up.
+ const gait=[null,
+  [82,23,9,13,57],[21,38,-8,17,34],[-29,-16,6,9,43],[33,27,3,7,69],[-44,42,19,11,31],[38,-14,-13,15,48],
+  [48,34,-8,6,75],[-26,37,9,22,44],[22,31,11,9,62],[14,26,-6,14,39],[-37,-11,-7,15,36],[16,-27,13,19,33],
+  [-96,19,-18,14,32],[56,36,6,5,72],[35,43,-14,19,28],[-11,22,8,29,53],[29,-18,18,18,41],[36,29,13,23,55],
+  [-68,25,11,10,57],[-42,-21,4,8,51],[8,46,3,13,62],[-18,34,-8,32,49],[31,39,22,18,58],[71,27,-13,12,56],
+  [23,21,-15,11,59],[46,37,7,17,29],[-56,-17,12,12,53],[14,32,4,12,44],[-9,41,-5,8,68],[24,-31,-11,25,33],
+  [-34,24,16,19,38],[31,-12,9,17,35],[-51,38,7,7,77],[47,-13,-23,14,52],[52,35,17,22,38],[-81,16,3,6,64],
+  [19,41,12,23,32],[-22,-26,14,10,55],[13,44,6,11,63],[-36,35,-19,16,72]]
+ gait[65]=[58,29,-16,11,65];gait[66]=[-38,36,14,25,27];gait[67]=[35,-20,11,13,59]
  function render(q,id,size,enemy,a){
   const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xffc15c,steel=0xc6deec,ink=0x251e31,team=enemy?0xe34844:0x249de9
-  const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,hit=a.strike||0
+  const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
+  const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw
   const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
-  const yaw=(a.yaw??(enemy?.38:PI-.38))+.12*swing+(move.weapon==='cleave'?.88:smash?.26:.14)*hit,C=cos(yaw),S=sin(yaw)
-  const bob=-(.85+move.stride*.077)*run*cos(phase*2)+.95*sin(3*t)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16
+  const yaw=(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit,C=cos(yaw),S=sin(yaw)
+  const bob=-(.55+bounce*.076)*run*cos(phase*2)+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16
   const faces=[]
-  function project(x,h,z){const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45]}
+  function project(x,h,z){
+   const spine=Math.max(0,h-14)
+   z+=spine*(lean*hit*.008+run*.067)
+   x+=spine*(roll*hit*.008+swing*.04)
+   const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45]}
   function face(p,color){
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
