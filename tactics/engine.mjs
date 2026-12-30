@@ -120,6 +120,14 @@ function push(g,u,origin,n){
  }
 }
 function cycle(g,s,id){const p=g.players[s],i=p.deck.indexOf(id);p.mana-=roster[id].cost;p.deck.push(p.deck.splice(i,1)[0])}
+function applyStatus(g,u,key,value){
+ u[key]=Math.max(u[key],value)
+ if(g.rush){
+  const ttl=key==='root'||key==='freeze'?20*value:20
+  u.untilPulse??={}
+  u.untilPulse[key]=Math.max(u.untilPulse[key]||0,(g.pulse||0)+ttl)
+ }
+}
 function powers(g,orders){
  // Powers use the pre-spell board; status effects from either power apply to the following phases.
  const actions=orders.map((o,s)=>({s,a:o.power})).filter(v=>v.a)
@@ -131,7 +139,7 @@ function powers(g,orders){
   if(h==='rally')for(const v of snapshot.filter(v=>v.side===s&&troop(v)&&v.uid!==u.uid&&d(u,v)===1))pending.push([v.uid,'boost',2])
   if(h==='silence')for(const v of snapshot.filter(v=>v.side!==s&&troop(v)&&Math.abs(v.x-u.x)<=1&&Math.abs(v.y-u.y)<=1))pending.push([v.uid,'silence',1])
  }
- for(const [uid,k,v] of pending){const u=g.units.find(u=>u.uid===uid);if(u)u[k]=Math.max(u[k],v)}
+ for(const [uid,k,v] of pending){const u=g.units.find(u=>u.uid===uid);if(u)applyStatus(g,u,k,v)}
  for(const {s,a} of actions.sort((a,b)=>a.s===initiative(g)?-1:1)){
   const u=g.units.find(v=>v.uid===a.uid),h=roster[u.id].hero
   if(h==='blink')relocate(g,u,a)
@@ -139,7 +147,7 @@ function powers(g,orders){
   if(h==='palisade'&&placement(g,s,a))spawn(g,roster[41],s,a)
   if(h==='wander'){
    const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=cell(x,y);if(!at(g,p).length&&!river(p)&&!active(g).some(v=>v.type==='tower'&&d(p,v)<=1))ps.push(p)}
-   if(ps.length){relocate(g,u,ps[Math.floor(rand(g)*ps.length)]);u.silence=1;u.root=Math.max(u.root,1)}
+   if(ps.length){relocate(g,u,ps[Math.floor(rand(g)*ps.length)]);applyStatus(g,u,'silence',1);applyStatus(g,u,'root',1)}
   }
  }
 }
@@ -168,7 +176,7 @@ function spells(g,orders){
   }
  }
  damages(g,damage,heal)
- for(const [uid,k,n] of effects){const u=g.units.find(v=>v.uid===uid);if(u)u[k]=Math.max(u[k],n)}
+ for(const [uid,k,n] of effects){const u=g.units.find(v=>v.uid===uid);if(u)applyStatus(g,u,k,n)}
  for(const p of pushes.sort((a,b)=>a.s===b.s?a.u-b.u:a.s===initiative(g)?-1:1)){const u=g.units.find(v=>v.uid===p.u);if(u)push(g,u,p.a,p.n)}
  for(const {s,src} of copies.sort((a,b)=>a.s===initiative(g)?-1:1)){
   const p=neighbors(src).filter(p=>!at(g,p).length&&!river(p)).sort((a,b)=>bySide(s,a,b))[0]
@@ -286,7 +294,7 @@ export function resolve(g,orders){
 }
 function advance(g){
  for(const u of active(g)){
-  u.root=Math.max(0,u.root-1);u.freeze=Math.max(0,u.freeze-1);u.silence=Math.max(0,u.silence-1);u.boost=0;u.speedBoost=0
+  if(!g.rush||!g.pulse){u.root=Math.max(0,u.root-1);u.freeze=Math.max(0,u.freeze-1);u.silence=Math.max(0,u.silence-1);u.boost=0;u.speedBoost=0}
   if(u.type==='building'&&!allies(g,u.side).some(v=>v.id===65&&d(u,v)===1)&&--u.life<=0){u.hp=0;event(g,'expire',{uid:u.uid})}
  }
  cleanup(g)
@@ -372,6 +380,11 @@ function pulse(g){
  if(!g.rush||g.state!=='playing')return
  const now=g.pulse=(g.pulse||0)+1,before=g.crowns.slice(),boundary=now%20===0
  g.events=[]
+ for(const u of g.units)if(u.untilPulse){
+  for(const [key,end] of Object.entries(u.untilPulse))if(now>=end){
+   u[key]=0;delete u.untilPulse[key];event(g,'statusEnd',{uid:u.uid,key})
+  }
+ }
  const orders=[{round:g.round,cards:[]},boundary?bot(g,1):{round:g.round,cards:[]}]
  if(boundary){powers(g,orders);spells(g,orders);if(kings(g))return;deploy(g,orders)}
  movement(g,orders,now);attack(g,orders,now)

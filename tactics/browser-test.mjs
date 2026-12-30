@@ -101,6 +101,22 @@ try{
  await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled().then(ok=>assert(ok,'Held hero drag survived resource refresh'))
  await page.waitForTimeout(300);await page.screenshot({path:'tactics-hero-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
+ const rigs=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=120
+  const q=canvas.getContext('2d')
+  return Tactics.roster.filter(c=>c?.type==='troop').every(c=>{
+   const pose=(stride)=>{
+    q.clearRect(0,0,120,120);q.save();q.translate(60,60)
+    BattleRig.render(q,c.id,84,0,{tijd:stride,walk:1,stride,yaw:stride})
+    q.restore();return canvas.toDataURL()
+   }
+   return pose(.4)!==pose(2)
+  })
+ })
+ assert(rigs,'Every troop has animated geometry')
+ const ability=page.getByRole('button',{name:'Hero power',exact:true})
+ await ability.click()
+ assert(await ability.isDisabled(),'Single press activates the hero power')
  // Run the deployed hero match to completion, then replay its inputs.
  const fastForward=()=>page.evaluate(()=>{
   const t=performance.now.bind(performance)

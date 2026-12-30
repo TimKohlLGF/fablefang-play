@@ -125,3 +125,15 @@ for(let r=0;r<6;r++){
  assert(diagonals>0)
  console.log('PASS: diagonal Rush movement, bridge restrictions and six deterministic replays',diagonals)
 }
+{
+ const g=T.make(T.decks[1],T.decks[0],0,123)
+ T.openRush(g);g.pulse=19;g.players[0].deck=T.decks[1].slice()
+ const i=g.players[0].deck.indexOf(59)
+ ;[g.players[0].deck[i],g.players[0].deck[0]]=[g.players[0].deck[0],59]
+ const foe=g.units.find(u=>u.id===2&&u.side===1)
+ assert.equal(T.castNow(g,order(g,place(59,foe.x,foe.y))),null)
+ g.units=g.units.filter(u=>u.side===1||u.type==='tower')
+ for(let j=0;j<19;j++){T.pulse(g);assert.equal(foe.freeze,1)}
+ T.pulse(g);assert.equal(foe.freeze,0)
+ console.log('PASS: full freeze across the Rush regeneration boundary')
+}
