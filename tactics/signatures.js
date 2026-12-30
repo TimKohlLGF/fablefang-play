@@ -85,17 +85,31 @@ const RealmFX=(()=>{
   poly(q,p[2],-w,-h*.64,0,-h,w,-h*.64,0,-h*.51)
   poly(q,p[3],-w,-h*.64,0,-h,-w*.45,-h*.6,-w,0)
  }
- function stone(q,r,x,y,i){
-  const p=palettes[r]
-  q.save();q.translate(x,y);q.scale(.8+.24*Math.cos(i),.84+.18*Math.sin(i))
-  oval(q,'#08122269',3,4,36,13)
-  if(r===0){
+ function petals(q,p){
    for(let j=0;j<13;j++){
     q.save();q.rotate(j*2.4);q.translate(0,-(j<8?23:9))
     oval(q,p[0],0,0,10,19);oval(q,p[j%3===0?2:1],-2,-3,8,15)
     poly(q,p[2],-6,-10,0,-19,1,6);q.restore()
    }
    halo(q,'#ffb30096',0,0,43);oval(q,p[3],0,0,6,6)
+ }
+ let sunflower
+ function flower(q){
+  if(!sunflower){
+   sunflower=document.createElement('canvas')
+   sunflower.width=sunflower.height=192
+   const ctx=sunflower.getContext('2d')
+   ctx.translate(96,96);ctx.scale(2,2)
+   petals(ctx,palettes[0])
+  }
+  q.drawImage(sunflower,-48,-48,96,96)
+ }
+ function stone(q,r,x,y,i){
+  const p=palettes[r]
+  q.save();q.translate(x,y);q.scale(.8+.24*Math.cos(i),.84+.18*Math.sin(i))
+  oval(q,'#08122269',3,4,36,13)
+  if(r===0){
+   flower(q)
   }else if(r===3){
    oval(q,p[1],0,0,32,14);oval(q,p[0],0,2,27,10)
    for(let j=-3;j<=3;j++){oval(q,p[2],j*5,-10,6,19,j*.34);oval(q,p[1],j*5,-7,4,13,j*.34)}
@@ -199,3 +213,4 @@ const RealmFX=(()=>{
  }
  return {paint,air,mount}
 })()
+
