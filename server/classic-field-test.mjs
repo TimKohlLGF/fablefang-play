@@ -16,8 +16,10 @@ try{
  assert(atlas.every(a=>a.transparent>1000&&a.opaque>500&&a.corners.every(c=>c<40)),JSON.stringify(atlas.filter(a=>a.transparent<=1000||a.opaque<=500||a.corners.some(c=>c>=40))))
  console.log('All 47 classic heroes × 5 poses: transparent backgrounds')
  const home=page.locator('#home')
- await home.getByText('Strijd',{exact:true}).click()
- await home.getByText('Kasteelduel',{exact:true}).click()
+ await home.getByText('River Rush',{exact:true}).waitFor()
+ assert.equal(await home.getByText('Kasteelduel',{exact:true}).count(),0)
+ // Exercise the archived engine directly, without exposing it in the lobby.
+ await page.evaluate(()=>document.querySelector('#classic').click())
  await page.waitForFunction(()=>document.querySelector('#home').hidden&&document.body.classList.contains('ffClassicFree'),null,{timeout:12000})
  const cv=page.locator('#arena canvas').first(),r=await cv.boundingBox()
  assert(r.width>200&&r.height>300)
@@ -56,4 +58,3 @@ try{
  assert.deepEqual(failures,[])
  console.log('Classic engine: exact placement, territory, free movement and combat verified')
 }finally{await browser.close()}
-

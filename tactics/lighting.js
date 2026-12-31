@@ -74,9 +74,11 @@ const BattleLight=(()=>{
     vec3 surface=albedo*lights*ao;
     vec3 reflected=mix(vec3(1.0,0.93,0.8),albedo*0.75+0.19,metal);
     vec3 sheen=reflected*(spec+broad*(0.035+metal*.09))+vec3(.39,.67,.91)*secondary;
-    vec3 edge=vec3(0.16,0.37,0.54)*rim*(.10+metal*.09);
+    float backlight=clamp(dot(n,normalize(vec3(.68,-.72,-.06))),0.,1.);
+    vec3 edge=mix(vec3(.12,.32,.56),vec3(1.,.68,.29),backlight)*rim*(.14+.26*backlight+metal*.13);
     // Filmic shoulder rolls off highlights instead of clipping pale surfaces white.
-    vec3 hdr=max(vec3(0.0),surface+sheen+edge);
+    float value=dot(surface,vec3(.2126,.7152,.0722));
+    vec3 hdr=max(vec3(0.0),mix(vec3(value),surface,1.12)+sheen+edge);
     vec3 tone=hdr*(1.0+hdr/2.5)/(1.0+hdr);
     vec3 outColor=pow(clamp(tone*1.17,0.0,1.0),vec3(1.0/2.2));
     gl_FragColor=vec4(outColor,1.0);

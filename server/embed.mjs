@@ -73,6 +73,38 @@ for(const [a,b] of [
  if(!after.includes(b)){if(!after.includes(a))throw Error('Missing River Rush menu anchor '+a);after=after.replace(a,()=>b)}
 }
 after=after.replace('const heroArt=i=>i>=18?window.ffArt(i):art[i<16?i:i+15]', 'const heroArt=i=>window.ffSharedPortrait?.(titleList[i])??(i>=18?window.ffArt(i):art[i<16?i:i+15])')
+// Keep the legacy renderer available for saved data and regression tests only.
+const rushHome=`  // ff-rush-home-start
+  {
+   const title=el(main,'div',null,'title')
+   el(title,'h1','Fablefang')
+   el(title,'small','RIVER RUSH')
+   el(main,'div',null,'space')
+   const squad=el(main,'div')
+   squad.style.cssText='display:flex;justify-content:center;gap:6px;max-width:100%'
+   for(const id of [1,2,6,9,18]){
+    const face=el(squad,'canvas');face.width=face.height=128
+    face.style.cssText='width:16%;height:auto;aspect-ratio:1;border:1px solid #efc786;border-radius:14px;box-shadow:0 3px 8px #08162688'
+    face.setAttribute('aria-hidden','true')
+    if(window.ffRushFace)window.ffRushFace(face,id)
+    else window.addEventListener('DOMContentLoaded',()=>window.ffRushFace?.(face,id),{once:true})
+   }
+   button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · vrij plaatsen')
+   const nav=el(main,'nav')
+   button(nav,'Helden',()=>window.ffOpenMode('deck'))
+   button(nav,'Instellingen',press('prefs'))
+   button(nav,'Hulp',()=>window.ffHelp())
+   verify()
+   if(change)home.scrollTop=0
+   return
+  }
+  // ff-rush-home-end
+`
+const oldHome=after.indexOf('  // ff-rush-home-start')
+if(oldHome>=0)after=after.slice(0,oldHome)+after.slice(after.indexOf('  // ff-rush-home-end\n',oldHome)+'  // ff-rush-home-end\n'.length)
+const anchorHome=after.lastIndexOf("  if(page==='start'){",after.indexOf('window.ffRefreshLanding=()=>render()'))
+if(anchorHome<0)throw Error('Missing landing renderer')
+after=after.slice(0,anchorHome)+rushHome+after.slice(anchorHome)
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
 }else writeFileSync(root,after)

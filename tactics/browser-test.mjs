@@ -55,6 +55,18 @@ try{
  await page.locator('.map button:enabled').first().click();await page.getByRole('heading',{name:'The broken seal'}).waitFor();await page.screenshot({path:'tactics-story-'+process.argv[2]+'.png'});await page.getByRole('combobox').selectOption('1');await page.getByRole('heading',{name:'Das gebrochene Siegel'}).waitFor();await page.getByRole('combobox').selectOption('2');await page.getByRole('heading',{name:'Le sceau brisé'}).waitFor();await page.getByRole('combobox').selectOption('3');await page.getByRole('heading',{name:'破碎封印'}).waitFor();await page.getByRole('combobox').selectOption('0');await page.getByRole('button',{name:'Back',exact:true}).first().click();await page.getByRole('button',{name:'Back',exact:true}).first().click()
  await page.getByRole('button',{name:'Build deck',exact:true}).click()
  assert.equal(await page.locator('.rack button').count(),67)
+ const matches=await page.evaluate(()=>{
+  const root=document.querySelector('#ffTacticsHost').shadowRoot
+  const troops=Tactics.roster.filter(c=>c?.type==='troop')
+  const seen=new Set()
+  for(const c of troops){
+   const face=root.querySelector('canvas[data-rig="'+c.id+'"]')
+   if(!face||face.toDataURL()!==BattlePortrait(c.id).toDataURL())throw Error('Portrait mismatch '+c.id)
+   seen.add(face.toDataURL())
+  }
+  return [troops.length,seen.size]
+ })
+ assert.deepEqual(matches,[43,43])
  const pick=page.locator('.rack button.on').first(),saveDeck=page.locator('section.deck > button.gold')
  await pick.click();assert(await saveDeck.isDisabled());await page.locator('.rack button').first().click();assert(await saveDeck.isEnabled())
  await page.locator('.rack button').last().click();assert.match(await page.locator('.deck .info').innerText(),/Remove a card first/)
@@ -327,10 +339,13 @@ try{
  const home=page.locator('#home')
  await home.getByText('River Rush',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#loading').hidden);await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
  await home.getByText('River Rush',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click();await page.locator('.rush .board canvas').waitFor()
- await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'});await home.getByText('Strijd',{exact:true}).click()
- await home.getByText('Arena trainen',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
- await board.waitFor()
- sameArena(offline,await snapshot(),'Arena matches initial offline view')
+  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
+  await home.getByText('Helden',{exact:true}).click()
+  await page.locator('.deck .rack canvas[data-rig]').first().waitFor()
+  assert.equal(await page.locator('.deck .rack canvas[data-rig]').count(),43)
+  assert.equal(await home.getByText(/Kasteelduel|Kristalsprint|Arena trainen|Sterfang/).count(),0)
+
+
  }
  console.log('PASS: offline/online'+(process.env.FF_STANDALONE_ONLY?'':'/embedded')+' visually equivalent battle canvas, four languages, 67 cards, 48 map levels, localized chapter story and round progression')
 }finally{await browser.close();await new Promise(r=>server.close(r))}

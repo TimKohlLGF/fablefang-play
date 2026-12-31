@@ -185,14 +185,19 @@ const BattleRig=(()=>{
   const y=19+bob
   // Articulated cloth with six fluttering hem panels, and contrasting trim.
   if(['lion','guard','mage','hood','sage','tigerknight','wolfknight','sorceress','smith'].includes(kind)){
-   const tail=-12-run*15-Math.max(0,hit)*5,clothY=y-7
+   const flutter=sin(t*3.3+id)*1.3+sin(phase-.65)*run*2.4
+   const tail=-12-run*15-Math.max(0,hit)*5+flutter,clothY=y-7+flutter*.45
    for(let j=0;j<6;j++){
     const l=-15+j*5,r=l+5,fold=sin(t*5+j*.7)*2+run*3,
      b1=[l*1.17,clothY+Math.abs(l)*.13,tail+fold],b2=[r*1.17,clothY+Math.abs(r)*.13,tail+sin(t*5+(j+1)*.7)*2+run*3],
      top1=[l*.84,y+24,-9],top2=[r*.84,y+24,-9],mid1=[l,y+9,tail*.83+1],mid2=[r,y+9,tail*.83+1]
-    panel([top1,top2,mid2,mid1],j%2?team:coat);panel([mid1,mid2,b2,b1],j%2?team:coat)
+    panel([top1,top2,mid2,mid1],j%2?coat:team);panel([mid1,mid2,b2,b1],j%2?coat:team)
     panel([b1,b2,[b2[0],b2[1]+2.1,b2[2]+.35],[b1[0],b1[1]+2.1,b1[2]+.35]],gold)
    }
+   // A gold lozenge on the back of the cloak stays readable from the player's end.
+   const z=tail*.83-3
+   panel([[0,y+19,-12],[-6,y+10,z],[0,y+3,tail-3],[6,y+10,z]],gold)
+   panel([[0,y+16,-13],[-3.4,y+10,z-1],[0,y+6,tail-4],[3.4,y+10,z-1]],fur)
   }else part(0,y,-10-run*7+2*sin(4*t),16,23,5,team,.68,run*7+2*swing,-3*swing)
   rounded(0,y-1,0,15*big,25,11,coat,1.13,3,10)
   part(0,y+4,0,15*big,4,12,gold,1)
@@ -370,7 +375,8 @@ const BattleRig=(()=>{
    rounded(s*6,head+8,17,id===66?6:3.7,id===66?8:5.2,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
    rounded(s*6,head+9.1,20,2.65,4.5,2,ink,.85,0,8)
    rounded(s*6,head+9.6,21,1.7,3.1,1.3,kind==='stone'||kind==='bear'?0x72d9e8:kind==='hood'?0xd8a8ff:0x9e602b,.88,0,8)
-   part(s*6-.7,head+11,22,0.9,1.2,.7,0xffffed,.60,0,0,6)
+   rounded(s*6,head+9.6,22,1.2,2.4,.85,0x151625,.9,0,8)
+   part(s*6-.75,head+11,22.9,1.1,1.55,.8,0xffffed,.72,0,0,6)
    // Tapered brows are lowered into a determined expression during attacks.
    const brow=2+Math.max(0,hit)*1.8
    panel([[s*2,head+15-brow,19],[s*10.4,head+16.8,16],[s*11,head+13.8,17],[s*2.5,head+12.6-brow,20]],kind==='hood'?coat:fox?0xa64c26:fur)
@@ -488,27 +494,44 @@ const BattlePortrait=(()=>{
   light.addColorStop(0,hue+'b8');light.addColorStop(.5,hue+'45');light.addColorStop(1,'#101827')
   q.fillStyle='#111828';q.fillRect(0,0,w,h);q.fillStyle=light;q.fillRect(0,0,w,h)
   q.save()
-  const original=typeof TacticsArt!=='undefined'&&TacticsArt.sprite(q,c,-w*.035,-h*.015,w*1.07,h*1.07,0)
-  if(!original){
-   q.translate(w*.5,h*.70);BattleRig.render(q,c.id,c.air?w*.99:c.id===16?w*1.42:w*1.18,0,{tijd:.4,yaw:-.36,strike:.12})
+  // Photograph the exact combat mesh, including its weapon, in a consistent pose.
+  // Frame its visible pixels so ears, horns and wings fit on the same card.
+  const plate=document.createElement('canvas');plate.width=plate.height=320
+  const ctx=plate.getContext('2d',{willReadFrequently:true})
+  ctx.translate(160,194)
+  function expose(cpu){
+   ctx.clearRect(-160,-194,320,320)
+   BattleRig.render(ctx,c.id,124,0,{tijd:.4,yaw:-.32,strike:.07,alive:true},cpu)
+   const pixels=ctx.getImageData(0,0,320,320).data
+   let x0=320,y0=320,x1=0,y1=0
+   for(let y=0;y<320;y++)for(let x=0;x<320;x++)if(pixels[(y*320+x)*4+3]>64){
+    x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1)
+   }
+   if(x1<=x0||y1<=y0)return false
+   const sw=x1-x0+1,sh=y1-y0+1,k=Math.min(w*.96/sw,h*.92/sh)
+   q.imageSmoothingQuality='high'
+   q.shadowColor='#080c22bc';q.shadowBlur=6;q.shadowOffsetY=4
+   q.drawImage(plate,x0,y0,sw,sh,(w-sw*k)/2,(h-sh*k)/2,sw*k,sh*k)
+   return true
   }
+  if(!expose(false))expose(true)
   q.restore()
   // Subtle bevel and ground vignette keep the image legible in a small hand.
   const bevel=q.createLinearGradient(0,0,w,h);bevel.addColorStop(0,'#fff6c1ab');bevel.addColorStop(.38,hue+'60');bevel.addColorStop(1,'#111a2b')
   q.strokeStyle=bevel;q.lineWidth=w*.018;q.strokeRect(1,1,w-2,h-2)
   const fade=q.createLinearGradient(0,h*.72,0,h);fade.addColorStop(0,'transparent');fade.addColorStop(1,'#1118276a');q.fillStyle=fade;q.fillRect(0,h*.72,w,h*.28)
-  return original
+  if(cv.dataset)cv.dataset.rig=String(c.id)
  }
  return id=>{
   if(portraits.has(id))return portraits.get(id)
   const c=Tactics.roster[id],cv=document.createElement('canvas');cv.width=cv.height=128
   if(!c||!BattleRig.styles[c.id])return cv
-  const decoded=paint(cv,c);portraits.set(c.id,cv)
-  if(!decoded&&typeof TacticsArt!=='undefined')TacticsArt.ready.then(()=>{paint(cv,c);if(cv.src)cv.src=cv.toDataURL()}).catch(()=>{})
+  paint(cv,c);portraits.set(c.id,cv)
   return cv
  }
 })()
 if(typeof window!=='undefined'){
+ window.ffRushFace=(canvas,id)=>canvas.getContext('2d').drawImage(BattlePortrait(id),0,0)
  const images=new Map()
  window.ffSharedPortrait=label=>{
   const c=Tactics.roster.find(c=>c&&BattleRig.styles[c.id]&&c.names[0]===label)
