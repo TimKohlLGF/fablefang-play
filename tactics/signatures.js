@@ -158,9 +158,9 @@ const RealmFX=(()=>{
   }
   q.restore()
  }
- function air(q,r,t){
+ function air(q,r,t,quality=2){
   const p=palettes[r];q.save()
-  for(let i=0;i<24;i++){
+  for(let i=0;i<(quality===1?12:24);i++){
    const a=t*(.6+i%4*.22)+i*13,x=i%2?560-(i*41%104):i*41%104,y=(i*173+24)%880
    q.globalAlpha=.54+.42*Math.sin(a)
    const xx=x+10*Math.cos(a),yy=y+17*Math.sin(a*.73)

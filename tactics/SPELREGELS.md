@@ -16,6 +16,8 @@ Fablefang: Realm Tactics laat de middeleeuwse fantasyrijken Sunward en Duskward 
  
 - Cinder, Rift wyvern en Ember kiln brengen troepen één extra vertraagd brandpunt toe. Dit effect stapelt niet en wordt door bevriezing gedoofd. Volt laat een bliksemschok overspringen naar één andere nabije vijandelijke troep (1 schade). Harbor pike onderbreekt de opgebouwde aanloop van geraakte troepen. Mobiele afstandsstrijders maken zijwaartse ontwijkende stappen tijdens het herladen; jagers versnellen op verzwakte doelen. De kaartinspecteur laat de echte bewegings- en aanvalspose zien zonder een wedstrijd te starten.
 
+- Bij een bezette maar toegestane plaats zoekt de lokale bediening maximaal 0,40 wereldeenheden rondom het gekozen punt naar een vrije locatie. Een al vrije positie wordt nooit aangepast; rivier of verboden gebied wordt niet overgeslagen. De echte locatie is zichtbaar in de sleepvoorvertoning. De simulatie blijft 10 updates per seconde uitvoeren, onafhankelijk van de adaptieve visuele kwaliteit.
+
 ## 2. Volledig spelregelboek (tactische modi)
 
 ### Materiaal en voorbereiding

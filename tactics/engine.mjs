@@ -99,6 +99,26 @@ export function placement(g,s,p){
  if(!lane||!(s===0?[6,7]:[3,4]).includes(p.y))return false
  return !enemies(g,s).some(u=>u.type==='tower'&&u.lane===lane)
 }
+// Pointer assistance is only a local input helper. Exact valid coordinates
+// are never changed, and illegal river/enemy territory is never snapped across.
+function placementReason(g,s,p){
+ if(!g.free)return placement(g,s,p)?null:'occupied'
+ if(!freeInside(p.x,p.y))return 'bounds'
+ if(!freeTerritory(g,s,p))return 'territory'
+ if(!placement(g,s,p))return 'occupied'
+ return null
+}
+function assistPlacement(g,s,p){
+ if(!placementReason(g,s,p))return {point:cell(p.x,p.y),adjusted:false,reason:null}
+ const reason=placementReason(g,s,p)
+ if(!g.free||reason!=='occupied')return {point:cell(p.x,p.y),adjusted:false,reason}
+ for(const r of [.10,.20,.30,.40]){
+  const spots=Array.from({length:16},(_,i)=>{const a=i*Math.PI/8;return cell(exact(p.x+r*Math.cos(a)*(s===0?1:-1)),exact(p.y+r*Math.sin(a)*(s===0?1:-1)))})
+  const point=spots.find(v=>placement(g,s,v))
+  if(point)return {point,adjusted:true,reason:null}
+ }
+ return {point:cell(p.x,p.y),adjusted:false,reason}
+}
 function traversable(g,u,p){
  if(g.free)return freeClear(g,u,p)
  if(!inside(p.x,p.y)||(!u.air&&!u.cross&&river(p)))return false
@@ -214,7 +234,7 @@ function powers(g,orders){
  for(const {s,a} of actions){
   const u=snapshot.find(u=>u.uid===a.uid),h=roster[u.id].hero
   g.players[s].heroUsed=true
-  event(g,'power',{side:s,id:u.id,x:u.x,y:u.y})
+  event(g,'power',{side:s,id:u.id,x:u.x,y:u.y,...(g.free?{uid:u.uid}:{})})
   if(h==='rally')for(const v of snapshot.filter(v=>v.side===s&&troop(v)&&v.uid!==u.uid&&(g.free?distance(u,v)<=1.25:d(u,v)===1)))pending.push([v.uid,'boost',2])
   if(h==='silence')for(const v of snapshot.filter(v=>v.side!==s&&troop(v)&&Math.abs(v.x-u.x)<=1&&Math.abs(v.y-u.y)<=1))pending.push([v.uid,'silence',1])
  }
@@ -227,6 +247,10 @@ function powers(g,orders){
   if(h==='wander'){
    const ps=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=cell(x,y);if(!at(g,p).length&&!river(p)&&!active(g).some(v=>v.type==='tower'&&d(p,v)<=1))ps.push(p)}
    if(ps.length){relocate(g,u,ps[Math.floor(rand(g)*ps.length)]);applyStatus(g,u,'silence',1);applyStatus(g,u,'root',1)}
+  }
+  if(g.free){
+   const ev=g.events.find(e=>e.type==='power'&&e.uid===u.uid)
+   if(ev){ev.to=h==='palisade'?cell(a.x,a.y):cell(u.x,u.y);ev.power=h}
   }
  }
 }
@@ -663,4 +687,4 @@ function openRush(g){
  }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
-export const Tactics={squadSize,wardSize,formation,combatProfile,attackDistance,freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+export const Tactics={assistPlacement,placementReason,squadSize,wardSize,formation,combatProfile,attackDistance,freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

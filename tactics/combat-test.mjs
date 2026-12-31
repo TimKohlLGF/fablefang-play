@@ -102,3 +102,11 @@ console.log('PASS: squad formation, one payment, shields, aimed projectile dodge
  T.pulse(g);assert(g.events.some(e=>e.type==='move'&&e.strafe&&e.uid===a.uid));assert.notEqual(a.x,2)
 }
 console.log('PASS: ember, freeze extinguishing, chain lightning, brace and skirmisher sidestep')
+{
+ const {g,add}=create(),hero=add(5,0,2,3,{root:99})
+ assert.equal(T.castNow(g,{round:g.round,cards:[],power:{uid:hero.uid,x:3.1,y:3.4}}),null)
+ const power=g.events.find(e=>e.type==='power')
+ assert.equal(power.power,'blink');assert.deepEqual(power.to,{x:3.1,y:3.4})
+ assert.equal(hero.x,3.1);assert.equal(hero.y,3.4)
+}
+console.log('PASS: hero power FX receives the true destination')

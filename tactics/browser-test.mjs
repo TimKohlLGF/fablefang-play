@@ -87,9 +87,11 @@ try{
  const source=page.locator('.rush .rack button:not(.poor):not(:disabled)').first()
  const origin=await source.boundingBox(),arena=await page.locator('.rush .board canvas').boundingBox()
  const beforeMana=await page.locator('.rush .row span').innerText()
+ await board.evaluate(c=>window.stableBattleCanvas=c)
  await page.mouse.move(origin.x+12,origin.y+15);await page.mouse.down()
  await page.mouse.move(arena.x+arena.width/2,arena.y+arena.height*.64,{steps:5});await page.mouse.up()
  await page.waitForFunction(old=>document.querySelector('#ffTacticsHost').shadowRoot.querySelector('.rush .row span').innerText!==old,beforeMana,{timeout:1700})
+ assert(await board.evaluate(c=>c===window.stableBattleCanvas),'Playing a card must preserve the live arena canvas')
  await page.getByRole('button',{name:'Pause',exact:true}).click()
  await page.getByRole('button',{name:'Exit',exact:true}).waitFor()
  await page.screenshot({path:'tactics-pause-'+process.argv[2]+'.png'})
@@ -149,9 +151,18 @@ try{
    if(!q.getImageData(0,0,216,216).data.some((v,i)=>i%4===3&&v>170))throw Error('Blank card building '+id)
    buildings.add(cv.toDataURL())
   }
-  return {forts:forts.size,arenas:arenas.size,buildings:buildings.size,lighting:BattleLight.status()}
+  const turretTypes=new Set()
+  for(const id of [0,68,69]){
+   q.clearRect(0,0,216,216);q.save();q.translate(108,105)
+   const a=TowerTurrets.render(q,id,0,3,0);q.restore()
+   const first=cv.toDataURL();turretTypes.add(first)
+   q.clearRect(0,0,216,216);q.save();q.translate(108,105)
+   const b=TowerTurrets.render(q,id,Math.PI/2,4,0);q.restore()
+   if(first===cv.toDataURL()||!a.every(Number.isFinite)||!b.every(Number.isFinite))throw Error('Stationary turret '+id)
+  }
+  return {forts:forts.size,arenas:arenas.size,buildings:buildings.size,turrets:turretTypes.size,lighting:BattleLight.status()}
  })
- assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6);assert.equal(premiumQA.buildings,12)
+ assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6);assert.equal(premiumQA.buildings,12);assert.equal(premiumQA.turrets,3)
  console.log('Premium arenas and shared lighting',premiumQA)
  const motionQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=256;cv.height=180;const q=cv.getContext('2d')
@@ -166,9 +177,15 @@ try{
    if(!q.getImageData(0,0,256,180).data.some((v,i)=>i%4===3&&v>170))throw Error('Blank '+w)
    projectiles.add(cv.toDataURL())
   }
-  return {poses:poses.size,projectiles:projectiles.size}
+  const powers=new Set()
+  for(const id of [1,5,7,65,66,67]){
+   q.clearRect(0,0,256,180);BattleFX.hero(q,id,{x:90,y:95},{x:180,y:80},.55)
+   if(!q.getImageData(0,0,256,180).data.some((v,i)=>i%4===3&&v>170))throw Error('Blank hero effect '+id)
+   powers.add(cv.toDataURL())
+  }
+  return {poses:poses.size,projectiles:projectiles.size,powers:powers.size}
  })
- assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7)
+ assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7);assert.equal(motionQA.powers,6)
  console.log('Distinct motion and projectile families',motionQA)
 
  const ability=page.getByRole('button',{name:'Hero power',exact:true})

@@ -13,7 +13,7 @@ const ArenaFort=(()=>{
  function render(q,id,region,enemy,size){
   const [stone,rim,deep,gold,gem]=palettes[region],team=enemy?0xa73b49:0x245d98,bright=enemy?0xff8182:0x79d9ff
   const faces=[],rad=Math.PI/4
-  const project=(x,h,z)=>[x,z*.49-h*.872,z*.872+h*.49]
+  const project=(x,h,z)=>[x,z*.49-h*.872,z*.872+h*.49,x,h,z]
   function face(p,col){
    const [a,b,c]=p,x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],u=c[0]-a[0],v=c[1]-a[1],w=c[2]-a[2]
    const n=[y*w-z*v,z*u-x*w,x*v-y*u],mag=Math.hypot(...n)||1
@@ -29,48 +29,114 @@ const ArenaFort=(()=>{
    for(let j=1;j<rings.length;j++)for(let i=0;i<n;i++){
     const k=(i+1)%n;face([rings[j-1][i],rings[j-1][k],rings[j][k],rings[j][i]],col)
    }
-   face(rings.at(-1).slice().reverse(),col)
+   face(rings.at(-1).slice().reverse(),col);face(rings.at(-1),col)
+  }
+  // Six original building traditions. Their footings remain identical for
+  // gameplay, while silhouettes, materials, arches and ornaments differ.
+  function spire(x,h,z,w,height,col,n=8){
+   block(x,h,z,w,height*.60,w,col,.22,n)
+   block(x,h+height*.60,z,w*.78,height*.4,w*.78,col,.94,n)
+  }
+  function gemcut(x,h,z,w,height,col){
+   block(x,h,z,w,height*.24,w,col,.04,6)
+   block(x,h+height*.24,z,w*.96,height*.48,w*.96,col,.06,6)
+   block(x,h+height*.72,z,w*.9,height*.28,w*.9,col,.92,6)
+  }
+  function pilaster(x,h,z,w,height,col){
+   block(x,h,z,w+1,3,w+1,deep,.09,4);block(x,h+3,z,w,height-6,w,col,.08,4);block(x,h+height-3,z,w+1,3,w+1,rim,.15,4)
   }
   function wall(x,z,w,d,h,small=false){
    block(x,6,z,w+2,5,d+2,deep)
    block(x,11,z,w,h-12,d,stone)
-   for(let y=16;y<h-5;y+=9){
+   // Masonry courses: alternating joints and recessed mortar, not flat lines.
+   for(let y=15;y<h-5;y+=7){
+    const shift=(y%2?1:-1)*.7
     for(let i=0;i<8;i++){
-     const a=(i+.5)*rad,xx=x+(w-.5)*Math.cos(a),zz=z+(d-.5)*Math.sin(a)
-     block(xx,y,zz,3.8,2,3.4,(i+y)%3===0?rim:deep,.22,6)
+     const a=(i+.5+shift*.16)*rad,xx=x+(w-.25)*Math.cos(a),zz=z+(d-.25)*Math.sin(a)
+     block(xx,y,zz,3.8,2.4,3.1,(i+y)%4===0?rim:deep,.24,6)
     }
    }
+   for(const side of [-1,1])pilaster(x+side*(w-4),11,z+d-2,2.9,h-15,stone)
    block(x,h-5,z,w+3,4,d+3,rim)
    block(x,h-1,z,w+4,3,d+4,team,.08)
    block(x,h+2,z,w+5,4,d+5,gold)
    for(let i=0;i<8;i++){
     const a=i*rad,xx=x+(w+1)*Math.cos(a),zz=z+(d+1)*Math.sin(a)
-    block(xx,h+6,zz,4,small?5:7,4,rim,.15,4)
+    block(xx,h+6,zz,3.4,small?5:7,3.4,rim,.15,4)
    }
-   // The front arch is part of the actual facade geometry.
-   block(x,12,z+d-1,5,14,2,deep,.15,4)
-   block(x,24,z+d-1,5,4,2,gold,.22,8)
-   block(x,29,z+d,7,5,1.8,team,.13,4)
-   block(x,30,z+d+1.6,2.4,4,2,gold,.4,4)
+   // Recessed arch + illuminated interior and brass keystone.
+   block(x,12,z+d-.2,5,12,2.2,deep,.03,4)
+   block(x,13,z+d+1.4,3.4,9,1.3,0x26303b,.05,4)
+   block(x,22,z+d+1.2,5.2,4,1.8,gold,.19,8)
+   block(x,29,z+d+.2,6.8,5,1.8,team,.13,4)
+   block(x,30,z+d+2,2.6,4,2,gold,.4,4)
+   for(const side of [-1,1]){block(x+side*7.8,22,z+d+1,1.2,6,1.2,0x28323b,.4,4);block(x+side*7.8,23,z+d+2,1,3,1,gold,.4,4)}
   }
   block(0,-2,0,id===0?39:28,6,id===0?26:24,deep,.18)
   block(0,4,0,id===0?35:26,5,id===0?24:21,rim,.10)
   block(0,9,0,id===0?33:24,3,id===0?22:19,team,.12)
-  if(id===0){
+  const king=id===0
+  if(king){
    wall(0,-1,24,17,42)
    for(const side of [-1,1]){wall(side*20,5,9,10,37,true);block(side*20,48,5,4,6,4,gold,.44)}
-   block(0,46,-2,14,6,12,deep)
-   block(0,52,-2,12,5,9,team)
-   for(const x of [-10,0,10])block(x,57,0,3.8,x===0?10:7,3.5,gold,.45,6)
+   block(0,46,-2,14,6,12,deep);block(0,52,-2,12,5,9,team)
   }else{
    wall(0,0,18,16,37)
-   block(0,42,0,11,4,8,deep)
-   block(0,46,0,9,4,8,gold)
-   if(id===69){block(0,50,0,7,7,7,gem,.15)}
-   else {block(0,50,0,8,6,6,team)}
+   block(0,42,0,11,4,8,deep);block(0,46,0,9,4,8,gold)
   }
-  // Team-colored side standards and beveled stone buttresses.
-  for(const x of id===0?[-28,28]:[-19,19]){
+  const cap=king?56:49,w=king?19:13
+  switch(region){
+   case 0: // Sunwood: guild copperwork, oak beams and forest heraldry.
+    for(const side of [-1,1]){
+     const x=side*(king?21:14)
+     block(x,12,10,3.5,31,3.5,0x764d2d,.08,6)
+     spire(x,king?49:42,0,king?7:5,13,0x8c6339,6)
+     for(let j=0;j<3;j++){block(x+side*3,15+j*9,13,3.6,6,2.3,0x71854c,.50,6)}
+    }
+    block(0,cap,-4,w,5,w*.66,0x8d683d,.12,8);spire(0,cap+4,-4,w*.72,12,0xd4a552,8);break
+   case 1: // Frostbank: translucent-looking jagged blue crystalline fins.
+    for(const side of [-1,1]){
+     const x=side*(king?27:18)
+     gemcut(x,10,12,5,30,0x79c6e8);gemcut(x-side*7,cap-7,-3,6,king?21:17,0xbcecff)
+    }
+    gemcut(0,cap,-5,w*.54,19,0xa0e8ff);break
+   case 2: // Emberreach: basalt chimney towers and bronze furnace ports.
+    for(const side of [-1,1]){
+     const x=side*(king?22:15)
+     block(x,13,12,5,21,5,0x493341,.08,5)
+     block(x,28,15,2.2,4,1.1,0xff963a,.08,4)
+     block(x,cap-9,-3,5.5,17,5.5,0x4f383c,.05,6);block(x,cap+8,-3,6.3,4,6.3,0xc17a45,.08,6)
+    }
+    block(0,cap,-4,w*.6,12,w*.55,0x673c36,.13,8);block(0,cap+9,-4,w*.48,3,w*.46,0xffaf48,.23,8);break
+   case 3: // Mistmere: a living temple of green roots and lanterns.
+    for(const side of [-1,1]){
+     const x=side*(king?25:17)
+     for(let i=0;i<3;i++){block(x-side*i*3,10+i*8,12-i*3,4,11,4,0x52735c,.43,6);block(x-side*i*3,17+i*8,14-i*3,5,5,3.5,0x84a86e,.53,6)}
+     spire(x-side*3,cap-10,-1,5,18,0x66af8b,6)
+    }
+    block(0,cap,-4,w*.7,6,w*.6,0x6da18b,.27,8);gemcut(0,cap+5,-4,w*.34,14,0xb0fbd4);break
+   case 4: // Goldfen: stepped sandstone observatory topped by a sun dome.
+    for(const side of [-1,1]){
+     const x=side*(king?25:16)
+     pilaster(x,11,12,3,26,0xd3b47b)
+     block(x,cap-7,-2,6,7,5,0xeed4a1,.10,4);spire(x,cap,-2,5,10,0x4e9e9d,8)
+    }
+    for(let j=0;j<4;j++)block(0,cap+j*3,-4,w*(1-j*.16)*.78,4,w*(1-j*.16)*.57,j%2?gold:0x5ba6a2,.14,10)
+    break
+   case 5: // Starfall: obsidian spires, astral gems and asymmetric silver fins.
+    for(const side of [-1,1]){
+     const x=side*(king?24:16)
+     block(x,11,12,4,21,4,0x56496e,.08,6);gemcut(x,25,11,4,13,0xba8bf3)
+     spire(x-side*2,cap-9,-4,5,23,0x5c4879,6)
+    }
+    gemcut(0,cap,-4,w*.45,21,0xc3a3fc);break
+  }
+  // The target-facing weapon is a separate animated mount. This deck is
+  // deliberately kept clear at the front for the rotating ballista/prism.
+  if(id===68){block(0,cap-3,8,10,4,8,deep,.07);block(0,cap,8,8,4,7,gold,.12)}
+  else if(id===69){block(0,cap-3,8,9,4,8,deep,.10);gemcut(0,cap,8,6,12,gem)}
+  // Metallic standards and a team emblem are geometry, not flat sprites.
+  for(const x of king?[-30,30]:[-20,20]){
    block(x,12,12,4,13,5,stone,.10,4)
    block(x,25,12,5,5,5,rim,.16,4)
    block(x,26,12,2,18,2,deep,.05,6)

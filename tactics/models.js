@@ -368,7 +368,7 @@ const BattleRig=(()=>{
   }
   const age=a.tijd-(a.poseTime??-1)
   const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.085:.042+(a.detail||0)
-  if(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||Math.abs((a.poseStrike||0)-(a.strike||0))>.35){
+  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
    const ctx=a.pose.getContext('2d')
    ctx.setTransform(1,0,0,1,96,103);ctx.clearRect(-96,-103,192,192)
    render(ctx,id,size,enemy,a)

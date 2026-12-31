@@ -4,10 +4,18 @@ const create=()=>{const g=T.make(T.decks[0],T.decks[1],0,123);T.openRush(g);g.pl
 const g=create(),id=T.hand(g,0).find(id=>T.roster[id].type==='troop')
 const p={x:2.3721,y:3.6189}
 assert(T.placement(g,0,p))
+assert.deepEqual(T.assistPlacement(g,0,p),{point:p,adjusted:false,reason:null})
 assert.equal(T.castNow(g,{round:g.round,cards:[{id,...p}]}),null)
 const u=g.units.find(v=>v.id===id&&v.x===p.x)
 assert(u);assert.equal(u.y,p.y)
 assert(!T.placement(g,0,p))
+const near={x:p.x+.35,y:p.y},assisted=T.assistPlacement(g,0,near)
+assert(assisted.adjusted&&T.placement(g,0,assisted.point))
+assert(Math.hypot(assisted.point.x-near.x,assisted.point.y-near.y)<=.401)
+const water=T.assistPlacement(g,0,{x:2.37,y:5})
+assert.equal(water.reason,'territory');assert.equal(water.adjusted,false)
+assert.equal(T.assistPlacement(g,0,{x:2.37,y:8}).reason,'territory')
+
 assert(!T.placement(g,0,{x:2.371,y:5}))
 assert(!T.placement(g,0,{x:2.371,y:8}))
 assert(!T.placement(g,0,{x:Infinity,y:3}))

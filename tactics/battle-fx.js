@@ -91,5 +91,33 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- return {projectile,melee,ground,burst,point}
+ // The six hero relics use original visual languages and their real effect
+ // origins/destinations. No extra damage or movement is simulated here.
+ function hero(q,id,a,b,t){
+  const f=clamp(t),fade=Math.sin(Math.PI*f),c=({1:'#ffcf69',5:'#c8a4ff',7:'#ffab68',65:'#ffc977',66:'#c29bff',67:'#a9ffd0'})[id]||'#fff3c2'
+  function ring(x,y,r,alpha=1){q.save();q.globalAlpha=alpha;q.strokeStyle=c;q.lineWidth=3.5*(1-f)+.7;q.beginPath();q.ellipse(x,y,r,r*.62,0,0,Math.PI*2);q.stroke();q.restore()}
+  q.save();q.globalAlpha=fade
+  if(id===1){
+   for(let j=0;j<3;j++)ring(a.x,a.y,12+(f+j*.14)*96,fade*(1-j*.20))
+   for(let j=0;j<9;j++){const v=j*2.399,r=24+f*72,x=a.x+Math.cos(v)*r,y=a.y+Math.sin(v)*r*.58
+    q.strokeStyle=c;q.lineWidth=3;q.beginPath();q.moveTo(x-7,y+6);q.lineTo(x,y-10-f*13);q.lineTo(x+7,y+6);q.stroke()}
+  }else if(id===5||id===67){
+   for(const p of [a,b]){glow(q,p.x,p.y,44,c+'bd');ring(p.x,p.y,17+f*26,fade);ring(p.x,p.y,27+f*20,fade*.65)}
+   for(let j=0;j<10;j++){const v=j/9,k=(v+f*.23)%1,x=a.x+(b.x-a.x)*k,y=a.y+(b.y-a.y)*k
+    glow(q,x,y,10+7*Math.sin(v*Math.PI),c+'ba')}
+   if(id===67){for(let j=0;j<7;j++){const v=j*Math.PI*2/7+f*3,x=b.x+Math.cos(v)*29,y=b.y+Math.sin(v)*17;q.strokeStyle=c;q.lineWidth=2;q.strokeRect(x-2,y-2,4,4)}}
+  }else if(id===7){
+   for(let j=0;j<3;j++)ring(a.x,a.y,15+f*(86+j*8),fade)
+   for(let j=0;j<14;j++){const v=j*2.399,r=15+f*102;ellipse(q,a.x+Math.cos(v)*r,a.y+Math.sin(v)*r*.62-17*f*(1-f),3.7,2.1,j%2?'#c19878':'#fff0c7')}
+  }else if(id===65){
+   ring(b.x,b.y,12+f*45,fade);glow(q,b.x,b.y,58,c+'cf')
+   for(let j=0;j<12;j++){const v=j*2.399,r=7+47*f,x=b.x+Math.cos(v)*r,y=b.y+Math.sin(v)*r*.65-54*f*(1-f);q.fillStyle=j%3?'#ffc354':'#fff5cf';q.fillRect(x-2,y-2,4,4)}
+  }else if(id===66){
+   const r=18+70*f;ring(a.x,a.y,r,fade);q.save();q.translate(a.x,a.y);q.rotate(f*2)
+   for(let j=0;j<6;j++){q.rotate(Math.PI/3);q.strokeStyle=c;q.lineWidth=3;q.beginPath();q.moveTo(r*.7,-8);q.lineTo(r*.94,0);q.lineTo(r*.7,8);q.stroke()}
+   q.restore();glow(q,a.x,a.y,46,'#8e51d77d')
+  }
+  q.restore()
+ }
+ return {projectile,melee,ground,burst,point,hero}
 })()

@@ -237,14 +237,14 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  }
  function selectInPlace(){
   const info=section.querySelector('.info')
-  info.textContent=msg||(selected?name(selected)+' · '+describe(C[selected]):tr('dragHint'))
+  info.textContent=msg||(selected?name(selected)+' · '+describe(C[selected]):tr(replaying?'replayRush':'dragHint'))
   info.classList.toggle('idle-hint',!selected&&!msg)
   section.querySelectorAll('.rack button').forEach((b,i)=>{
    const active=i<4&&game.players[0].hand[i]===selected
    b.classList.toggle('on',active)
    if(i<4)b.setAttribute('aria-pressed',String(active))
   })
-  section.querySelector('nav button').disabled=!selected&&!targetMode&&!msg
+  section.querySelector('nav button').disabled=paused||replaying||!selected&&!targetMode&&!msg
   if(reduced())drawBoard(section.querySelector('.board canvas'))
  }
  function heroAction(){
@@ -345,7 +345,8 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    scores[0].textContent=tr('sunward')+'  '+next.crowns[0];scores[1].textContent=next.crowns[1]+'  '+tr('duskward')
    section.querySelector('nav').children[1].disabled=replaying||p.heroUsed||!next.units.some(u=>u.side===0&&C[u.id]?.hero)
    if(buffered&&boundary){
-    const card=buffered;buffered=null
+    let card=buffered;buffered=null
+    if(local.free&&C[card.id].type!=='spell'){const assist=T.assistPlacement(local,0,card);if(!assist.reason)card={id:card.id,...assist.point}}
     const err=T.validate(local,0,{round:local.round,cards:[card]})
     if(!err){orders=[card];instant()}
     else{msg=tr(err==='target'?'target':'placement');selectInPlace()}
@@ -358,10 +359,24 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   const err=T.castNow(local,order)
   if(!err&&!replaying)recording.actions.push({pulse:local.pulse||0,order:JSON.stringify(order)})
   orders=[];power=null;targetMode='';selected=0
-  if(err){msg=tr(err==='mana'?'manaError':'order');paint();return}
+  if(err){msg=tr(err==='mana'?'manaError':err==='placement'?'dropOccupied':'order');if(game.rush)selectInPlace();else paint();return}
   const hand=game.players[0].hand
-  lastEvents='';msg='';setGame(T.view(local,0))
-  if(!reduced()&&game.state==='playing'){
+  lastEvents='';msg='';const next=T.view(local,0)
+  if(next.state!=='playing'||!section.querySelector('.rack'))setGame(next)
+  else{
+   prepareMotion(game,next);game=next
+   if(next.events.some(e=>e.type==='destroy'))feedback('destroy')
+   else if(next.events.some(e=>e.type==='spell'))feedback('spell')
+   else if(next.events.some(e=>e.type==='deploy'))feedback('deploy')
+   nativeMessage('pulse','tap')
+   const rack=section.querySelector('.rack');if(order.cards.length){rack.replaceChildren();renderRack(rack)}
+   const p=next.players[0];section.querySelector('.row span').textContent=tr('mana')+' '+p.mana+'/10'
+   const meter=section.querySelector('.meter i');if(meter)meter.style.width=p.mana*10+'%'
+   const scores=section.querySelectorAll('.status b');scores[0].textContent=tr('sunward')+'  '+next.crowns[0];scores[1].textContent=next.crowns[1]+'  '+tr('duskward')
+   const powerButton=section.querySelector('nav').children[1];powerButton.disabled=replaying||p.heroUsed||!next.units.some(u=>u.side===0&&C[u.id]?.hero)
+   selectInPlace()
+  }
+  if(!reduced()&&game.state==='playing'&&order.cards.length){
    const slots=section.querySelectorAll('.rack button')
    game.players[0].hand.forEach((id,i)=>{
     const from=hand.includes(id)?hand.indexOf(id):4
@@ -388,13 +403,13 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const duration=1120,clamp=t=>Math.max(0,Math.min(1,t)),ease=t=>t*t*(3-2*t)
  let terrain=null,terrainRegion=-1,terrainFree=null,paths=new Map(),shots=new Map(),fallen=[],oldUnits=new Map(),batches=[],hpTracks=new Map()
  TacticsArt.ready.then(()=>{terrain=null}).catch(()=>{})
- const arrivals=new Map();let groundMarks=[]
+ const arrivals=new Map();let groundMarks=[],dropFlash=null,renderBudget=BattleBudget.create()
  function groundMark(m){groundMarks.push(m);if(groundMarks.length>100)groundMarks.shift()}
  function prepareMotion(previous,g){
   recordStats(previous,g)
   const span=g.rush?660:duration,now=timeNow(),reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const fresh=!previous||previous.match!==g.match||previous.side!==g.side||previous.region!==g.region
-  if(fresh){actors.clear();visible.clear();arrivals.clear();groundMarks=[]}
+  if(fresh){actors.clear();visible.clear();arrivals.clear();groundMarks=[];dropFlash=null;renderBudget=BattleBudget.create()}
   if(g.rush&&!reduced&&!fresh){
    for(const [id,t] of arrivals)if(now-t>420)arrivals.delete(id)
    for(const u of g.units)if(!previous.units.some(v=>v.uid===u.uid))arrivals.set(u.uid,now)
@@ -410,7 +425,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   oldUnits=new Map((fresh?[]:previous.units).map(u=>[u.uid,u]))
   if(!reduced&&g.events.some(e=>e.type!=='move'))batches.push({events:g.events,start:now,end:now+Math.max(span,...g.events.map(e=>e.visualMs||0)),span,attacks,impactPlayed:false,heard:new Set()})
   for(const e of g.events){
-   if(e.type==='power'){const hero=g.units.find(u=>u.id===e.id&&u.side===e.side);if(hero)actors.get(hero.uid)?.speel('speciaal')}
+   if(e.type==='power'){const hero=g.units.find(u=>u.id===e.id&&u.side===e.side);if(hero){const actor=actors.get(hero.uid);actor?.speel('speciaal');if(actor){actor.specialUntil=now+600;if(g.free&&e.to&&(e.power==='blink'||e.power==='wander'))actor.last={...pos(e.to,g.side)}}}}
    if(e.type==='destroy')actors.get(e.uid)?.speel('verslagen')
    if(e.type==='finish')for(const u of g.units)if(u.side===g.winner&&u.type==='troop')actors.get(u.uid)?.speel('winnen')
 
@@ -425,7 +440,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    }
    if(e.type==='release'){
     if(g.free){
-     const center=pos(e,g.side),v=visible.get(e.uid),actor=actors.get(e.uid),m=actor?.muzzle
+     const center=pos(e,g.side),v=visible.get(e.uid),actor=actors.get(e.uid),m=actor?.muzzle||v?.muzzle
      const source=v||{x:center.x*80+40,y:center.y*80+40}
      for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key){
       if(e.aim){ev.lockedTo=e.aim;ev.lockedFrom={x:e.x,y:e.y};ev.arc=e.arc}
@@ -560,8 +575,20 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   if(c.hero||c.king){q.fillStyle=c.king?tint:'#ffdc8d';q.strokeStyle='#352913';q.lineWidth=2;q.beginPath();q.moveTo(0,-h/2-8);q.lineTo(5,-h/2-3);q.lineTo(0,-h/2+2);q.lineTo(-5,-h/2-3);q.closePath();q.stroke();q.fill()}
   q.restore()
  }
+ const ghostCache=new Map()
+ function drawGhost(q,c,x,y,size,tint){
+  const key=[c.id,game.region,size,tint].join(':')
+  if(!ghostCache.has(key)){
+   const cv=document.createElement('canvas');cv.width=cv.height=216
+   drawUnit(cv.getContext('2d'),c,108,108,size,tint,0)
+   ghostCache.set(key,cv);if(ghostCache.size>32)ghostCache.delete(ghostCache.keys().next().value)
+  }
+  q.drawImage(ghostCache.get(key),x-108,y-108)
+ }
  function drawBoard(cv,phase=clamp(1-(fxUntil-timeNow())/duration)){
-  const q=cv.getContext('2d'),s=game.side,S=80
+  const q=cv.getContext('2d'),s=game.side,S=80,hud=[]
+  if(game.free&&!reduced())renderBudget.begin(performance.now(),actors,game.units.length)
+  const visualQuality=game.free&&!reduced()?renderBudget.level():2
   if(!terrain||terrainRegion!==game.region||terrainFree!==!!game.free){
    terrain=document.createElement('canvas');terrain.width=560;terrain.height=880;terrainRegion=game.region;terrainFree=!!game.free;landscape(terrain);overlay=document.createElement("canvas");overlay.width=560;overlay.height=880;landscape(overlay,true)
   }
@@ -571,14 +598,14 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(!scene||sceneRegion!==game.region){sceneRegion=game.region;scene=Live.arena(sceneRegion)}
    if(scene.img.naturalWidth){
     q.save()
-    q.scale(560/836,880/1254);scene.teken(q,dt,!!game.free);q.restore();if(!game.free)q.drawImage(overlay,0,0)
+    q.scale(560/836,880/1254);scene.teken(q,dt,!!game.free,visualQuality);q.restore();if(!game.free)q.drawImage(overlay,0,0)
    }
   }
   if(!reduced()){
    q.save();q.beginPath()
    for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,412,w,56)
    q.clip();q.lineCap='round'
-   for(let i=0;i<38;i++){
+   for(let i=0;i<(visualQuality===0?16:visualQuality===1?27:38);i++){
     const t=stamp*.001,x=(i*173+t*(21+i%17))%600-35,y=415+i*37%49+2*Math.sin(i+t*2)
     q.globalAlpha=.32+.27*Math.sin(i+t*3);q.strokeStyle='#fffde4';q.lineWidth=1+i%3
     q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+7,y-3,x+13+i%15,y);q.stroke()
@@ -615,7 +642,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    glow(q,x,y,58,'#ffde87aa');q.strokeStyle='#ffe1a3';q.lineWidth=2;q.beginPath();q.arc(x,y,33,0,Math.PI*2);q.stroke()
    drawUnit(q,c,x,y,62,'#e5bf74',0)
   }
-  if(!reduced())RealmFX.air(q,game.region,stamp*.001)
+  if(!reduced()&&visualQuality>0)RealmFX.air(q,game.region,stamp*.001,visualQuality)
   const previousVisible=new Map(visible);visible.clear();const now=timeNow(),units=game.units.concat(fallen.filter(u=>now<u.end))
   if(actors.size>units.length)for(const id of actors.keys())if(!units.some(u=>u.uid===id))actors.delete(id)
   for(const u of units.sort((a,b)=>pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
@@ -662,9 +689,10 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
     actor.last={...p}
     const release=Math.min(.70,shot?.event.releasePhase??style.release)
-    actor.choreo=BattleMotion.pose(style.weapon,attackPhase,release,shot?.event.charge);actor.strike=actor.choreo.force
+    const special=game.free&&actor.specialUntil>now?1-(actor.specialUntil-now)/600:null
+    actor.choreo=BattleMotion.pose(style.weapon,special===null?attackPhase:clamp(special),release,shot?.event.charge);actor.strike=actor.choreo.force
     actor.charge=shot?.event.charge?Math.sin(attackPhase*Math.PI):0
-    actor.detail=units.length>20?.035:units.length>12?.015:0
+    actor.detail=units.length>20?.035:units.length>12?.015:0;actor.poseBudget=!game.free||renderBudget.allow(u.uid,actor)
     actor.update(dt)
    }
    if(game.rush&&!reduced()){
@@ -735,17 +763,23 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     const id=Signature.tower(u),target=attackPhase<1&&aimPoint
     const bearing=target?Math.atan2(target.y-p.y,target.x-p.x):u.side===s?-Math.PI/2:Math.PI/2
     q.save();q.translate(x,y)
-    if(game.free&&u.type==='tower')q.translate(0,u.king?-25:-16)
-    RealmFX.mount(q,id,reduced()?0:now*.001+u.x*.4,reduced()?1:attackPhase,bearing,tint)
+    if(game.free&&u.type==='tower'){
+     const muzzle=TowerTurrets.draw(q,id,bearing,reduced()?1:attackPhase,size,reduced()?0:now*.001,u.side===s?0:1,shot?.event.releasePhase??style.release)
+     const vertex=visible.get(u.uid);if(vertex)vertex.muzzle=muzzle
+    }else RealmFX.mount(q,id,reduced()?0:now*.001+u.x*.4,reduced()?1:attackPhase,bearing,tint)
     q.restore()
    }
    if(game.rush&&u.end){q.restore();continue}
    if(game.free&&u.emberAt){const f=reduced()?0:now*.006;q.save();for(let j=0;j<3;j++){const ex=x+(j-1)*11,ey=y-8-7*Math.sin(f+j);glow(q,ex,ey,16,'#ff9b3885');q.fillStyle='#ffcb6b';q.beginPath();q.ellipse(ex,ey,3.8,7.5,Math.sin(f+j)*.5,0,Math.PI*2);q.fill()}q.restore()}
+   if(game.free){
+    hud.push({uid:u.uid,x,y,size,tint,hp,max:u.max,guard:u.guard,guardMax:u.guardMax,tower:u.type==='tower',king:u.king,hero:!!c.hero,squad:!!u.squad,friendly:u.side===s,priority:u.king?6:u.type==='tower'?5:c.hero?4:hp<u.max?2:u.squad?0:1})
+   }else{
    const barY=Math.min(856,y+size*.39),fraction=clamp(hp/u.max),bw=u.king?60:48
    q.fillStyle='#0c1520';q.beginPath();q.roundRect(x-bw/2-2,barY-2,bw+4,10,4);q.fill()
    const health=q.createLinearGradient(0,barY,0,barY+6);health.addColorStop(0,u.side===s?'#b9f4f4':'#ffb19a');health.addColorStop(1,tint);q.fillStyle=health;if(fraction>0){q.beginPath();q.roundRect(x-bw/2,barY,bw*fraction,6,2);q.fill()}
    if(u.guard>0){q.fillStyle='#192637';q.fillRect(x-bw/2,barY-7,bw,4);q.fillStyle='#ffdf86';q.fillRect(x-bw/2,barY-7,bw*u.guard/u.guardMax,4)}
    q.font='bold 14px system-ui';q.textAlign='center';q.strokeStyle='#101923';q.lineWidth=3;q.strokeText(String(Math.round(hp)),x,barY+20);q.fillStyle='#fff7e2';q.fillText(String(Math.round(hp)),x,barY+20)
+   }
    if(hpt&&hpProgress>0&&hpProgress<1&&hpt.from!==hpt.to){q.save();q.globalAlpha=1-hpProgress;q.font='bold 20px system-ui';q.textAlign='center';q.strokeStyle='#111b23';q.lineWidth=3;const text=(hpt.to>hpt.from?'+':'−')+Math.abs(hpt.to-hpt.from);q.strokeText(text,x+23,y-25-hpProgress*20);q.fillStyle=hpt.to>hpt.from?'#a7ffd1':'#ffe6ad';q.fillText(text,x+23,y-25-hpProgress*20);q.restore()}
    if(game.rush&&(u.boost||u.silence||u.root||u.freeze)){
     const color=u.freeze?'#aaf4ff':u.root?'#aeff79':u.silence?'#f68deb':'#ffe181'
@@ -757,6 +791,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(!game.rush&&(u.freeze||u.root)){q.strokeStyle='#c7f5ff';q.lineWidth=3;q.beginPath();q.arc(x,y,30,0,Math.PI*2);q.stroke()}
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
+  if(game.free){BattleHUD.render(q,hud)
+   if(dropFlash){const f=clamp((stamp-dropFlash.start)/430);if(f>=1)dropFlash=null;else{q.save();q.globalAlpha=1-f;q.strokeStyle='#ff8773';q.lineWidth=4-f*2;q.beginPath();q.ellipse(dropFlash.x,dropFlash.y,18+24*f,10+12*f,0,0,Math.PI*2);q.stroke();q.restore()}}
+  }
   if(drag?.active&&drag.preview){
    const {x,y}=drag.preview,c=C[drag.id],a=pos(arenaPoint(x,y),s)
    if(c&&x>=0&&x<560&&y>=0&&y<880){
@@ -766,18 +803,19 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     const snap=game.rush&&ok&&c.type!=='spell'?pos(spot,s):null
     const ax=snap?snap.x*80+40:x,ay=snap?snap.y*80+40:y
     glow(q,ax,ay,64,ok?'#89ffe3aa':'#ff675daa')
-    if(snap&&game.free&&T.squadSize(c.id)>1){for(const p of T.formation(game,s,c.id,spot).slice(1)){const z=pos(p,s);q.save();q.globalAlpha=.55;drawUnit(q,c,z.x*80+40,z.y*80+40,57,'#84f6d2',0);q.restore()}}
-    q.save();q.globalAlpha=.84;drawUnit(q,c,ax,ay,T.squadSize(c.id)>1&&game.free?57:c.hero?88:72,ok?'#84f6d2':'#ff6554',0);q.restore()
+    if(snap&&game.free&&T.squadSize(c.id)>1){for(const p of T.formation(game,s,c.id,spot).slice(1)){const z=pos(p,s);q.save();q.globalAlpha=.55;drawGhost(q,c,z.x*80+40,z.y*80+40,57,'#84f6d2');q.restore()}}
+    q.save();q.globalAlpha=.84;drawGhost(q,c,ax,ay,T.squadSize(c.id)>1&&game.free?57:c.hero?88:72,ok?'#84f6d2':'#ff6554');q.restore()
     if(snap){
      if(c.range&&c.dmg){
       q.save();q.lineWidth=2;q.strokeStyle='#d7fff1aa';q.fillStyle='#a5fff319'
       q.beginPath();q.arc(ax,ay,80*(game.free&&c.range===1?T.attackDistance(c,{type:'troop'}):T.rushRadius(c.range)),0,Math.PI*2);q.fill();q.stroke();q.restore()
      }
-     if(!game.free){q.save();q.strokeStyle='#cefbe7';q.lineWidth=2;q.setLineDash([4,5])
+     if(!game.free||Math.hypot(ax-x,ay-y)>4){q.save();q.strokeStyle='#cefbe7';q.lineWidth=2;q.setLineDash([4,5])
      q.beginPath();q.moveTo(x,y);q.lineTo(ax,ay+22);q.stroke();q.restore()}
     }
    }
   }
+  if(game.free&&!reduced())renderBudget.finish(performance.now())
  }
  function drawEffects(cv){
   const q=cv.getContext('2d'),s=game.side,now=timeNow()
@@ -892,6 +930,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     q.font='900 16px system-ui';q.textAlign='center';q.lineWidth=3;q.strokeStyle='#1b2038';q.fillStyle=e.charge?'#ffe9a1':'#fff4e6'
     q.strokeText('−'+e.damage,x,y-28-p*22);q.fillText('−'+e.damage,x,y-28-p*22)
     q.restore()
+   }else if(e.type==='power'&&game.free){
+    const from=pos(e,s),to=pos(e.to||e,s)
+    BattleFX.hero(q,e.id,{x:from.x*80+40,y:from.y*80+40},{x:to.x*80+40,y:to.y*80+40},t)
    }else if(['spell','destroy','power','deploy'].includes(e.type)){
     const start=e.type==='destroy'&&batch.attacks&&!game.free ? .78 : 0,p=clamp((t-start)/(start ? .22 : .42))
     if(p===0||p===1)continue
@@ -978,7 +1019,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    const c=C[selected],existing=orders.findIndex(a=>a.id===selected),nextOrders=orders.filter(a=>a.id!==selected)
    if(nextOrders.length>=(game.beginner?1:2))msg=tr('order')
    else if(c.type!=='spell'&&nextOrders.some(a=>C[a.id].type!=='spell'&&a.x===p.x&&a.y===p.y))msg=tr('sameTile')
-   else if(c.type!=='spell'&&!T.placement(game,s,p))msg=tr('placement')
+   else if(c.type!=='spell'&&!T.placement(game,s,p))msg=tr(game.free&&T.placementReason(game,s,p)==='territory'?'dropTerritory':game.free?'dropOccupied':'placement')
    else if(c.hero&&game.units.some(u=>u.id===c.id&&u.side===s))msg=tr('heroError')
    else if(c.effect==='copy'&&!game.units.some(u=>sameSpot(u,p)&&u.side===s&&u.type==='troop'&&!C[u.id]?.hero))msg=tr('target')
    else if(almostReady(c)){
@@ -988,10 +1029,11 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    else{orders=[...nextOrders,{id:selected,...p}];selected=0;msg=''}
   }else if(u&&C[u.id])msg=name(u.id)+' · '+describe(C[u.id])
   if(game.rush&&(orders.length||power)){instant();return}
+  if(game.rush){if(selected&&msg){dropFlash={x:xx,y:yy,ok:false,start:timeNow()};nativeMessage('pulse','tap')}selectInPlace();return}
   paint()
  }
  function dropSpot(p,s){
-  if(game.free)return p
+  if(game.free)return T.assistPlacement(game,s,p).point
   if(T.placement(game,s,p)||p.y===5||!game.units.some(u=>u.x===p.x&&u.y===p.y&&u.side===s))return p
   return [{x:p.x,y:p.y+(s?-1:1)},{x:p.x-1,y:p.y},{x:p.x+1,y:p.y},{x:p.x,y:p.y+(s?1:-1)}].find(a=>T.placement(game,s,a))||p
  }
@@ -1011,7 +1053,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   if(!drag.active&&host.setPointerCapture&&host.hasPointerCapture?.(e.pointerId)===false){
    try{host.setPointerCapture(e.pointerId)}catch{}
   }
-  drag.active=true;selected=drag.id;targetMode=''
+  const starting=!drag.active;drag.active=true;selected=drag.id;targetMode='';if(starting&&game.rush){msg='';selectInPlace()}
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
   const x=(e.clientX-r.left-r.width/2)/k+280,y=(e.clientY-r.top-r.height/2)/k+440
@@ -1027,6 +1069,16 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   selected=d.id;chooseCell(cv,e)
  })
  host.addEventListener('pointercancel',()=>{const active=drag?.active;drag=null;if(active){selected=0;paint()}})
+ function renderRack(rack){const p=game.players[game.side];for(const id of p.hand){
+   const b=tile(C[id],rack,()=>{buffered=null;selected=selected===id?0:id;targetMode='';msg='';if(game.rush)selectInPlace();else paint()},selected===id||orders.some(a=>a.id===id),game.submitted[game.side]||busy||!!((paused||replaying)&&game.rush))
+   if(game.rush){
+    const c=C[id],tone=c.hero?['#ffcc6d','#95622b']:c.type==='spell'?['#c995f9','#604895']:c.type==='building'?['#94dca6','#337058']:c.air?['#91eaff','#247795']:['#8dbbe7','#315681']
+    b.style.setProperty('--ink',tone[0]);b.style.setProperty('--wash',tone[1])
+   }
+   wireDrag(b,id);if(C[id].cost>p.mana)b.classList.add('poor')
+  }
+  const ahead=tile(C[p.next],rack,()=>{},false,true);el('small',tr('next'),ahead)
+ }
  function paint(){
   if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');if(paused||game.state==='finished')section.classList.add('stopped');section.querySelector('header span').textContent=tr('rush')+' · '+Math.max(0,Math.ceil(((game.round>30?36:30)-game.round)*2+(paused?left:Math.max(0,deadline-performance.now()))/1000))+'s'}
   const score=el('div',tr(game.side===0?'sunward':'duskward')+' '+game.crowns[game.side]+'  ◈  '+game.crowns[1-game.side]+' '+tr(game.side===0?'duskward':'sunward')+' · '+T.regions[game.region][lang]);score.className='status'
@@ -1039,15 +1091,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    el('h2',tr(game.winner===null?'draw':game.winner===game.side?'win':'lose'));if(level!==null&&local){const id=level,points=Campaign.score(id,game);el('p',tr('earned')+' · '+'★'.repeat(points)+'☆'.repeat(3-points));el('small',Campaign.objectives[Campaign.records[id].objective][lang]);el('small',Campaign.bonus(id,game)?tr('bonus'):tr('notBonus'));el('small',Campaign.perfect(game)?tr('perfect'):tr('noPerfect'));if(points){const storyText=id===35?Campaign.finale[lang]:Campaign.victory[lang];el('p',storyText);btn('listen',()=>speakText(storyText));if(id<35)btn('nextChapter',()=>{game=null;local=null;level=null;story(id+1,true)},section,'gold')}btn('retryMission',()=>{game=null;local=null;level=null;story(id)});btn('back',()=>{game=null;local=null;level=null;map()})}else{if(game.rush){report();btn('rematch',startRush,section,'gold')}if(game.rush&&client?.classic)btn('network',()=>{game=null;local=null;hub()});btn('back',()=>{game=null;local=null;menu()},section,game.rush?'':'gold')}return
   }
   const p=game.players[game.side],row=el('div');row.className='row';el('span',tr('mana')+' '+Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))+'/10',row);const meter=el('div','',row);meter.className='meter';const bar=el('i','',meter);bar.style.width=(Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))*10)+'%';if(!local&&game.until)el('small',Math.max(0,Math.ceil((game.until-Date.now())/1000))+'s',row)
-  const rack=el('div');rack.className='rack';for(const id of p.hand){
-   const b=tile(C[id],rack,()=>{buffered=null;selected=selected===id?0:id;targetMode='';msg='';if(game.rush)selectInPlace();else paint()},selected===id||orders.some(a=>a.id===id),game.submitted[game.side]||busy||!!((paused||replaying)&&game.rush))
-   if(game.rush){
-    const c=C[id],tone=c.hero?['#ffcc6d','#95622b']:c.type==='spell'?['#c995f9','#604895']:c.type==='building'?['#94dca6','#337058']:c.air?['#91eaff','#247795']:['#8dbbe7','#315681']
-    b.style.setProperty('--ink',tone[0]);b.style.setProperty('--wash',tone[1])
-   }
-   wireDrag(b,id);if(C[id].cost>p.mana)b.classList.add('poor')
-  }
-  const ahead=tile(C[p.next],rack,()=>{},false,true);el('small',tr('next'),ahead)
+  const rack=el('div');rack.className='rack';renderRack(rack)
   const nav=el('nav');btn('clear',()=>{buffered=null;orders=[];power=null;priority={};selected=0;msg='';paint()},nav).disabled=game.submitted[game.side]||busy
   btn('power',heroAction,nav,power?'on':'').disabled=p.heroUsed||game.beginner||game.submitted[game.side]||busy
   if(game.rush){

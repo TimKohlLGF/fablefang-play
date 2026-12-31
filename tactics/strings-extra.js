@@ -1,5 +1,7 @@
 // Complete interface strings for campaign, settings, feedback and online status.
 const TacticsExtraStrings={
+ dropTerritory:['Deploy on the open bank','Auf freier Uferseite einsetzen','Déployez sur la rive ouverte','请在开放河岸部署'],
+ dropOccupied:['Choose a nearby clear spot','Wähle einen freien Platz in der Nähe','Choisissez un emplacement libre à proximité','请选择附近空地'],
  previewCard:['View battle animation','Kampfanimation ansehen','Voir l’animation de combat','查看战斗动画'],
  restPose:['Idle','Ruhe','Repos','待机'],
  walkPose:['Move','Bewegen','Déplacement','移动'],

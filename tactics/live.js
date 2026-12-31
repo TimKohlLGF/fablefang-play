@@ -194,10 +194,10 @@ class Kaart {
       g.beginPath(); g.arc(x + Math.sin(i * 5 + this.t * 6) * 9 * (1 - k), y - 12 - k * 38, 10 * (1 - k) + 1, 0, 7); g.fill(); }
     g.globalAlpha = 1;
   }
-  weer(g, dt) {
+  weer(g, dt, quality=2) {
     const [soort, kleur] = this.d.weer, t = this.t;
     g.fillStyle = g.strokeStyle = kleur;
-    for (const p of this.deeltjes) {
+    for (const [i,p] of this.deeltjes.entries()) {
       const golf = Math.sin(t * 1.5 + p.f);
       if (soort === "blad") { p.y += (35 + p.r * 40) * dt; p.x += (20 + golf * 40) * dt; }
       else if (soort === "sneeuw") { p.y += (30 + p.r * 70) * dt; p.x += golf * 18 * dt; }
@@ -205,6 +205,7 @@ class Kaart {
       else if (soort === "zand") { p.x += (130 + p.r * 160) * dt; p.y += golf * 12 * dt; }
       else { p.x += Math.sin(t * .7 + p.f * 3) * 20 * dt; p.y += Math.cos(t * .9 + p.f) * 20 * dt; }
       p.x = (p.x + 836) % 836; p.y = (p.y + 1254) % 1254;
+      if(quality===0&&i%3!==0||quality===1&&i%2!==0)continue;
       if (soort === "blad") { g.save(); g.translate(p.x, p.y); g.rotate(t * 2 + p.f); g.beginPath(); g.ellipse(0, 0, 8, 4 * Math.abs(golf) + 1, 0, 0, 7); g.fill(); g.restore(); }
       else if (soort === "zand") { g.globalAlpha = .5; g.fillRect(p.x, p.y, 12 + p.r * 22, 2); }
       else if (soort === "vuurvlieg") { const a = .5 + .5 * Math.sin(t * 3 + p.f * 4); gloed(g, p.x, p.y, 13, kleur, a); g.globalAlpha = a; g.fillStyle = "#fff"; g.fillRect(p.x - 1, p.y - 1, 3, 3); }
@@ -212,7 +213,7 @@ class Kaart {
       g.globalAlpha = 1;
     }
   }
-  teken(g, dt, atmosphereOnly=false) {
+  teken(g, dt, atmosphereOnly=false, quality=2) {
     this.t += dt; const t = this.t;
     if (!atmosphereOnly&&this.img.naturalWidth) {
       if (!this.field) {
@@ -250,7 +251,7 @@ class Kaart {
     if (this.d.mist) for (let i = 0; i < 7; i++) gloed(g, (i * 260 + t * (12 + i * 3)) % 1100 - 130, 150 + i * 170, 190, "#d8f0ee", .16);
     const k = (t % 14) / 9;
     if (k < 1) { this.dier.grootte=atmosphereOnly?105:150; this.dier.x = -100 + k * 1040; this.dier.y = 520 - k * 180 + Math.sin(t * 2) * 30; this.dier.update(dt); this.dier.teken(g); }
-    this.weer(g, dt);
+    this.weer(g, dt, quality);
     gloed(g, 418, -80, 560, this.d.licht, .2);
     const v = g.createRadialGradient(418, 627, 380, 418, 627, 780); v.addColorStop(0, "transparent"); v.addColorStop(1, atmosphereOnly?"rgba(8,6,20,.19)":"rgba(8,6,20,.45)"); g.fillStyle = v; g.fillRect(0, 0, 836, 1254);
     g.lineWidth = 12; g.strokeStyle = "#5b3b18"; g.strokeRect(6, 6, 824, 1242); g.lineWidth = 4; g.strokeStyle = "#f4c65a"; g.strokeRect(9, 9, 818, 1236);
