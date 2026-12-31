@@ -63,7 +63,7 @@ if(!after.includes('window.ffClaimWelcome=')){
 for(const [a,b] of [
  [`const play=el(main,'div',null,'pair')
    button(play,'Strijd',()=>render('fight'),'gold')
-   button(play,'Wereldkaart',()=>window.showProgressMap())`,`button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 48 levels · 3D-helden')
+   button(play,Wereldkaart,()=>window.showProgressMap())`,`button(main,River
    const play=el(main,'div',null,'pair')
    button(play,'Strijd',()=>render('fight'))
    button(play,'Wereldkaart',()=>window.showProgressMap())`],
