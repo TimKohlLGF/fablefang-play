@@ -1,4 +1,5 @@
 import {bundle as tacticsBundle} from '../tactics/build.mjs'
+import {patchClassic} from './classic-patch.mjs'
 import {patchMap} from './ster-map.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 const root=new URL('../index.html',import.meta.url)
@@ -10,7 +11,7 @@ const info=read('info.mjs').split('export function infoPage')[0].replace('export
 const block=[start,'<script>',info,read('client.js'),read('live-ui.js'),read('ster.mjs').replace('export const Ster','const Ster'),read('ster-ui.js'),tacticsBundle(),read('panel.js').replace('/* ster-menu */',()=>read('ster-menu.js')),'</script>',end].join('\n')
 let after=before.slice(0,before.indexOf(start))+block+before.slice(before.indexOf(end)+end.length)
 const bridgeStart='// ff-live-render-start',bridgeEnd='// ff-live-render-end'
-const bridge=[bridgeStart,read('renderer-bridge.js'),bridgeEnd].join('\n')
+const bridge=[bridgeStart,read('renderer-bridge.js'),read('classic-field.js'),bridgeEnd].join('\n')
 if(after.includes(bridgeStart))after=after.slice(0,after.indexOf(bridgeStart))+bridge+after.slice(after.indexOf(bridgeEnd)+bridgeEnd.length)
 else {
  const anchor='window.ffMuted=function(){ return mode2>1 }'
@@ -32,6 +33,7 @@ for(const [a,b] of [
  else if(a.startsWith("group('Tegen spelers'")&&after.includes("group('Tegen spelers',[['Sterfang'"))continue
  else if(!after.includes(b))throw Error('Missing renderer integration: '+a)
 }
+after=patchClassic(after)
 after=patchMap(after)
 for(const [a,b] of [
  ['if(live||window.ffLivePlaying||pointer||now-rendered>=50)','if(!window.ffSterActive&&(live||window.ffLivePlaying||pointer||now-rendered>=50))'],

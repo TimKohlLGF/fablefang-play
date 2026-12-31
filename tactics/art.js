@@ -19,3 +19,5 @@ const TacticsArt=(()=>{
  const bridge=(q,stone,x,y,w,h)=>crop(q,7,stone?3:2,2,2,x,y,w,h,.235,.01);
  return {ready,card,realm,ground,premium,sprite,bridge};
 })();
+// The classic game and River Rush now use the same six original open-field illustrations.
+window.ffClassicTerrain=(q,n,x,y,w,h)=>TacticsArt.premium(q,n,x,y,w,h);

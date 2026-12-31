@@ -1,0 +1,41 @@
+// Idempotent changes to the original (classic) battle engine, not the River Rush engine.
+export function patchClassic(html){
+ const boundary=html.indexOf('<!-- ff-cloud-start -->')
+ if(boundary<0)throw Error('Missing classic boundary')
+ let s=html.slice(0,boundary),tail=html.slice(boundary)
+ const patch=(a,b)=>{if(s.includes(b))return;if(!s.includes(a))throw Error('Classic integration missing: '+a.slice(0,95));s=s.replace(a,()=>b)}
+ const all=(a,b)=>{s=s.split(a).join(b)}
+ patch('if(n<0||!atlas){imgCtx.drawImage(heroArt(id),x,y,w,w);return}', 'if(!atlas)return; n=n<0?1:n // Transparent battlefield sprite, never a card portrait')
+ patch('if(id<BASE)return _pose(g,id,n,x,y,w)', 'if(id<BASE)return _pose(g,id,n<0?1:n,x,y,w)\n n=n<0?1:n')
+ patch('const im=ffArt(id)\n if(im.naturalWidth)g.drawImage(im,x,y,w,w)\n else if(!im.complete||im.naturalWidth===0)g.drawImage(cache[id]||(cache[id]=creature(id,0)),x,y,w,w)', 'g.drawImage(cache[id]||(cache[id]=creature(id,0)),x,y,w,w) // Transparent fallback while the pose atlas loads')
+ patch('u.prev=u.x;u.age+=dt;tickPowers(u,dt);if(u.h<=0)continue', 'u.prev=u.x;u.age+=dt;tickPowers(u,dt);if(u.h<=0)continue\n if(window.ffClassicField?.active()){window.ffClassicField.step(u,dt);continue}')
+ patch('let near=units.filter(u=>u.l===l&&Math.abs(u.x-768)<78)', 'let near=units.filter(u=>u.h>0&&(window.ffClassicField?.active()?Math.hypot(u.x-768,window.ffClassicField.y(u)-ys[l])<88:u.l===l&&Math.abs(u.x-768)<78))')
+ patch('for(let u of units)if(u.h<=0)burst(u.x,ys[u.l]-30,stats[u.id][7])','for(let u of units)if(u.h<=0)burst(u.x,(window.ffClassicField?.y(u)??ys[u.l])-30,stats[u.id][7])')
+ patch('here=friends.filter(a=>a.l===u.l)', 'here=friends.filter(a=>window.ffClassicField?.active()?window.ffClassicField.distance(a,u)<190:a.l===u.l)')
+ patch('const close=r=>foes.filter(a=>Math.abs(a.x-v.x)<=r)', 'const close=r=>foes.filter(a=>window.ffClassicField?.active()?window.ffClassicField.distance(a,v)<=r:Math.abs(a.x-v.x)<=r)')
+ patch('if(Math.abs(u.x-v.x)>170)d+=6','if((window.ffClassicField?.active()?window.ffClassicField.distance(u,v):Math.abs(u.x-v.x))>170)d+=6')
+ patch("const push=(a,x)=>{if(!a.boss)a.x=Math.max(220,Math.min(1316,a.x+dir*x))}", "const push=(a,x)=>{if(!a.boss){if(window.ffClassicField?.active())window.ffClassicField.push(a,u,x);else a.x=Math.max(220,Math.min(1316,a.x+dir*x))}}")
+ patch('const dir=u.side?-1:1\n  const t=towers.filter', 'if(window.ffClassicField?.active())continue\n  const dir=u.side?-1:1\n  const t=towers.filter')
+ patch('u.h>0&&u.side!==t.side&&u.l===t.l&&Math.abs(u.x-t.x)<230', 'u.h>0&&u.side!==t.side&&(window.ffClassicField?.active()?window.ffClassicField.distance(u,t)<230:u.l===t.l&&Math.abs(u.x-t.x)<230)')
+ patch('fx.push({x:t.x,y:ys[t.l],to:v.x,dmg:9', 'fx.push({x:t.x,y:window.ffClassicField?.y(t)??ys[t.l],to:v.x,toY:window.ffClassicField?.y(v)??ys[v.l],dmg:9')
+ patch('c.setTransform(0,-ky*k,K*k,0,(450-482*K)*k,1440*ky*k);c.drawImage(bg[level],0,0,1536,1024);if(window.ffLivingMap)window.ffLivingMap(c,level,(typeof stage===\'number\'&&stage>=0?stage%3:1),t||0)', 'if(window.ffClassicField?.active()){c.setTransform(k,0,0,k,0,0);window.ffClassicField.background(c,level,900,H,t||0)}else{c.setTransform(0,-ky*k,K*k,0,(450-482*K)*k,1440*ky*k);c.drawImage(bg[level],0,0,1536,1024);if(window.ffLivingMap)window.ffLivingMap(c,level,(typeof stage===\'number\'&&stage>=0?stage%3:1),t||0)}')
+ patch('if(highlight>=0){const l=laneAt(dragX);', 'if(window.ffClassicField?.active())window.ffClassicField.preview(c);else if(highlight>=0){const l=laneAt(dragX);')
+ all('X(ys[u.l])+(i%2?18:-18)', 'X(window.ffClassicField?.renderY(u)??ys[u.l])+(window.ffClassicField?.active()?0:i%2?18:-18)')
+ all('X(ys[u.l])','X(window.ffClassicField?.renderY(u)??ys[u.l])')
+ all('X(ys[tw.l])','X(window.ffClassicField?.y(tw)??ys[tw.l])')
+ all('X(ys[q.l])','X(q.y??ys[q.l])')
+ all('X(ys[p.l])','X(p.y??ys[p.l])')
+ patch('if(u.side)c.scale(-1,1);if(u.hit>0)', 'if(window.ffClassicField?.active()?u.face<0:u.side)c.scale(-1,1);if(u.hit>0)')
+ patch('if(u.boss&&level<4){c.scale(-1,1);c.drawImage(art[25+level],-size/2,-size,size,size)}', 'if(u.boss&&level<4){c.scale(-1,1);window.ffClassicField.boss(c,level,u,size,walk)}')
+ patch('const x=X(f.y),y=Y(f.to);c.strokeStyle=f.col', 'const x=X(f.toY??f.y),y=Y(f.to);c.strokeStyle=f.col')
+ patch('c.moveTo(x,Y(f.x)-20);c.lineTo(x,y-20)', 'c.moveTo(X(f.y),Y(f.x)-20);c.lineTo(x,y-20)')
+ patch('x=X(f.y),y=Y(f.x)+(Y(f.to)-Y(f.x))*p', 'x=X(f.y+( (f.toY??f.y)-f.y)*p),y=Y(f.x)+(Y(f.to)-Y(f.x))*p')
+ patch('impacts.push({l:u.l,x:f.to,lv:', 'impacts.push({l:u.l,y:f.toY??f.y,x:f.to,lv:')
+ patch('fx.push({x:v.x,y:ys[v.l],to:v.x,dmg:amount','fx.push({x:v.x,y:window.ffClassicField?.y(v)??ys[v.l],to:v.x,dmg:amount')
+ patch('fx.push({x:u.x,y:ys[u.l],to:u.x,dmg,t:.42,col:', 'fx.push({x:u.x,y:window.ffClassicField?.y(u)??ys[u.l],to:u.x,dmg,t:.42,col:')
+ patch('const x=X(ys[m.l]),q=Math.min(1,m.t/.69),col=', 'if(window.ffClassicField?.active()&&m.point){window.ffClassicField.spellEffect(c,m);continue}\n  const x=X(ys[m.l]),q=Math.min(1,m.t/.69),col=')
+ // In-world banners and help distinguish crystal objectives from fixed lanes.
+ patch("if(drill)guideDrill()\n if(expedition", "if(drill)guideDrill()\n else if(window.ffClassicField?.active())window.ffClassicField.hint()\n if(expedition")
+ patch("Sleep een kaart op een pad of tik op de kaart en daarna op het pad.", "Sleep een kaart naar een vrije plek op je eigen helft, of tik eerst op de kaart en dan op die plek. Helden zoeken zelf hun doelen.")
+ return s+tail
+}
