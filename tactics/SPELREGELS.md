@@ -12,6 +12,8 @@ Fablefang: Realm Tactics laat de middeleeuwse fantasyrijken Sunward en Duskward 
 - De simulatie werkt met doorlopende coördinaten, fysieke botsingsgrenzen en Euclidische afstand (rechte afstand). Grondeenheden steken de rivier alleen via de twee bruggen over, terwijl vliegende en daarvoor geschikte eenheden rechtstreeks over water bewegen.
 - Elke 100 ms berekent het spel nieuwe posities. De weergave interpoleert tussen die posities. De bestaande heldenkrachten en kaartkosten blijven behouden. Elk strijdend personage en gebouw heeft een eigen aanvalstempo en voorbereiding. Projectielen hebben reistijd. Onderbreek de voorbereiding met bevriezing. Aanvallen raken pas bij inslag; reeds gelanceerde projectielen blijven bestaan. Ladende strijders kunnen +1 schade krijgen na voldoende aanloop. IJsaanvallen vertragen troepen kort; de Doornmuur geeft 1 schade terug bij melee en een Riethut geneest nabijgelegen bondgenoten beperkt. De tactische campagne- en onlinemodus behouden hun rondeplanning.
 
+- Mosslings (3), Night moths (2), Silver hares (2) en Gale sprites (2) worden als groep geplaatst: één kaart, één betaling, verdeelde levenspunten en aanvalskracht. Bij weinig vrije ruimte kan de formatie kleiner uitvallen. Bracken guard, Dawn knight en Hollow armor hebben respectievelijk 2, 3 en 2 schildpunten die eerst schade absorberen. Zware treffers duwen lichtere grondeenheden terug. Crystal slinger, Star engine en Siege crane richten bij het lanceren op een vaste inslaglocatie: doelwitten kunnen bewegen en zo ontsnappen. De inslagcirkel is zichtbaar.
+ 
 ## 2. Volledig spelregelboek (tactische modi)
 
 ### Materiaal en voorbereiding

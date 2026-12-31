@@ -31,6 +31,7 @@ function shuffle(g,a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.flo
 export function validDeck(a){return Array.isArray(a)&&a.length===8&&new Set(a).size===8&&a.every(i=>Number.isInteger(i)&&roster[i])&&a.filter(i=>roster[i].hero).length<=1}
 function spawn(g,c,s,p,extra={}){
  const u={uid:++g.uid,id:c.id,side:s,x:p.x,y:p.y,type:c.type,air:!!c.air,king:!!c.king,awake:c.awake??true,hp:c.hp,max:c.hp,dmg:c.dmg,range:c.range,speed:c.speed,target:c.target,splash:!!c.splash,cross:!!c.cross,life:c.life??null,born:g.round,root:0,freeze:0,silence:0,boost:0,speedBoost:0,...extra}
+ if(g.free&&wards[c.id]&&!('guard' in extra)){u.guard=wards[c.id];u.guardMax=u.guard}
  g.units.push(u);return u
 }
 export function make(a,b,region=0,seed=1,beginner=false){
@@ -49,7 +50,29 @@ const initiative=g=>g.round%2===1?0:1
 // The bridges are physical crossings, not movement lanes. Positions are
 // measured continuously in world units, with the bank at y=4.5 / 5.5.
 const water=p=>p.y>4.49&&p.y<5.51&&Math.abs(p.x-1)>.38&&Math.abs(p.x-5)>.38
-function radius(u){return u.type==='tower'?(u.king?.48:.40):u.type==='building'?.35:u.air?.19:.22}
+const squads={16:3,17:2,22:2,30:2}
+const wards={19:2,24:3,36:2}
+const siegeArcs={27:.55,45:.72,50:.76}
+const heavyImpact=new Set([1,4,7,9,14,18,21,24,29,33,39,65])
+function radius(u){return u.type==='tower'?(u.king?.48:.40):u.type==='building'?.35:u.squad?.15:u.air?.19:u.max>=19?.31:u.max>=13?.27:.22}
+function squadSize(id){return squads[id]||1}
+function wardSize(id){return wards[id]||0}
+function formation(g,s,id,p){
+ if(!placement(g,s,p))return []
+ const n=g.free?squadSize(id):1,points=[cell(p.x,p.y)]
+ if(n===1)return points
+ // Anchor exactly at the pointer position. Other members find open space
+ // around it, behind the leader first, and never enter forbidden terrain.
+ const back=s===0?-1:1,angles=[Math.PI*.78,Math.PI*.22,Math.PI,0,Math.PI*1.22,Math.PI*1.78,Math.PI*1.5,Math.PI*.5]
+ for(const r of [.54,.85,1.10]){
+  for(const a of angles){
+   if(points.length>=n)return points
+   const q=cell(exact(p.x+Math.cos(a)*r*(s===0?1:-1)),exact(p.y+Math.sin(a)*r*back))
+   if(placement(g,s,q)&&points.every(v=>distance(v,q)>=.43))points.push(q)
+  }
+ }
+ return points
+}
 function freeClear(g,u,p){
  if(!freeInside(p.x,p.y)||(!u.air&&!u.cross&&water(p)))return false
  return !active(g).some(v=>v.uid!==u.uid&&!!v.air===!!u.air&&distance(v,p)<radius(v)+radius(u)-.015)
@@ -137,7 +160,11 @@ export {area}
 function event(g,type,details={}){g.events.push({type,...details})}
 function damages(g,damage,heal=new Map()){
  for(const u of active(g)){
-  const hit=damage.get(u.uid)||0
+  let hit=damage.get(u.uid)||0
+  if(g.free&&hit>0&&u.guard>0){
+   const blocked=Math.min(hit,u.guard);u.guard-=blocked;hit-=blocked
+   event(g,'guard',{uid:u.uid,id:u.id,side:u.side,x:u.x,y:u.y,blocked,left:u.guard})
+  }
   if(hit>0&&king(u))u.awake=true
   u.hp=Math.min(u.max,u.hp-hit+(heal.get(u.uid)||0))
  }
@@ -231,7 +258,7 @@ function spells(g,orders){
  for(const p of pushes.sort((a,b)=>a.s===b.s?a.u-b.u:a.s===initiative(g)?-1:1)){const u=g.units.find(v=>v.uid===p.u);if(u)push(g,u,p.a,p.n)}
  for(const {s,src} of copies.sort((a,b)=>a.s===initiative(g)?-1:1)){
   const p=(g.free?around(src,.60):neighbors(src)).filter(p=>g.free?freeClear(g,{...src,uid:-1},p):!at(g,p).length&&!river(p)).sort((a,b)=>bySide(s,a,b))[0]
-  if(p)spawn(g,roster[src.id],s,p,{hp:1,max:1})
+  if(p)spawn(g,roster[src.id],s,p,{hp:1,max:1,...(g.free?{guard:0,guardMax:0}:{})})
  }
 }
 function deploy(g,orders){
@@ -244,7 +271,15 @@ function deploy(g,orders){
    p=alternatives.find(p=>placement(g,v.s,p))
   }
   if(!p){event(g,'blocked',{side:v.s,id:v.id});continue}
-  cycle(g,v.s,v.id);spawn(g,roster[v.id],v.s,p);event(g,'deploy',{side:v.s,id:v.id,x:p.x,y:p.y})
+  const c=roster[v.id],spots=g.free?formation(g,v.s,c.id,p):[p]
+  if(!spots.length)continue
+  cycle(g,v.s,v.id)
+  for(const [i,spot] of spots.entries()){
+   const n=spots.length,hp=Math.floor(c.hp/n)+(i<c.hp%n?1:0)
+   const extra=n>1?{squad:n,squadIndex:i,hp,max:hp,dmg:Math.max(1,Math.floor(c.dmg/n)+(i<c.dmg%n?1:0)),squadCadence:c.dmg<n?1.50:1,cohort:g.uid-i+1}:{}
+   spawn(g,c,v.s,spot,extra)
+  }
+  event(g,'deploy',{side:v.s,id:v.id,x:p.x,y:p.y,count:spots.length})
  }
 }
 // Rush reserves the destination for pathfinding but resolves weapon reach
@@ -318,7 +353,7 @@ function freeTargets(g,u){
 }
 function freeCombat(g,now){
  g.strikes??=[]
- const hits=new Map(),remaining=[]
+ const hits=new Map(),remaining=[],knockbacks=[]
  // Once the projectile leaves its weapon, the attacker may be destroyed
  // without removing the shot. An interrupted wind-up never deals damage.
  for(const a of g.strikes){
@@ -327,24 +362,38 @@ function freeCombat(g,now){
    if(!u||!v||u.freeze||u.silence||distance(u,v)>attackDistance(u,v)+.48){
     event(g,'cancelStrike',{key:a.key,uid:a.uid});continue
    }
-   a.released=true;event(g,'release',{uid:a.uid,side:a.side,id:a.id,key:a.key,melee:a.melee,x:u.x,y:u.y});u.holdUntil=Math.min(u.holdUntil??now,now+(a.melee?2:1))
+   a.released=true
+   if(a.arc){a.aim=cell(v.x,v.y)}
+   event(g,'release',{uid:a.uid,side:a.side,id:a.id,key:a.key,melee:a.melee,x:u.x,y:u.y,aim:a.aim,arc:a.arc});u.holdUntil=Math.min(u.holdUntil??now,now+(a.melee?2:1))
   }
   if(now<a.impactAt){remaining.push(a);continue}
-  if(!v){event(g,'cancelStrike',{key:a.key,uid:a.uid});continue}
+  if(!v&&!a.aim){event(g,'cancelStrike',{key:a.key,uid:a.uid});continue}
   if(a.melee&&(!u||distance(u,v)>attackDistance(u,v)+.62)){
    event(g,'cancelStrike',{key:a.key,uid:a.uid});continue
   }
   const foes=active(g).filter(w=>w.side!==a.side&&(a.targetType==='T'?structure(w):a.targetType==='L'?w.air:a.targetType==='A'||!w.air))
-  const affected=[v,...(a.splash?foes.filter(w=>w.uid!==v.uid&&distance(v,w)<=1.05):[])]
+  const center=a.aim||v,affected=a.aim?foes.filter(w=>distance(w,center)<=a.arc+radius(w)).sort((a,b)=>distance(a,center)-distance(b,center)).slice(0,a.splash?8:1):[v,...(a.splash?foes.filter(w=>w.uid!==v.uid&&distance(v,w)<=1.05):[])]
+  if(!affected.length){event(g,'miss',{uid:a.uid,key:a.key,id:a.id,styleId:a.id,x:center.x,y:center.y,side:a.side,arc:a.arc});continue}
   for(const w of affected){
    hits.set(w.uid,(hits.get(w.uid)||0)+a.damage)
    if([9,31,52].includes(a.id)&&troop(w))w.slowUntil=Math.max(w.slowUntil||0,now+7)
    if(w.id===42&&a.melee&&u)hits.set(u.uid,(hits.get(u.uid)||0)+1)
+   if(troop(w)&&!w.air&&u&&heavyImpact.has(a.id)&&w.max<=12&&(a.charge||u.max>=14)){
+    knockbacks.push({uid:w.uid,origin:cell(u.x,u.y),n:a.charge?.4:.2})
+   }
   }
-  event(g,'impact',{uid:a.uid,target:v.uid,side:a.side,id:a.id,styleId:a.id,key:a.key,x:v.x,y:v.y,damage:a.damage,charge:a.charge,splash:a.splash})
+  event(g,'impact',{uid:a.uid,target:affected[0].uid,side:a.side,id:a.id,styleId:a.id,key:a.key,x:center.x,y:center.y,damage:a.damage,charge:a.charge,splash:a.splash,arc:a.arc,targets:affected.map(w=>w.uid)})
  }
  g.strikes=remaining
  damages(g,hits)
+ for(const k of knockbacks){
+  const u=g.units.find(v=>v.uid===k.uid);if(!u)continue
+  const from=cell(u.x,u.y);push(g,u,k.origin,k.n)
+  if(distance(u,from)>.01){
+   u.holdUntil=Math.max(u.holdUntil||0,now+2);u.velocity=0;u.runDistance=0
+   event(g,'recoil',{uid:u.uid,from,to:cell(u.x,u.y),x:u.x,y:u.y})
+  }
+ }
  for(const shelter of active(g).filter(u=>u.id===51&&((u.healAt||0)<=now))){
   const patient=allies(g,shelter.side).filter(v=>troop(v)&&v.hp<v.max&&distance(v,shelter)<1.40).sort((a,b)=>a.hp/a.max-b.hp/b.max||a.uid-b.uid)[0]
   if(patient){patient.hp=Math.min(patient.max,patient.hp+1);shelter.healAt=now+20;event(g,'restore',{uid:shelter.uid,target:patient.uid,id:51,side:shelter.side,x:patient.x,y:patient.y,amount:1})}
@@ -354,10 +403,10 @@ function freeCombat(g,now){
   const p=combatProfile(combatId(u)),v=freeTargets(g,u).find(v=>freeReach(u,v))
   if(!v)continue
   const melee=u.range===1,charge=p.stance==='charger'&&(u.runDistance||0)>=1.1
-  const flight=melee?1:Math.max(1,Math.min(5,Math.round(distance(u,v)*10/p.speed)))
+  const arc=siegeArcs[u.id]||0,flight=melee?1:Math.max(1,Math.min(arc?8:5,Math.round(distance(u,v)*10/p.speed)))
   const releaseAt=now+p.wind,impactAt=releaseAt+flight,key=u.uid+'-'+now
-  u.focus=v.uid;u.holdUntil=releaseAt+1;u.hitAt=now+Math.max(p.cadence,p.wind+flight+2);u.runDistance=0
-  const a={key,uid:u.uid,target:v.uid,side:u.side,id:combatId(u),releaseAt,impactAt,damage:u.dmg+u.boost+(charge?1:0),targetType:u.target,melee,splash:!!u.splash,charge,released:false}
+  u.focus=v.uid;u.holdUntil=releaseAt+1;u.hitAt=now+Math.max(Math.ceil(p.cadence*(u.squadCadence||1)),p.wind+flight+2);u.runDistance=0
+  const a={key,uid:u.uid,target:v.uid,side:u.side,id:combatId(u),releaseAt,impactAt,damage:u.dmg+u.boost+(charge?1:0),targetType:u.target,melee,splash:!!u.splash,arc,charge,released:false}
   g.strikes.push(a)
   event(g,'attack',{...a,from:cell(u.x,u.y),to:cell(v.x,v.y),visualMs:Math.round((impactAt-now)*100/.78),releasePhase:p.wind/(p.wind+flight)*.78})
  }
@@ -398,7 +447,8 @@ function freeMovement(g,orders,now){
    const theta=angle+a,p={x:exact(bound(u.x+Math.cos(theta)*step,-.28,6.28)),y:exact(bound(u.y+Math.sin(theta)*step,-.28,10.28))}
    if(distance(p,u)<.002||!freePath(g,u,u,p))continue
    const dir=u.heading??angle,turn=Math.abs(Math.atan2(Math.sin(theta-dir),Math.cos(theta-dir)))
-   const value=(distance(u,goal)-distance(p,goal))*5-turn*.075/agility+(bridge&&Math.abs(p.x-u.crossing)<.12?.035:0)
+   const separation=active(g).filter(v=>v.uid!==u.uid&&v.side===u.side&&!!v.air===!!u.air&&troop(v)).reduce((cost,v)=>cost+Math.max(0,.68-distance(p,v)),0)
+   const value=(distance(u,goal)-distance(p,goal))*5-turn*.075/agility-separation*.14+(bridge&&Math.abs(p.x-u.crossing)<.12?.035:0)
    if(value>score){best={...p,theta};score=value}
   }
   if(best){
@@ -599,4 +649,4 @@ function openRush(g){
  }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
-export const Tactics={combatProfile,attackDistance,freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+export const Tactics={squadSize,wardSize,formation,combatProfile,attackDistance,freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

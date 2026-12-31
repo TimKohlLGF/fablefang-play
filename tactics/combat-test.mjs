@@ -45,3 +45,34 @@ assert(profiles.every(c=>T.combatProfile(c.id)))
 const fighters=profiles.filter(c=>c.dmg)
 assert.equal(new Set(fighters.map(c=>JSON.stringify(T.combatProfile(c.id)))).size,fighters.length)
 console.log('PASS: individual combat disciplines, delayed damage, interrupted windup, fired projectile survival, charge and ranged retreat')
+{
+ const {g}=create()
+ g.players[0].deck=T.decks[0].slice().sort((a,b)=>(b===16)-(a===16));g.players[0].mana=10
+ const p={x:3.15,y:3.55}
+ assert.equal(T.formation(g,0,16,p).length,3)
+ assert.equal(T.castNow(g,{round:g.round,cards:[{id:16,...p}]}),null)
+ const squad=g.units.filter(u=>u.id===16)
+ assert.equal(squad.length,3);assert.equal(g.players[0].mana,9);assert.equal(squad.reduce((n,u)=>n+u.hp,0),3)
+ assert.equal(g.events.filter(e=>e.type==='deploy').length,1)
+ assert(squad.some(u=>u.x===p.x&&u.y===p.y))
+}
+{
+ const {g,add}=create(),a=add(2,0,2,3,{root:99}),v=add(19,1,2.4,3,{root:99,dmg:0,guard:2,guardMax:2})
+ const hp=v.hp,ev=run(g,10)
+ assert(ev.some(e=>e.type==='guard'&&e.blocked===2));assert.equal(v.hp,hp);assert.equal(v.guard,0)
+ run(g,15);assert(v.hp<hp)
+}
+{
+ const {g,add}=create(),a=add(27,0,2,3,{root:99}),v=add(4,1,2,4.4,{root:99,dmg:0})
+ const hp=v.hp
+ T.pulse(g)
+ const ev=run(g,T.combatProfile(27).wind)
+ assert(ev.some(e=>e.type==='release'&&e.aim))
+ v.x=4.5
+ const after=run(g,6);assert(after.some(e=>e.type==='miss'));assert.equal(v.hp,hp)
+}
+{
+ const {g,add}=create(),a=add(4,0,2,3,{root:99}),v=add(2,1,2.5,3,{root:99,dmg:0})
+ const ev=run(g,10);assert(ev.some(e=>e.type==='recoil'&&e.uid===v.uid));assert(v.x>2.5)
+}
+console.log('PASS: squad formation, one payment, shields, aimed projectile dodge and heavy knockback')

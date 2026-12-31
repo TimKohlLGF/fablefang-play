@@ -3,11 +3,11 @@
 const BattleRig=(()=>{
  const styles={1:[0xe6a13c,0x904120,'lion'],2:[0xf78a37,0x39734b,'fox'],5:[0x9871db,0x342456,'hood'],7:[0xf2ba83,0x72432d,'giant'],65:[0xc89142,0x376859,'smith'],66:[0xc4b9f4,0x613a89,'bug'],67:[0xb8c788,0x495735,'sage']}
  Object.assign(styles,{
-  3:[0xe8c698,0x684677,'archer'],4:[0xaab4c1,0x566579,'stone'],6:[0xffe684,0x5474cc,'mage'],
-  8:[0xff9e36,0x3f3342,'tiger'],9:[0x91e2fc,0x40709b,'stone'],10:[0xff893a,0x933649,'dragon'],
-  11:[0xa1d45c,0x28684e,'archer'],12:[0xffeb73,0x4841a2,'mage'],13:[0x8c88cd,0x34284c,'hood'],
+  3:[0xe8c698,0x684677,'archer'],4:[0x82926d,0x54684e,'stone'],6:[0xe8c5ae,0x6445a5,'sorceress'],
+  8:[0xeaa24b,0x663124,'tigerknight'],9:[0xe1e7e5,0x40709b,'bear'],10:[0xff893a,0x933649,'dragon'],
+  11:[0xa1d45c,0x28684e,'archer'],12:[0xe0e7eb,0x384f92,'stormcat'],13:[0x8c88cd,0x34284c,'hood'],
   14:[0xe4c499,0x8e5748,'stone'],15:[0xffdbbc,0xc45c44,'fox'],16:[0x99d045,0x487346,'sprout'],
-  17:[0xcaa7f9,0x51417b,'moth'],18:[0xe5cc98,0x5b4b69,'wolf'],19:[0x91b85a,0x41624b,'guard'],
+  17:[0xcaa7f9,0x51417b,'moth'],18:[0xb8c6c6,0x51436c,'wolfknight'],19:[0x91b85a,0x41624b,'guard'],
   20:[0xc1dbff,0x605599,'archer'],21:[0xffda92,0x984d28,'ram'],22:[0xe2edff,0x7886ba,'hare'],
   23:[0xc8f7ff,0x496b8c,'falcon'],24:[0xffdb97,0xac5736,'guard'],25:[0xa175ff,0x493473,'dragon'],
   26:[0xf8aa65,0x894435,'mage'],27:[0x75fff7,0x455b96,'mage'],28:[0x9fd2db,0x2d687e,'pike'],
@@ -43,14 +43,14 @@ const BattleRig=(()=>{
   const width=[1,1.08,.82,.83,1.32,.78,.85,1.52,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
   const stature=[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
   const yaw=(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit,C=cos(yaw),S=sin(yaw)
-  const bob=-(.55+bounce*.076)*run*cos(phase*2)+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16
+  const bob=-(.55+bounce*.076)*run*cos(phase*2)-(a.reeling||0)*2.5+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16
   const faces=[]
   function project(x,h,z){
    x*=width;h*=stature
    const spine=Math.max(0,h-14)
    z+=spine*(lean*hit*.008+run*.067+(a.charge||0)*.13)
    x+=spine*(roll*hit*.008+swing*.04)
-   const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45]}
+   const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45,x,h,z]}
   function face(p,color,normals=null){
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
@@ -166,7 +166,7 @@ const BattleRig=(()=>{
    part(0,h+15,0,21,12,19,fur,.48);eyes(h+9,13)
    for(const side of [-1,1])part(0,h+24,0,4,10,5,fur,.3,2,side*10+4*sin(4*t))
   }else{
-  const big=id===7||kind==='stone'?1.27:1
+  const big=id===7||kind==='stone'||kind==='bear'?1.27:kind==='tigerknight'?1.14:1
   for(const sign of [-1,1]){
    const z=sign*swing*10,h=Math.max(0,sign*cos(phase))*run*7
    rounded(sign*7,h,z+2,7,8,10,ink,.85,0,8)
@@ -183,10 +183,10 @@ const BattleRig=(()=>{
   // Separate metal buckles, collar trim and chest insignia catch the key light.
   part(0,y+4,12,5,5,2,gold,.9)
   part(0,y+5,14,2.4,2.8,1.1,ink,.9)
-  if(['guard','lion','smith','stone','giant'].includes(kind)){
+  if(['guard','lion','smith','stone','giant','tigerknight','wolfknight','bear'].includes(kind)){
    part(0,y+13,11,10*big,9,3,steel,.74)
    part(0,y+14,14,4,5,1.2,gold,.65)
-  }else if(['mage','hood','sage','bug'].includes(kind)){
+  }else if(['mage','hood','sage','bug','sorceress','stormcat'].includes(kind)){
    part(0,y+15,12,5,7,3,gold,.33)
    part(0,y+16,15,3,4,2,fur,.4)
   }
@@ -201,7 +201,11 @@ const BattleRig=(()=>{
    rounded(x,y+14,2,10,10,10,id===1||id===65?gold:fur,.76,0,8)
    rounded(x,y+3,z,6.5,8,6.5,ink,.85,0,8)
    if(kind==='guard'&&sign===-1){
-    part(x,y,z+6,13,25,5,team,.84);part(x,y+8,z+11,5,9,3,gold)
+    rounded(x,y-2,z+5,14,30,4,gold,.82,0,10)
+    rounded(x,y,z+9,11.8,25,3,team,.87,0,10)
+    part(x,y+8,z+13,5,9,3,gold,.60)
+    part(x,y+10,z+16,2.4,4,2,steel,.42)
+    for(const dir of [-1,1])part(x+dir*6,y+5,z+13,1.4,15,1.2,steel,.8,0,dir*-2,4)
    }
    if(sign===1&&kind==='archer'){
     const draw=8+Math.max(0,-hit)*27
@@ -209,8 +213,9 @@ const BattleRig=(()=>{
 
     for(const dir of [-1,1])part(x,y+6+Math.min(0,dir*22),z+(dir<0?-5:6),2,22,2,gold,1,-dir*11)
     part(x,y+6,z-10,2,2,20,steel)
-   }else if(sign===1&&kind==='stone'){
-    part(x,y,z+4,11,16,12,fur,.82)
+   }else if(sign===1&&(kind==='stone'||kind==='bear')){
+    rounded(x,y-2,z+5,11,17,12,fur,.87,0,10)
+    for(let claw=-1;claw<=1;claw++)part(x+claw*5,y+1,z+14,2,6,3,kind==='bear'?0xd5eafa:steel,.25,5,claw,4)
    }else if(sign===1){
     const w=move.weapon,tilt=smash?hit*30:hit*16
     if(w==='hammer'||w==='slam'){
@@ -235,7 +240,7 @@ const BattleRig=(()=>{
    }
   }
   const head=y+22
-  const spellcaster=kind==='mage'||kind==='sage'
+  const spellcaster=kind==='mage'||kind==='sage'||kind==='sorceress'
   rounded(0,head-2,3,18,24,16,kind==='hood'?coat:fur,.91,0,12)
   if(id===1){
    for(let i=0;i<9;i++){
@@ -272,10 +277,36 @@ const BattleRig=(()=>{
    for(const side of [-1,1])part(side*8,y-7,8,2,24,1.8,gold,.9,-1,side*-4)
   }
   if(id===67||id===7)part(0,head-6,13,4,15,4,0xefe1c0,2.9)
-  if(fox||id===1){part(0,head+1,15,10,8,7,0xffebbd,.6);part(0,head+6,21,4,4,3,ink)}
+  if(fox||[1,8,9,12,18].includes(id)){
+   const muzzle=id===18?0xb7bdca:0xffe5c4
+   rounded(0,head-1,15,11,9,9,muzzle,.86,0,10)
+   part(0,head+6,24,4.2,4,3,ink,.65)
+   for(const side of [-1,1]){
+    rounded(side*7,head+1,19,5.1,5,4,muzzle,.85,0,8)
+    part(side*4,head+1,26,1.6,1.3,1,ink,.8)
+   }
+  }
+  if([8,12,18].includes(id)){
+   for(const side of [-1,1]){
+    part(side*12,head+17,3,6,id===18?15:9,6,fur,.15,0,side*3,6)
+    part(side*12,head+18,7,3,id===18?9:5,3,0xeac6b1,.16,0,side*2,4)
+    if(id===8||id===12)for(let j=0;j<3;j++)part(side*(13-j),head+4+j*5,12,3,2,5,id===8?0x492b25:0x52647b,.68,0,side*j,4)
+   }
+  }
+  if(id===9)for(const side of [-1,1]){orb(side*13,head+19,2,6,fur);orb(side*13,head+19,6,3.8,0x9eabb0)}
+  if(id===6){
+   for(const side of [-1,1]){
+    rounded(side*14,head-7,0,6,28,8,0xd4d8ed,.76,0,10)
+    part(side*11,head+9,11,3.5,10,3,0xeed4b9,.10,0,side*7,4)
+   }
+   rounded(0,head+17,1,16,10,15,0xe4dded,.82,-3,12)
+   part(0,head+18,12,4,9,3,gold,.14)
+   orb(0,head+20,15,2.8,0xc799ff)
+  }
   for(const s of [-1,1]){
-   part(s*6,head+9,17,id===66?6:3.7,id===66?8:5,3,ink,.85)
-   part(s*6,head+10,20,2.1,2.9,1.4,kind==='stone'?0x8ffaff:kind==='hood'?0xd8a8ff:0xffedac)
+   rounded(s*6,head+8,17,id===66?6:4.3,id===66?8:6,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
+   part(s*6,head+9.5,20,2.9,4,1.8,ink,.85)
+   part(s*6,head+10,20,2.1,2.9,1.4,kind==='stone'||kind==='bear'?0x8ffaff:kind==='hood'?0xd8a8ff:0xc57936)
    part(s*6,head+11,21,1,1.2,.7,0xffffff)
    part(s*6,head+15,17,5,2.2,2,kind==='hood'?coat:fur,.72,0,s*.7)
    part(s*10,head+15,2,fox?7:5,fox?14:9,6,id===1?gold:fur,.04,-1,s*5)
@@ -359,20 +390,32 @@ const BattleStyle=(()=>{
 
 const BattlePortrait=(()=>{
  const portraits=new Map()
+ function paint(cv,c){
+  const q=cv.getContext('2d'),hue=BattleStyle[c.id].color
+  const w=cv.width,h=cv.height
+  q.clearRect(0,0,w,h)
+  const light=q.createRadialGradient(w*.50,h*.38,w*.06,w*.50,h*.50,w*.79)
+  light.addColorStop(0,hue+'b8');light.addColorStop(.5,hue+'45');light.addColorStop(1,'#101827')
+  q.fillStyle='#111828';q.fillRect(0,0,w,h);q.fillStyle=light;q.fillRect(0,0,w,h)
+  q.save()
+  const original=typeof TacticsArt!=='undefined'&&TacticsArt.sprite(q,c,-w*.035,-h*.015,w*1.07,h*1.07,0)
+  if(!original){
+   q.translate(w*.5,h*.70);BattleRig.render(q,c.id,c.air?w*.99:c.id===16?w*1.42:w*1.18,0,{tijd:.4,yaw:-.36,strike:.12})
+  }
+  q.restore()
+  // Subtle bevel and ground vignette keep the image legible in a small hand.
+  const bevel=q.createLinearGradient(0,0,w,h);bevel.addColorStop(0,'#fff6c1ab');bevel.addColorStop(.38,hue+'60');bevel.addColorStop(1,'#111a2b')
+  q.strokeStyle=bevel;q.lineWidth=w*.018;q.strokeRect(1,1,w-2,h-2)
+  const fade=q.createLinearGradient(0,h*.72,0,h);fade.addColorStop(0,'transparent');fade.addColorStop(1,'#1118276a');q.fillStyle=fade;q.fillRect(0,h*.72,w,h*.28)
+  return original
+ }
  return id=>{
   if(portraits.has(id))return portraits.get(id)
-  const c=Tactics.roster[id],cv=document.createElement('canvas')
-  cv.width=cv.height=128
-  if(BattleRig.styles[c.id]){
-   const q=cv.getContext('2d')
-   const hue=BattleStyle[c.id].color,light=q.createRadialGradient(63,50,5,64,68,95)
-   light.addColorStop(0,hue);light.addColorStop(.59,hue+'88');light.addColorStop(1,'#111828')
-   q.fillStyle='#111828';q.fillRect(0,0,128,128);q.fillStyle=light;q.fillRect(0,0,128,128)
-   q.save();q.translate(64,c.air?82:c.id===16?67:89)
-   BattleRig.render(q,c.id,c.air?130:c.id===16?190:159,0,{tijd:.4,yaw:-.36,strike:.12})
-   q.restore();portraits.set(c.id,cv);return cv
-  }
-
+  const c=Tactics.roster[id],cv=document.createElement('canvas');cv.width=cv.height=128
+  if(!c||!BattleRig.styles[c.id])return cv
+  const decoded=paint(cv,c);portraits.set(c.id,cv)
+  if(!decoded&&typeof TacticsArt!=='undefined')TacticsArt.ready.then(()=>{paint(cv,c);if(cv.src)cv.src=cv.toDataURL()}).catch(()=>{})
+  return cv
  }
 })()
 if(typeof window!=='undefined'){
@@ -382,8 +425,7 @@ if(typeof window!=='undefined'){
   if(!c)return
   if(!images.has(label)){
    const canvas=BattlePortrait(c.id)
-   canvas.src=canvas.toDataURL()
-   images.set(label,canvas)
+   canvas.src=canvas.toDataURL();images.set(label,canvas)
   }
   return images.get(label)
  }

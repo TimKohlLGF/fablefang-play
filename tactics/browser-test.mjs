@@ -137,9 +137,15 @@ try{
    forts.add(cv.toDataURL())
    q.clearRect(0,0,216,216);TacticsArt.premium(q,i,0,0,216,216);arenas.add(cv.toDataURL())
   }
-  return {forts:forts.size,arenas:arenas.size,lighting:BattleLight.status()}
+  const buildings=new Set()
+  for(let id=41;id<=52;id++){
+   q.clearRect(0,0,216,216);q.save();q.translate(108,105);ArenaStructure.render(q,id,0,0,110);q.restore()
+   if(!q.getImageData(0,0,216,216).data.some((v,i)=>i%4===3&&v>170))throw Error('Blank card building '+id)
+   buildings.add(cv.toDataURL())
+  }
+  return {forts:forts.size,arenas:arenas.size,buildings:buildings.size,lighting:BattleLight.status()}
  })
- assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6)
+ assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6);assert.equal(premiumQA.buildings,12)
  console.log('Premium arenas and shared lighting',premiumQA)
  const ability=page.getByRole('button',{name:'Hero power',exact:true})
  await ability.click()

@@ -252,7 +252,7 @@ class Kaart {
     if (k < 1) { this.dier.grootte=atmosphereOnly?105:150; this.dier.x = -100 + k * 1040; this.dier.y = 520 - k * 180 + Math.sin(t * 2) * 30; this.dier.update(dt); this.dier.teken(g); }
     this.weer(g, dt);
     gloed(g, 418, -80, 560, this.d.licht, .2);
-    const v = g.createRadialGradient(418, 627, 380, 418, 627, 780); v.addColorStop(0, "transparent"); v.addColorStop(1, "rgba(8,6,20,.45)"); g.fillStyle = v; g.fillRect(0, 0, 836, 1254);
+    const v = g.createRadialGradient(418, 627, 380, 418, 627, 780); v.addColorStop(0, "transparent"); v.addColorStop(1, atmosphereOnly?"rgba(8,6,20,.19)":"rgba(8,6,20,.45)"); g.fillStyle = v; g.fillRect(0, 0, 836, 1254);
     g.lineWidth = 12; g.strokeStyle = "#5b3b18"; g.strokeRect(6, 6, 824, 1242); g.lineWidth = 4; g.strokeStyle = "#f4c65a"; g.strokeRect(9, 9, 818, 1236);
   }
 }

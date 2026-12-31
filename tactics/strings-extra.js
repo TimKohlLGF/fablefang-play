@@ -1,5 +1,8 @@
 // Complete interface strings for campaign, settings, feedback and online status.
 const TacticsExtraStrings={
+ squadCount:['Rush squad','Rush-Trupp','Escouade Rush','激流小队'],
+ wardPoints:['Rush shield','Rush-Schild','Bouclier Rush','激流护盾'],
+ traitArc:['Rush: aimed area impact','Rush: gezielter Flächentreffer','Rush : impact de zone ciblé','激流：瞄准范围打击'],
  rolevanguard:['Frontline','Vorhut','Avant-garde','先锋'],
  roleduelist:['Quick duelist','Schneller Duellant','Duelliste rapide','快速决斗者'],
  rolemarksman:['Marksman · keeps range','Schütze · hält Abstand','Tireur · garde ses distances','射手 · 保持距离'],
