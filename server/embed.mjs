@@ -63,7 +63,7 @@ if(!after.includes('window.ffClaimWelcome=')){
 for(const [a,b] of [
  [`const play=el(main,'div',null,'pair')
    button(play,'Strijd',()=>render('fight'),'gold')
-   button(play,'Wereldkaart',()=>window.showProgressMap())`,`button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · vrij plaatsen · 3D-helden')
+   button(play,'Wereldkaart',()=>window.showProgressMap())`,`button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 48 levels · 3D-helden')
    const play=el(main,'div',null,'pair')
    button(play,'Strijd',()=>render('fight'))
    button(play,'Wereldkaart',()=>window.showProgressMap())`],
@@ -90,11 +90,11 @@ const rushHome=`  // ff-rush-home-start
     if(window.ffRushFace)paint()
     else window.addEventListener('DOMContentLoaded',paint,{once:true})
    }
-   button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · vrij plaatsen')
+   button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 48 levels')
    const nav=el(main,'nav')
    button(nav,'Helden',()=>window.ffOpenMode('deck'))
    button(nav,'Instellingen',press('prefs'))
-   button(nav,'Hulp',()=>window.ffHelp())
+   button(nav,'Hulp',()=>window.ffOpenMode('riverHelp'))
    verify()
    if(change)home.scrollTop=0
    return

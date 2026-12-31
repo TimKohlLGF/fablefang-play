@@ -4,6 +4,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const T=Tactics,C=T.roster
  const languages=['en-US','de-DE','fr-FR','zh-CN']
  const strings={
+ levels:['Levels','Level','Niveaux','关卡'],
+ riverStars:['Win for one star. Each surviving side tower adds one more.','Ein Sieg bringt einen Stern. Jeder erhaltene Seitenturm bringt einen weiteren.','Une victoire rapporte une étoile, plus une par tour latérale survivante.','获胜获得一星，每保留一座侧塔再得一星。'],
+ riverRule:['Use eight different cards and at most one hero. Choose one of four cards in your hand. Destroy the keep to win immediately. Otherwise crowns decide, then the weakest surviving tower. A hero power can be used once per match.','Acht verschiedene Karten, höchstens ein Held. Vier Handkarten, einzeln spielbar. Die Zerstörung der Burg gewinnt sofort. Sonst entscheiden Kronen, dann der schwächste verbliebene Turm. Eine Heldenkraft pro Partie.','Huit cartes différentes, un héros maximum. Jouez une carte à la fois parmi les quatre en main. Détruisez le donjon pour gagner. Sinon les couronnes puis la tour restante la plus faible départagent les joueurs. Un pouvoir par partie.','八张不同卡牌，最多一位英雄。每次从四张手牌中打出一张。摧毁主堡立即获胜，否则比较皇冠数，再比较剩余最弱塔的生命值。每局可用一次英雄技能。'],
  title:['Fablefang: Realm Tactics','Fablefang: Reichstaktik','Fablefang : Tactique des royaumes','寓言之牙：王国战术'],
  offline:['Training','Training','Entraînement','训练'],online:['Online duel','Online-Duell','Duel en ligne','在线对决'],campaign:['World map','Weltkarte','Carte du monde','世界地图'],deck:['Build deck','Deck erstellen','Créer un deck','组建卡组'],rules:['Rules','Regeln','Règles','规则'],classic:['Classic game','Klassisches Spiel','Jeu classique','经典玩法'],beginner:['Beginner','Einsteiger','Débutant','新手'],back:['Back','Zurück','Retour','返回'],exit:['Exit','Verlassen','Quitter','退出'],sound:['Voice','Stimme','Voix','语音'],round:['Round','Runde','Manche','回合'],mana:['Aether','Äther','Éther','以太'],next:['Next','Nächste','Suivante','下一张'],commit:['Lock choices','Auswahl bestätigen','Valider les choix','锁定选择'],pass:['Pass','Passen','Passer','跳过'],clear:['Clear choices','Auswahl löschen','Effacer les choix','清除选择'],cancelPlacement:['Cancel','Abbrechen','Annuler','取消'],select:['Select a card, then tap the arena.','Karte wählen, dann Arena antippen.','Choisis une carte puis touche l’arène.','选择卡牌，再点击竞技场。'],waiting:['Waiting for opponent','Warte auf Gegner','En attente de l’adversaire','等待对手'],win:['Victory!','Sieg!','Victoire !','胜利！'],lose:['Defeat','Niederlage','Défaite','失败'],draw:['Draw','Unentschieden','Égalité','平局'],power:['Hero power','Heldenkraft','Pouvoir héroïque','英雄技能'],priority:['Target priority','Zielpriorität','Priorité de cible','目标优先'],fallback:['Fallback','Ausweichfeld','Case de secours','备用位置'],fallbackPrompt:['Tap an adjacent empty deployment tile.','Tippe ein benachbartes freies Feld an.','Touche une case de placement adjacente libre.','点击相邻的合法空位。'],sunward:['Sunward','Sonnenwacht','Garde solaire','日耀王国'],duskward:['Duskward','Dämmerwacht','Garde du crépuscule','暮影王国'],targetPrompt:['Tap your unit, then an enemy.','Tippe deine Einheit, dann einen Gegner an.','Touche ton unité puis un ennemi.','点击己方单位，再点击敌方单位。'],used:['Used','Verbraucht','Utilisé','已使用'],hp:['HP','LP','PV','生命'],damage:['DMG','SCH','DÉG','伤害'],range:['Range','Reichweite','Portée','射程'],speed:['Speed','Tempo','Vitesse','速度'],troop:['Troop','Truppe','Troupe','部队'],building:['Building','Gebäude','Bâtiment','建筑'],spell:['Spell','Zauber','Sort','法术'],hero:['Hero','Held','Héros','英雄'],air:['Air','Luft','Air','空中'],ground:['Ground','Boden','Sol','地面'],all:['Ground + air','Boden + Luft','Sol + air','地面及空中'],structures:['Structures','Bauwerke','Structures','建筑目标'],splash:['Area damage','Flächenschaden','Dégâts de zone','范围伤害'],life:['Rounds active','Aktive Runden','Manches actives','持续回合'],
  choose8:['Choose 8 unique cards, max. 1 hero.','Wähle 8 verschiedene Karten, max. 1 Held.','Choisis 8 cartes distinctes, max. 1 héros.','选择8张不同的卡牌，最多1名英雄。'],save:['Save deck','Deck speichern','Enregistrer le deck','保存卡组'],preset:['Preset','Vorlage','Modèle','预设'],lock:['Locked','Gesperrt','Verrouillé','未解锁'],chapter:['Chapter','Kapitel','Chapitre','章节'],vault:['Vault','Gewölbe','Crypte','秘境'],region:['Arena','Arena','Arène','竞技场'],rematch:['Play again','Erneut spielen','Rejouer','再玩一次'],find:['Find opponent','Gegner suchen','Trouver un adversaire','寻找对手'],room:['Private room','Privater Raum','Salon privé','私人房间'],join:['Join','Beitreten','Rejoindre','加入'],code:['Room code','Raumcode','Code du salon','房间代码'],login:['Sign in to play online','Für Online-Spiel anmelden','Connecte-toi pour jouer en ligne','登录后在线游玩'],connection:['Connection interrupted. Retry.','Verbindung unterbrochen. Erneut versuchen.','Connexion interrompue. Réessaie.','连接中断，请重试。'],resign:['Leave the duel? This counts as a loss.','Duell verlassen? Das zählt als Niederlage.','Quitter le duel ? Cela compte comme une défaite.','退出对决？这将算作失败。'],sudden:['Sudden death','Entscheidungsrunden','Mort subite','突然死亡'],planned:['Planned','Geplant','Prévu','已计划'],order:['Choice expired or already locked.','Auswahl abgelaufen oder bestätigt.','Choix expiré ou déjà validé.','选择已过期或已锁定。'],card:['Select an available card.','Wähle eine verfügbare Karte.','Choisis une carte disponible.','请选择可用卡牌。'],placement:['Choose an empty legal tile.','Wähle ein freies gültiges Feld.','Choisis une case libre autorisée.','请选择合法的空位。'],target:['Choose a valid target.','Wähle ein gültiges Ziel.','Choisis une cible valide.','请选择有效目标。'],powerError:['Hero power unavailable.','Heldenkraft nicht verfügbar.','Pouvoir indisponible.','英雄技能不可用。'],manaError:['Not enough aether.','Nicht genug Äther.','Pas assez d’éther.','以太不足。'],castleDown:['A tower has fallen!','Ein Turm ist gefallen!','Une tour est tombée !','一座塔倒塌了！'],locked:['Choices locked','Auswahl bestätigt','Choix validés','选择已锁定'],choosePower:['Choose the hero, then a destination if needed.','Wähle den Helden und ggf. ein Ziel.','Choisis le héros puis une destination si nécessaire.','选择英雄，必要时再选择目的地。'],
@@ -100,6 +103,30 @@ section.battle.rush:not(.stopped) .meter{border:1px solid #deb5fb;box-shadow:0 2
 section.battle.rush:not(.stopped) .info{position:absolute;bottom:calc(var(--dock) + 6px);left:20%;width:60%;height:auto;max-height:42px;font-size:11px;text-align:center;background:#101b2de8;border-radius:8px;pointer-events:none;white-space:normal;z-index:3}
 section.battle.rush:not(.stopped) .info.idle-hint{display:none}
 @media(max-width:365px){section.battle.rush:not(.stopped) header span,section.battle.rush:not(.stopped) .status{font-size:9px}}
+section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035 53%,#090f1d);gap:10px;max-width:560px}
+.riverLobby>*{flex-shrink:0}
+.riverVista{height:clamp(112px,22dvh,218px);position:relative;overflow:hidden;border:1px solid #ffc978;border-radius:17px;box-shadow:0 6px 12px #04081480}
+.riverVista canvas.realm-art{width:100%;height:100%;object-fit:cover;border:0}
+.riverVista>div{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:end;align-items:start;padding:14px;background:linear-gradient(transparent 17%,#050d23e8);text-shadow:0 2px 6px #000}
+.riverVista small{font-size:10px;color:#ffe2a6;letter-spacing:2px}
+.riverVista h1{font:800 30px Georgia;margin:3px 0;color:white}
+.riverTabs,.riverLevels,.rivalHand{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.riverLevels{grid-template-columns:repeat(4,1fr)}
+.riverLevels button{font:800 19px Georgia;min-height:51px;padding:4px;box-shadow:inset 0 2px 1px #fffa,0 3px 0 #070c18}
+.riverLevels small{display:block;color:#ffdd85;font:12px system-ui;letter-spacing:2px}
+.riverLevels .on small{color:#60350b}
+.riverLobby p{font-size:13px;line-height:1.45;margin:3px}
+.riverLobby label{display:flex;align-items:center;justify-content:space-between}
+.riverLobby label select{width:65%}
+.rivalTitle{display:flex;justify-content:space-between;color:#ffda8e;font-size:13px}
+.rivalHand{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;padding-bottom:7px}
+.rivalHand>div{position:relative}
+.rivalHand canvas{width:100%;height:auto;display:block;border:1px solid #dfb475;border-radius:7px}
+.rivalHand b{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:linear-gradient(#dd71fa,#591391);border:1px solid #f4d7ff;border-radius:100%;font-size:11px;width:17px;height:17px;line-height:15px;text-align:center}
+.riverGuide{padding:10px 12px;background:#020d2080;border:1px solid #7295a6;border-radius:12px}
+.riverGuide summary{cursor:pointer;color:#ffe1a4}
+.riverGuide p{margin:10px 0}
+.starResult{font:800 20px Georgia;text-align:center;color:#ffdc87}
  `;root.append(polish)
  host.lang=languages[lang];document.body.append(host)
  try{if(typeof dlg!=='undefined'&&dlg.open)dlg.close()}catch{}
@@ -109,7 +136,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
  const btn=(k,fn,parent=section,cls='')=>{const b=el('button',tr(k),parent);b.className=cls;b.type='button';b.onclick=()=>{feedback('select');fn()};return b}
  const close=()=>{closed=true;cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;onExit()}
  const langSelect=p=>{const s=el('select','',p);s.setAttribute('aria-label','Language / Sprache / Langue / 语言');['English','Deutsch','Français','简体中文'].forEach((n,i)=>s.add(new Option(n,i)));s.value=lang;s.onchange=()=>{lang=+s.value;host.lang=languages[lang];store('language',languages[lang]);window.ffTacticsLanguage=languages[lang];nativeMessage('tacticsLanguage',languages[lang]);stopVoice();rerender()};return s}
- const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):tr('title'),h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
+ const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):tr('title'),h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='inspect'?()=>deckEditor(draft):screen==='deck'&&fromRush?()=>{fromRush=false;rushIntro()}:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
  const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='inspect')inspectCard(inspected);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro();else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
  function reset(which){if(which!=='battle'){clearInterval(timer);drag=null;replaying=false}if(screen==='story'&&which!=='story')stopVoice();document.title=tr('title');screen=which;section.className=which==='battle'?'battle':which==='deck'?'deck':'';cancelAnimationFrame(frame);section.replaceChildren();renderEpoch++}
  const colors=[['#496d40','#81a14f','#538e9c'],['#74929b','#dbede8','#4b7599'],['#875840','#b59464','#476c88'],['#31554c','#678f7d','#3f6b72'],['#8e7750','#baa16a','#61827a'],['#4d456b','#776fa4','#496680']]
@@ -117,7 +144,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
  const portraits=new Map()
  function art(c){
   const cv=document.createElement('canvas');cv.width=128;cv.height=128;
-  if(c.type==='building'){const q=cv.getContext('2d');const bg=q.createRadialGradient(64,58,8,64,64,90);bg.addColorStop(0,BattleStyle[c.id].color);bg.addColorStop(1,'#111a2b');q.fillStyle=bg;q.fillRect(0,0,128,128);q.save();q.translate(64,80);ArenaStructure.draw(q,c.id,game?.region??0,0,116);q.restore();return cv}
+  if(c.type==='building'){const q=cv.getContext('2d');const bg=q.createRadialGradient(64,58,8,64,64,90);bg.addColorStop(0,BattleStyle[c.id].color);bg.addColorStop(1,'#111a2b');q.fillStyle=bg;q.fillRect(0,0,128,128);q.save();q.translate(64,80);ArenaStructure.draw(q,c.id,region,0,116);q.restore();return cv}
   if(BattleRig.styles[c.id]){cv.dataset.rig=String(c.id);cv.getContext('2d').drawImage(BattlePortrait(c.id),0,0);return cv}
   const draw=()=>{const q=cv.getContext('2d');if(!TacticsArt.card(q,c,0,0,128,128,0))drawToken(q,c,64,64,50,'#d7ad64')};
   draw();TacticsArt.ready.then(draw).catch(()=>{});return cv
@@ -150,7 +177,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
  function describe(c){
   if(c.type==='spell')return (c.effect==='damage'?tr('damageSpell')+' '+c.value:tr(c.effect)+(c.effect==='heal'?' +'+c.value:''))+(c.ground?' · '+tr('groundOnly'):'')+' · '+({square2:'2×2',square3:'3×3',plus:'＋',single:'1',line4:'1×4'}[c.shape])
   const target={G:'ground',A:'all',T:'structures',L:'air'}[c.target]
-  return [tr('hp')+' '+c.hp,tr('damage')+' '+c.dmg,tr('range')+' '+c.range,tr('speed')+' '+c.speed,tr(target),c.air?tr('air'):'',c.splash?tr('splash'):'',c.life?tr('life')+' '+c.life:'',c.hero?tr(c.hero):'',(game?.free||screen==='deck')&&T.combatProfile(c.id)?tr('role'+T.combatProfile(c.id).stance):'',(game?.free||screen==='deck')&&[9,31,42,51,52].includes(c.id)?tr('trait'+c.id):'',(game?.free||screen==='deck')&&T.squadSize(c.id)>1?tr('squadCount')+' '+T.squadSize(c.id):'',(game?.free||screen==='deck')&&T.wardSize(c.id)?tr('wardPoints')+' '+T.wardSize(c.id):'',(game?.free||screen==='deck')&&[27,45,50].includes(c.id)?tr('traitArc'):'',(game?.free||screen==='deck')&&[10,25,48].includes(c.id)?tr('traitEmber'):'',(game?.free||screen==='deck')&&c.id===12?tr('traitChain'):'',(game?.free||screen==='deck')&&c.id===28?tr('traitBrace'):''].filter(Boolean).join(' · ')
+  return [tr('hp')+' '+c.hp,tr('damage')+' '+c.dmg,tr('range')+' '+c.range,tr('speed')+' '+c.speed,tr(target),c.air?tr('air'):'',c.splash?tr('splash'):'',c.life?tr('life')+' '+c.life:'',c.hero?tr(c.hero):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&T.combatProfile(c.id)?tr('role'+T.combatProfile(c.id).stance):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&[9,31,42,51,52].includes(c.id)?tr('trait'+c.id):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&T.squadSize(c.id)>1?tr('squadCount')+' '+T.squadSize(c.id):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&T.wardSize(c.id)?tr('wardPoints')+' '+T.wardSize(c.id):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&[27,45,50].includes(c.id)?tr('traitArc'):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&[10,25,48].includes(c.id)?tr('traitEmber'):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&c.id===12?tr('traitChain'):'',(game?.free||screen==='deck'||screen==='inspect'||screen==='rushIntro')&&c.id===28?tr('traitBrace'):''].filter(Boolean).join(' · ')
  }
  function tile(c,parent,fn,on=false,disabled=false){const b=btn(name(c.id),fn,parent,on?'on':'');b.textContent='';b.append(art(c));el('span',name(c.id),b).className='card-label';const n=el('b',String(c.cost),b);n.className='cost';b.disabled=disabled;b.title=name(c.id)+' · '+describe(c);return b}
  let lineup=[],focusHero=0,variant=0,nextClassic=''
@@ -266,7 +293,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
  const detail=el('div','');detail.className='info';detail.setAttribute('role','status')
  const preview=btn('previewCard',()=>inspectCard(inspected),section);preview.disabled=true
  const grid=el('div');grid.className='rack'
- const save=btn('save',()=>{saved=draft.slice();store('deck',JSON.stringify(saved));menu()},section,'gold')
+ const save=btn('save',()=>{saved=draft.slice();store('deck',JSON.stringify(saved));if(fromRush){fromRush=false;rushIntro()}else menu()},section,'gold')
  function refresh(){count.textContent=tr('choose8')+' '+draft.length+'/8';save.disabled=!T.validDeck(draft)}
  for(const c of C.slice(1)){
   const card=tile(c,grid,()=>{
@@ -285,17 +312,92 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
  function unlocked(i){if(i<36)return i===0||progress[i-1]>0;const r=Math.floor((i-36)/2),n=(i-36)%2;return Array.from({length:3},(_,k)=>progress[r*6+n*3+k]||0).reduce((a,b)=>a+b,0)>=5}
  function map(){reset('map');controls();el('h1',tr('campaign'));el('p',tr('completion')+' · '+Object.keys(progress).length+'/48 · '+Object.values(progress).reduce((a,b)=>a+b,0)+'/144 ★');const grid=el('div');grid.className='map';for(let r=0;r<6;r++){const banner=el('div','',grid);banner.className='realm-banner';realmArt(r,banner);el('h2',T.regions[r][lang],banner);for(const i of [r*6,r*6+1,r*6+2,r*6+3,r*6+4,r*6+5,36+r*2,37+r*2]){const data=Campaign.records[i],open=unlocked(i);const b=btn((i<36?tr('chapter')+' '+(i+1):tr('vault')+' '+(i-35))+' · '+data.title[lang],()=>story(i,true),grid);const stars=el('small','★'.repeat(progress[i]||0)+'☆'.repeat(3-(progress[i]||0)),b);stars.setAttribute('aria-label',(progress[i]||0)+'/3');b.disabled=!open;b.title=open?data.title[lang]:tr(i<36?'unlock':'vaultUnlock');b.style.background='linear-gradient(135deg,'+colors[r][0]+',#182c32)'}}}
  function story(id,narrate=false){if(!unlocked(id)){map();return}storyId=id;const d=Campaign.records[id];region=d.region;reset('story');controls();realmArt(region,section);el('h1',d.title[lang]);el('small',T.regions[region][lang]+' · '+(id<36?tr('chapter')+' '+(id+1):tr('vault')+' '+(id-35)));el('p',d.story[lang]);const info=el('div',tr('objective')+'\n'+Campaign.objectives[d.objective][lang]);info.className='info';el('p','★'.repeat(progress[id]||0)+'☆'.repeat(3-(progress[id]||0)));btn('listen',()=>speakText(d.story[lang]));const v=el('small','');v.className='voice-warning';btn('begin',()=>{stopVoice();start(false,id)},section,'gold');btn('back',map);if(narrate)speakText(d.story[lang])}
-  function chooseArena(parent){const label=el('label',tr('region'),parent);const sel=el('select','',label);T.regions.forEach((v,i)=>sel.add(new Option(v[lang],i)));sel.value=region;sel.onchange=()=>{region=+sel.value;if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro()}}
+  function chooseArena(parent){const label=el('label',tr('region'),parent);const sel=el('select','',label);T.regions.forEach((v,i)=>sel.add(new Option(v[lang],i)));sel.value=region;sel.onchange=()=>{region=+sel.value;if(tour)stageNo=region*8+stageNo%8;if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro()}}
  async function cancelQueue(){try{await client.request('queue','DELETE');clearTimeout(poll);waiting=null;game=null;msg='';menu()}catch{msg=tr('connection');onlineMenu()}}
  function onlineMenu(){reset('online');controls();el('h1',tr('online'));chooseArena(section);btn('find',()=>join({}),section,'gold');btn('room',()=>join({create:true}));const f=el('input');f.placeholder=tr('code');f.setAttribute('aria-label',tr('code'));f.maxLength=10;btn('join',()=>join({room:f.value.trim().toUpperCase()}));if(waiting){el('p',tr('waiting'));if(waiting.room)el('p',tr('code')+': '+waiting.room);btn('exit',cancelQueue)}if(msg)el('p',msg)}
  async function join(data){if(busy)return;busy=true;try{const current=await client.request('duel');if(current.liveVersion===4&&(current.state==='playing'||current.state==='waiting'))receive(current);else if(current.state==='playing'||current.state==='waiting'){msg=tr('order');onlineMenu()}else receive(await client.request('queue','POST',{live:true,liveVersion:4,deck:saved,arena:region,...data}))}catch(e){msg=tr(strings[e.message]?e.message:'connection');onlineMenu()}finally{busy=false}}
  function receive(g){if(closed)return;if(game&&game.match===g.match&&(g.round<game.round||(g.round===game.round&&game.submitted[game.side]&&!g.submitted?.[game.side]&&g.state!=='finished'))) {schedule();return}if(g.liveVersion!==4){clearTimeout(poll);msg=tr('offlineServer');onlineMenu();return}if(g.state==='waiting'){waiting=g;onlineMenu();schedule();return}if(g.state==='playing'||g.state==='finished'){waiting=null;local=null;level=null;setGame(g);schedule()}}
  function schedule(){clearTimeout(poll);if(!client||closed||game?.state==='finished'||(!waiting&&!game))return;poll=setTimeout(async()=>{if(busy){schedule();return}try{receive(await client.request('duel'))}catch{msg=tr('connection');if(screen==='battle')paint();else onlineMenu();schedule()}},1400)}
  let suppressClick=false,timer=0,deadline=0,paused=false,left=2000,drag=null
- function rushIntro(){reset('rushIntro');controls();el('h1',tr('rush'));realmArt(region,section);chooseArena(section);const mode=el('select');mode.setAttribute('aria-label',tr('mode'))
+ // Same real-time rules and decks everywhere. The old story save is independent.
+ let tour=false,stageNo=0,fromRush=false
+ const medals=Array(48).fill(0)
+ try{
+  const v=JSON.parse(localStorage.getItem('ff.tactics.riverStars')||'[]')
+  medals.forEach((_,i)=>{if(Number.isInteger(v?.[i])&&v[i]>0&&v[i]<=3)medals[i]=v[i]})
+ }catch{}
+ const levelDeck=n=>{const r=Math.floor(n/8),j=n%8;return T.chapterDeck(j<6?r*6+j:36+2*r+j-6)}
+ const levelLabel=()=>tr('levels')+' · '+(stageNo+1)+'/48'
+ function guide(){
+  const rules=el('details');rules.className='riverGuide'
+  el('summary',tr('rules'),rules)
+  el('p',tr('rushInfo'),rules);el('p',tr('riverRule'),rules);el('p',tr('riverStars'),rules)
+  return rules
+ }
+ function rushIntro(){
+  reset('rushIntro');section.className='riverLobby';controls()
+  const hero=el('div');hero.className='riverVista'
+  realmArt(region,hero)
+  const title=el('div','',hero)
+  el('small','FABLEFANG   /   RIVER RUSH',title)
+  const face=el('canvas','',hero);face.width=face.height=240
+  face.style.cssText='position:absolute;width:auto;height:97%;bottom:0;right:-4%;max-width:46%;object-fit:contain;filter:drop-shadow(0 6px 6px #0009)'
+  const lead=tour?levelDeck(stageNo)[0]:saved.find(i=>C[i].hero)||saved.find(i=>C[i].type==='troop')||1
+  const ctx=face.getContext('2d');ctx.translate(120,165)
+  let lastPose=-100
+  function pose(t){
+   if(!face.isConnected||closed)return
+   if(t-lastPose>=85){lastPose=t;ctx.clearRect(-120,-165,240,240);PaintedArmy.draw(ctx,lead,211,1,{tijd:t/1000,yaw:-.32+.25*Math.sin(t*.0016),alive:true})}
+   if(!reduced())frame=requestAnimationFrame(pose)
+  }
+  pose(0)
+  el('h1',T.regions[region][lang],title)
+  const tabs=el('div');tabs.className='riverTabs'
+  btn('rush',()=>{tour=false;rushIntro()},tabs,tour?'':'on')
+  const campaign=btn('levels',()=>{tour=true;variant=0;stageNo=region*8+stageNo%8;rushIntro()},tabs,tour?'on':'')
+  campaign.dataset.tour='true'
+  el('small','  '+medals.reduce((a,b)=>a+b,0)+'/144 ★',campaign)
+  chooseArena(section)
+  const mode=el('select');mode.setAttribute('aria-label',tr('mode'))
   for(const key of ['rush','flux','draftRush'])mode.add(new Option(tr(key),mode.length))
   mode.selectedIndex=variant;mode.onchange=()=>{variant=mode.selectedIndex;rushIntro()}
-  el('p',tr(['rushInfo','fluxInfo','draftInfo'][variant]));btn('begin',startRush,section,'gold');btn('deck',()=>deckEditor(saved.slice()))}
+  if(tour){
+   mode.remove()
+   const grid=el('div');grid.className='riverLevels'
+   for(let j=0;j<8;j++){
+    const n=region*8+j
+    const b=btn(String(n+1),()=>{stageNo=n;rushIntro()},grid,n===stageNo?'on':'')
+    b.dataset.level=String(n+1);b.setAttribute('aria-pressed',String(n===stageNo))
+    el('small','★'.repeat(medals[n])+'☆'.repeat(3-medals[n]),b)
+   }
+   el('p',tr('riverStars'))
+  }else if(variant)el('p',tr(variant===1?'fluxInfo':'draftInfo'))
+  const enemy=tour?levelDeck(stageNo):T.decks[(region+1)%6]
+  if(variant!==2){
+   const label=el('div',tour?levelLabel():tr('duskward'));label.className='rivalTitle'
+   el('span',tr('duskward')+'  ·  '+name(enemy[0]),label).hidden=!tour
+   const line=el('div');line.className='rivalHand'
+   for(const id of enemy){
+    const c=C[id],slot=el('div','',line);slot.title=name(id)+' · '+describe(c)
+    const face=art(c);face.setAttribute('aria-label',name(id));slot.append(face);el('b',String(c.cost),slot)
+   }
+  }
+  btn('begin',startRush,section,'gold')
+  btn('deck',()=>{fromRush=true;deckEditor(saved.slice())})
+  const help=guide()
+  if(entry==='riverHelp'){help.open=true;entry='rush';requestAnimationFrame(()=>help.scrollIntoView({block:'nearest'}))}
+ }
+ function award(){
+  if(!tour)return
+  const won=game.winner===0
+  const stars=won?1+game.units.filter(u=>u.type==='tower'&&u.side===0&&!u.king&&u.hp>0).length:0
+  if(!replaying&&stars>medals[stageNo]){
+   medals[stageNo]=stars;store('riverStars',JSON.stringify(medals))
+  }
+  el('p',levelLabel()+'   '+ '★'.repeat(stars)+'☆'.repeat(3-stars)).className='starResult'
+  if(won&&stageNo<47)btn('nextChapter',()=>{stageNo++;region=Math.floor(stageNo/8);local=game=null;rushIntro()},section,'gold')
+  btn('levels',()=>{game=local=null;rushIntro()})
+ }
  let buffered=null
  function almostReady(card){
   return game.rush&&!paused&&!replaying&&card.cost>game.players[0].mana&&card.cost<=game.players[0].mana+(game.flux||game.round>=20?2:1)
@@ -345,7 +447,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
  }
  function startRush(){
   level=null;const pick=variant===2?Math.floor(Math.random()*T.decks.length):region
-  local=T.make(variant===2?T.decks[pick]:saved,T.decks[(pick+1)%6],region,Date.now()>>>0);T.openRush(local)
+  local=T.make(variant===2?T.decks[pick]:saved,tour?levelDeck(stageNo):T.decks[(pick+1)%6],region,tour?(13007+stageNo*8191):Date.now()>>>0);T.openRush(local)
   if(variant===1){local.flux=true;for(const player of local.players)player.mana=10}
   recording={initial:JSON.stringify(local),actions:[]}
   launchRush(false)
@@ -379,7 +481,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   if(clock){
    const seconds=Math.ceil(((game.round>30?36:30)-game.round)*2+ms/1000)
    clock.classList.toggle('urgent',seconds<=10)
-   clock.textContent=tr(replaying?'replayRush':game.round>30?'sudden':seconds<=10?'finalRush':'rush')+' · '+Math.ceil(((game.round>30?36:30)-game.round)*2+ms/1000)+'s'+(game.flux||game.round>=21?'  ×2':'')
+   clock.textContent=(tour?'#'+(stageNo+1)+' · ':'')+tr(replaying?'replayRush':game.round>30?'sudden':seconds<=10?'finalRush':'rush')+' · '+Math.ceil(((game.round>30?36:30)-game.round)*2+ms/1000)+'s'+(game.flux||game.round>=21?'  ×2':'')
   }
   const meter=section.querySelector('.meter i')
   if(meter)meter.style.width=Math.min(100,(game.players[0].mana+(1-ms/2000)*(game.flux||game.round>=20?2:1))*10)+'%'
@@ -476,7 +578,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   const fresh=!previous||previous.match!==g.match||previous.side!==g.side||previous.region!==g.region
   if(fresh){actors.clear();visible.clear();arrivals.clear();groundMarks=[];dropFlash=null;renderBudget=BattleBudget.create()}
   if(g.rush&&!reduced&&!fresh){
-   for(const [id,t] of arrivals)if(now-t>420)arrivals.delete(id)
+   for(const [id,t] of arrivals)if(now-t>720)arrivals.delete(id)
    for(const u of g.units)if(!previous.units.some(v=>v.uid===u.uid))arrivals.set(u.uid,now)
   }
   if(fresh||reduced){paths=new Map();shots=new Map();fallen=[];batches=[];hpTracks=new Map()}
@@ -837,10 +939,27 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
     }
     if(actor)actor.reeling=clamp(((actor.recoilUntil||0)-now)/260)
     const age=now-arrivals.get(u.uid)
-    if(age>=0&&age<420){
-     const f=age/420,land=clamp(f/.42),ring=clamp((f-.32)/.68)
+    if(age>=0&&age<(c.hero?720:420)){
+     const f=age/(c.hero?720:420),land=clamp(f/.42),ring=clamp((f-.32)/.68)
      q.save();q.strokeStyle=tint;q.lineWidth=4-3*ring;q.globalAlpha=.9*(1-ring)
      q.beginPath();q.ellipse(x,y+size*.3,20+34*ring,9+14*ring,0,0,Math.PI*2);q.stroke()
+     if(c.hero){
+      // A three-dimensional crown of beveled gold facets settles at the feet.
+      const facets=[],spin=f*2.2,radius=22+24*f
+      for(let j=0;j<10;j++){
+       const a=spin+j*Math.PI/5
+       const v=(offset,h,r)=>[x+Math.cos(a+offset)*r,y+size*.28+Math.sin(a+offset)*r*.4-h]
+       const height=8+Math.sin(f*Math.PI)*29
+       facets.push({depth:Math.sin(a),tip:v(0,height,radius),left:v(-.19,7,radius),right:v(.19,7,radius),center:v(0,0,radius+4)})
+      }
+      q.save();q.globalAlpha=Math.sin(f*Math.PI)
+      for(const {tip,left,right,center} of facets.sort((a,b)=>a.depth-b.depth)){
+       for(const [mid,color] of [[left,'#fff2ad'],[right,'#cf8025']]){
+        q.beginPath();q.moveTo(...tip);q.lineTo(...mid);q.lineTo(...center);q.closePath();q.fillStyle=color;q.fill()
+       }
+      }
+      q.restore()
+     }
      if(f>.30){q.globalAlpha=(1-ring)*.46;for(let j=0;j<7;j++){
       const a=j*2.399+u.uid,r=17+ring*36,xx=x+Math.cos(a)*r,yy=y+size*.3+Math.sin(a)*r*.46-7*ring
       glow(q,xx,yy,7+ring*7,game.region===1?'#e0f7ff99':'#e0c49d99')
@@ -1116,6 +1235,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
     const z=pos(e,s),x=z.x*80+40,y=z.y*80+40,card=C[e.id]
     const color=e.type==='spell'?BattleStyle[e.id].color:e.type==='destroy'?'#ff9b67':e.type==='deploy'?'#ffdf95':card?.effect==='freeze'?'#afeaff':card?.effect==='heal'?'#7bffc1':'#e5dafd'
     q.globalAlpha=(1-p)*.65
+    if(game.free&&e.type==='spell'&&card){q.save();q.globalAlpha=1;BattleFX.burst(q,x,y,p,BattleStyle[e.id],e.id,true);q.restore()}
     if(game.free&&e.type==='destroy'&&e.tower){q.globalAlpha=1;BattleFX.ruin(q,x,y,p,e.uid,e.king);continue}
     if(e.type==='spell'&&card){
      aura(q,card,e,e.side,color)
@@ -1272,7 +1392,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   const ahead=tile(C[p.next],rack,()=>{},false,true);el('small',tr('next'),ahead)
  }
  function paint(){
-  if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');if(paused||game.state==='finished')section.classList.add('stopped');section.querySelector('header span').textContent=tr('rush')+' · '+Math.max(0,Math.ceil(((game.round>30?36:30)-game.round)*2+(paused?left:Math.max(0,deadline-performance.now()))/1000))+'s'}
+  if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');if(paused||game.state==='finished')section.classList.add('stopped');section.querySelector('header span').textContent=(tour?'#'+(stageNo+1)+' · ':'')+tr('rush')+' · '+Math.max(0,Math.ceil(((game.round>30?36:30)-game.round)*2+(paused?left:Math.max(0,deadline-performance.now()))/1000))+'s'}
   const score=el('div',tr(game.side===0?'sunward':'duskward')+' '+game.crowns[game.side]+'  ◈  '+game.crowns[1-game.side]+' '+tr(game.side===0?'duskward':'sunward')+' · '+T.regions[game.region][lang]);score.className='status'
   if(game.rush){
    score.replaceChildren();el('b',tr('sunward')+'  '+game.crowns[0],score);el('em',T.regions[game.region][lang],score);el('b',game.crowns[1]+'  '+tr('duskward'),score)
@@ -1301,7 +1421,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   drawBoard(cv);TacticsArt.ready.then(()=>{if(cv.isConnected)drawBoard(cv)}).catch(()=>{});if(game.free&&game.region===0&&!deluxeRequested){deluxeRequested=true;TacticsArt.deluxeReady(0).then(loaded=>{if(loaded){terrain=null;if(cv.isConnected)drawBoard(cv)}}).catch(()=>{})}function moving(){return !reduced()&&!(game.rush&&paused)&&cv.isConnected}function animate(){if(!cv.isConnected||closed)return;drawBoard(cv,undefined,true);if(!game.free)drawEffects(cv);if(moving())frame=requestAnimationFrame(animate)}if(moving())frame=requestAnimationFrame(animate)
   const info=el('div',msg||(selected?name(selected)+' · '+describe(C[selected]):game.submitted[game.side]?tr('waiting'):game.events.length?tr('turnLog')+' · '+tr('moves')+' '+game.events.filter(e=>e.type==='move').length+' · '+tr('attacks')+' '+game.events.filter(e=>e.type==='attack').length+' · '+tr('spells')+' '+game.events.filter(e=>e.type==='spell').length+' · '+tr('destroyed')+' '+game.events.filter(e=>e.type==='destroy').length:tr('select')));info.className='info';info.setAttribute('role','status');info.classList.add('voice-warning')
   if(game.state==='finished'){
-   el('h2',tr(game.winner===null?'draw':game.winner===game.side?'win':'lose'));if(level!==null&&local){const id=level,points=Campaign.score(id,game);el('p',tr('earned')+' · '+'★'.repeat(points)+'☆'.repeat(3-points));el('small',Campaign.objectives[Campaign.records[id].objective][lang]);el('small',Campaign.bonus(id,game)?tr('bonus'):tr('notBonus'));el('small',Campaign.perfect(game)?tr('perfect'):tr('noPerfect'));if(points){const storyText=id===35?Campaign.finale[lang]:Campaign.victory[lang];el('p',storyText);btn('listen',()=>speakText(storyText));if(id<35)btn('nextChapter',()=>{game=null;local=null;level=null;story(id+1,true)},section,'gold')}btn('retryMission',()=>{game=null;local=null;level=null;story(id)});btn('back',()=>{game=null;local=null;level=null;map()})}else{if(game.rush){report();btn('rematch',startRush,section,'gold')}if(game.rush&&client?.classic)btn('network',()=>{game=null;local=null;hub()});btn('back',()=>{game=null;local=null;menu()},section,game.rush?'':'gold')}return
+   el('h2',tr(game.winner===null?'draw':game.winner===game.side?'win':'lose'));if(level!==null&&local){const id=level,points=Campaign.score(id,game);el('p',tr('earned')+' · '+'★'.repeat(points)+'☆'.repeat(3-points));el('small',Campaign.objectives[Campaign.records[id].objective][lang]);el('small',Campaign.bonus(id,game)?tr('bonus'):tr('notBonus'));el('small',Campaign.perfect(game)?tr('perfect'):tr('noPerfect'));if(points){const storyText=id===35?Campaign.finale[lang]:Campaign.victory[lang];el('p',storyText);btn('listen',()=>speakText(storyText));if(id<35)btn('nextChapter',()=>{game=null;local=null;level=null;story(id+1,true)},section,'gold')}btn('retryMission',()=>{game=null;local=null;level=null;story(id)});btn('back',()=>{game=null;local=null;level=null;map()})}else{if(game.rush){award();report();btn('rematch',startRush,section,'gold')}btn('back',()=>{game=null;local=null;menu()},section,game.rush?'':'gold')}return
   }
   const p=game.players[game.side],row=el('div');row.className='row';el('span',tr('mana')+' '+Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))+'/10',row);const meter=el('div','',row);meter.className='meter';const bar=el('i','',meter);bar.style.width=(Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))*10)+'%';if(!local&&game.until)el('small',Math.max(0,Math.ceil((game.until-Date.now())/1000))+'s',row)
   const rack=el('div');rack.className='rack';renderRack(rack)
@@ -1332,7 +1452,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   if(initial){receive(initial);return}
   syncSound()
   if(entry==='play'||(!client&&location.pathname.endsWith('/rush.html')))startRush()
-  else if(entry==='rush'||(client?.classic&&['map','train','learn','rules'].includes(entry)))rushIntro()
+  else if(entry==='rush'||entry==='riverHelp'||(client?.classic&&['map','train','learn','rules'].includes(entry)))rushIntro()
   else if(entry==='map')map()
   else if(entry==='train'||entry==='learn')training(entry==='learn')
   else if(entry==='rules')rules()

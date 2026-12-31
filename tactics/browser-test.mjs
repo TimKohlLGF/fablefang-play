@@ -373,6 +373,26 @@ try{
   await page.locator('.deck .rack canvas[data-rig]').first().waitFor()
   assert.equal(await page.locator('.deck .rack canvas[data-rig]').count(),43)
   assert.equal(await home.getByText(/Kasteelduel|Kristalsprint|Arena trainen|Sterfang/).count(),0)
+  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
+  await home.getByText('Hulp',{exact:true}).click()
+  await page.locator('.riverGuide[open]').waitFor()
+  await page.locator('[data-tour]').click()
+  const regions=page.locator('.riverLobby label select')
+  const seenLevels=new Set()
+  for(let i=0;i<6;i++){
+   await regions.selectOption(String(i))
+   const group=await page.locator('[data-level]').evaluateAll(nodes=>nodes.map(b=>+b.dataset.level))
+   assert.equal(group.length,8);group.forEach(n=>seenLevels.add(n))
+   assert.equal(await page.locator('.rivalHand canvas').count(),8)
+  }
+  assert.equal(seenLevels.size,48)
+  await page.locator('[data-level="48"]').click()
+  await page.screenshot({path:'tactics-levels-'+process.argv[2]+'.png'})
+  await page.getByRole('button',{name:'Begin battle',exact:true}).click()
+  await page.locator('.rush .board canvas').waitFor()
+  assert.match(await page.locator('.rush header span').first().textContent(),/#48/)
+  await page.screenshot({path:'tactics-level48-'+process.argv[2]+'.png'})
+  assert.deepEqual(failures,[])
 
 
  }

@@ -536,7 +536,10 @@ const PaintedArmy=(()=>{
   const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
   const h=size*.29-lift-(a.choreo?.air||0)*6
   const angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
-  const mesh=RushRelief.view(img,id,angle,facing)
+  // Counter-rotate hips and shoulders in the relief surface as weight shifts.
+  const gait=air?Math.sin(5*t+id):walk*Math.sin(step)
+  const pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-(a.reeling||0))))
+  const mesh=RushRelief.view(img,id,angle,facing,pose)
   RushRelief.cast(q,img,-r,h-size,size,size,size*.29)
   q.save()
   q.translate(facing*(hit*4-(a.reeling||0)*4),h)
@@ -603,17 +606,21 @@ const RushRelief=(()=>{
   }
   const field={z,pixels};fields.set(img,field);return field
  }
- function view(img,id,angle,sign){
-  const key=id+':'+angle+':'+sign
+ function view(img,id,angle,sign,pose=0){
+  const key=id+':'+angle+':'+sign+':'+pose
   if(frames.has(key))return frames.get(key)
   const {pixels:p,z}=surface(img),cv=document.createElement('canvas')
   cv.width=cv.height=N
   const q=cv.getContext('2d'),out=q.createImageData(N,N),d=out.data
-  const sn=Math.sin(angle*.105),cs=Math.cos(angle*.105)
+
   for(let y=1;y<N-1;y++){
+   const v=y/N,hips=Math.max(0,(v-.62)/.38),chest=Math.exp(-((v-.41)**2)/.029)
+   const theta=angle*.105+pose*(chest*.108-hips*.14)
+   const sn=Math.sin(theta),cs=Math.cos(theta)
+   const stride=pose*(chest*2.7-hips*2.8)
    let prev=0
    for(let x=1;x<N-1;x++){
-    const i=y*N+x,k=i*4,X=(x-80)*cs+80+sn*z[i],last=prev;prev=X
+    const i=y*N+x,k=i*4,X=(x-80)*cs+80+sn*z[i]+stride,last=prev;prev=X
     if(!p[k+3])continue
     let a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48
     const l=1/Math.sqrt(1+a*a+b*b),nx=(a*cs+sn)*l*sign,ny=b*l,nz=(cs-a*sn)*l
