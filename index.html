@@ -13178,6 +13178,8 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const T=Tactics,C=T.roster
  const languages=['en-US','de-DE','fr-FR','zh-CN']
  const strings={
+ riverOpen:['Both sides start with Voss on the field. This scout costs no aether and is separate from the eight cards in your deck.','Beide Seiten beginnen mit Voss. Dieser Späher kostet keinen Äther und zählt nicht zu deinen acht Deckkarten.','Les deux camps commencent avec Voss. Cet éclaireur gratuit ne compte pas parmi les huit cartes du deck.','双方开局各有一个免费的沃斯，不占用八张卡牌的名额。'],
+ riverNext:['Next level','Nächstes Level','Niveau suivant','下一关'],
  levels:['Levels','Level','Niveaux','关卡'],
  riverStars:['Win for one star. Each surviving side tower adds one more.','Ein Sieg bringt einen Stern. Jeder erhaltene Seitenturm bringt einen weiteren.','Une victoire rapporte une étoile, plus une par tour latérale survivante.','获胜获得一星，每保留一座侧塔再得一星。'],
  riverRule:['Use eight different cards and at most one hero. Choose one of four cards in your hand. Destroy the keep to win immediately. Otherwise crowns decide, then the weakest surviving tower. A hero power can be used once per match.','Acht verschiedene Karten, höchstens ein Held. Vier Handkarten, einzeln spielbar. Die Zerstörung der Burg gewinnt sofort. Sonst entscheiden Kronen, dann der schwächste verbliebene Turm. Eine Heldenkraft pro Partie.','Huit cartes différentes, un héros maximum. Jouez une carte à la fois parmi les quatre en main. Détruisez le donjon pour gagner. Sinon les couronnes puis la tour restante la plus faible départagent les joueurs. Un pouvoir par partie.','八张不同卡牌，最多一位英雄。每次从四张手牌中打出一张。摧毁主堡立即获胜，否则比较皇冠数，再比较剩余最弱塔的生命值。每局可用一次英雄技能。'],
@@ -13277,6 +13279,13 @@ section.battle.rush:not(.stopped) .meter{border:1px solid #deb5fb;box-shadow:0 2
 section.battle.rush:not(.stopped) .info{position:absolute;bottom:calc(var(--dock) + 6px);left:20%;width:60%;height:auto;max-height:42px;font-size:11px;text-align:center;background:#101b2de8;border-radius:8px;pointer-events:none;white-space:normal;z-index:3}
 section.battle.rush:not(.stopped) .info.idle-hint{display:none}
 @media(max-width:365px){section.battle.rush:not(.stopped) header span,section.battle.rush:not(.stopped) .status{font-size:9px}}
+section.riverLobby .riverTabs small{color:inherit;opacity:1;font-weight:800}
+section.riverLobby .riverVista h1{max-width:65%;font-size:clamp(20px,7vw,30px)}
+section.riverLobby .riverVista small{letter-spacing:1px}
+section.riverLobby header span,section.deck header span,section.inspect header span{font-size:11px}
+section.battle.rush:not(.stopped) header{max-width:calc(50% - 44px);overflow:hidden}
+section.battle.rush:not(.stopped) header span{overflow:hidden;text-overflow:ellipsis}
+section.battle.rush:not(.stopped) .status{max-width:47%;line-height:1.1}
 section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035 53%,#090f1d);gap:10px;max-width:560px}
 .riverLobby>*{flex-shrink:0}
 .riverVista{height:clamp(112px,22dvh,218px);position:relative;overflow:hidden;border:1px solid #ffc978;border-radius:17px;box-shadow:0 6px 12px #04081480}
@@ -13310,9 +13319,9 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
  const btn=(k,fn,parent=section,cls='')=>{const b=el('button',tr(k),parent);b.className=cls;b.type='button';b.onclick=()=>{feedback('select');fn()};return b}
  const close=()=>{closed=true;cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;onExit()}
  const langSelect=p=>{const s=el('select','',p);s.setAttribute('aria-label','Language / Sprache / Langue / 语言');['English','Deutsch','Français','简体中文'].forEach((n,i)=>s.add(new Option(n,i)));s.value=lang;s.onchange=()=>{lang=+s.value;host.lang=languages[lang];store('language',languages[lang]);window.ffTacticsLanguage=languages[lang];nativeMessage('tacticsLanguage',languages[lang]);stopVoice();rerender()};return s}
- const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):tr('title'),h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='inspect'?()=>deckEditor(draft):screen==='deck'&&fromRush?()=>{fromRush=false;rushIntro()}:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
+ const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):document.title,h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='inspect'?()=>deckEditor(draft):screen==='deck'&&fromRush?()=>{fromRush=false;rushIntro()}:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
  const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='inspect')inspectCard(inspected);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro();else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
- function reset(which){if(which!=='battle'){clearInterval(timer);drag=null;replaying=false}if(screen==='story'&&which!=='story')stopVoice();document.title=tr('title');screen=which;section.className=which==='battle'?'battle':which==='deck'?'deck':'';cancelAnimationFrame(frame);section.replaceChildren();renderEpoch++}
+ function reset(which){if(which!=='battle'){clearInterval(timer);drag=null;replaying=false}if(screen==='story'&&which!=='story')stopVoice();document.title=['rushIntro','deck','inspect'].includes(which)||which==='battle'&&game?.rush?'Fablefang · River Rush':tr('title');screen=which;section.className=which==='battle'?'battle':which==='deck'?'deck':'';cancelAnimationFrame(frame);section.replaceChildren();renderEpoch++}
  const colors=[['#496d40','#81a14f','#538e9c'],['#74929b','#dbede8','#4b7599'],['#875840','#b59464','#476c88'],['#31554c','#678f7d','#3f6b72'],['#8e7750','#baa16a','#61827a'],['#4d456b','#776fa4','#496680']]
 
  const portraits=new Map()
@@ -13505,7 +13514,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
  function guide(){
   const rules=el('details');rules.className='riverGuide'
   el('summary',tr('rules'),rules)
-  el('p',tr('rushInfo'),rules);el('p',tr('riverRule'),rules);el('p',tr('riverStars'),rules)
+  el('p',tr('rushInfo'),rules);el('p',tr('riverOpen'),rules);el('p',tr('riverRule'),rules);el('p',tr('riverStars'),rules)
   return rules
  }
  function rushIntro(){
@@ -13569,7 +13578,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
    medals[stageNo]=stars;store('riverStars',JSON.stringify(medals))
   }
   el('p',levelLabel()+'   '+ '★'.repeat(stars)+'☆'.repeat(3-stars)).className='starResult'
-  if(won&&stageNo<47)btn('nextChapter',()=>{stageNo++;region=Math.floor(stageNo/8);local=game=null;rushIntro()},section,'gold')
+  if(won&&stageNo<47)btn('riverNext',()=>{stageNo++;region=Math.floor(stageNo/8);local=game=null;rushIntro()},section,'gold')
   btn('levels',()=>{game=local=null;rushIntro()})
  }
  let buffered=null
@@ -13655,7 +13664,8 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
   if(clock){
    const seconds=Math.ceil(((game.round>30?36:30)-game.round)*2+ms/1000)
    clock.classList.toggle('urgent',seconds<=10)
-   clock.textContent=(tour?'#'+(stageNo+1)+' · ':'')+tr(replaying?'replayRush':game.round>30?'sudden':seconds<=10?'finalRush':'rush')+' · '+Math.ceil(((game.round>30?36:30)-game.round)*2+ms/1000)+'s'+(game.flux||game.round>=21?'  ×2':'')
+   const clockTitle=tour?'#'+(stageNo+1)+(replaying?' ↻':game.round>30?' +':''):tr(replaying?'replayRush':game.round>30?'sudden':seconds<=10?'finalRush':'rush')
+   clock.textContent=clockTitle+' · '+seconds+'s'+(game.flux||game.round>=21?'  ×2':'')
   }
   const meter=section.querySelector('.meter i')
   if(meter)meter.style.width=Math.min(100,(game.players[0].mana+(1-ms/2000)*(game.flux||game.round>=20?2:1))*10)+'%'
@@ -14566,7 +14576,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
   const ahead=tile(C[p.next],rack,()=>{},false,true);el('small',tr('next'),ahead)
  }
  function paint(){
-  if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');if(paused||game.state==='finished')section.classList.add('stopped');section.querySelector('header span').textContent=(tour?'#'+(stageNo+1)+' · ':'')+tr('rush')+' · '+Math.max(0,Math.ceil(((game.round>30?36:30)-game.round)*2+(paused?left:Math.max(0,deadline-performance.now()))/1000))+'s'}
+  if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');if(paused||game.state==='finished')section.classList.add('stopped');section.querySelector('header span').textContent=(tour?'#'+(stageNo+1):tr('rush'))+' · '+Math.max(0,Math.ceil(((game.round>30?36:30)-game.round)*2+(paused?left:Math.max(0,deadline-performance.now()))/1000))+'s'}
   const score=el('div',tr(game.side===0?'sunward':'duskward')+' '+game.crowns[game.side]+'  ◈  '+game.crowns[1-game.side]+' '+tr(game.side===0?'duskward':'sunward')+' · '+T.regions[game.region][lang]);score.className='status'
   if(game.rush){
    score.replaceChildren();el('b',tr('sunward')+'  '+game.crowns[0],score);el('em',T.regions[game.region][lang],score);el('b',game.crowns[1]+'  '+tr('duskward'),score)
