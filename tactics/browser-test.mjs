@@ -126,12 +126,15 @@ try{
  // deploy alongside the occupied keep without moving it or spending twice.
  const testLion=page.locator('.rush .rack button').filter({hasText:'Aldric'}).first()
  const testField=await board.boundingBox()
+ await page.evaluate(()=>{const cast=Tactics.castNow;window.touchCasts=0;Tactics.castNow=(g,o)=>{const err=cast(g,o);if(!err&&o.cards.length)window.touchCasts++;return err}})
  await testLion.tap()
  await page.touchscreen.tap(testField.x+testField.width*.5,testField.y+testField.height*.25)
  assert.equal(await testLion.getAttribute('aria-pressed'),'true')
+ assert.equal(await page.evaluate(()=>window.touchCasts),0)
  await page.touchscreen.tap(testField.x+testField.width*.5,testField.y+testField.height*.95)
  await page.waitForFunction(()=>document.querySelector('#ffTacticsHost').shadowRoot.querySelector('.rush .rack button[aria-pressed=true]')===null,null,{timeout:6000})
  assert(await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled())
+ assert.equal(await page.evaluate(()=>window.touchCasts),1,'A field tap must cast exactly once')
  await page.goto(url+'/rush.html');await page.locator('.rush .board canvas').waitFor()
  // A finger can remain down across a resource tick without losing its card or canvas.
  await page.evaluate(()=>{
