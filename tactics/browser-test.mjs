@@ -135,6 +135,27 @@ try{
   })
  })
  assert(rigs,'Every troop has animated geometry')
+ // Every card's live render must have real opaque pixels, even if a stale
+ // defeated animation contains full transparency. Inspect both team colors.
+ const visibilityQA=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=cv.height=216;const q=cv.getContext('2d')
+  const count=()=>{const p=q.getImageData(0,0,216,216).data;let n=0;for(let i=3;i<p.length;i+=4)if(p[i]>170)n++;return n}
+  const bad=[]
+  for(const c of Tactics.roster.filter(c=>c?.type==='troop'))for(const side of [0,1]){
+   q.clearRect(0,0,216,216);q.save();q.translate(108,105)
+   BattleRig.render(q,c.id,104,side,{tijd:.5,yaw:side?0:Math.PI,strike:.3,alive:true,actie:'verslagen',nu:{weg:1,rot:1.4}},true)
+   q.restore();if(count()<200)bad.push([c.id,side,count()])
+  }
+  const crowded=Array.from({length:36},(_,uid)=>({uid,x:280,y:440,size:100,tint:uid%2?'#e8846f':'#70c7da',hp:5,max:7,priority:1}))
+  const hud=BattleHUD.layout(crowded),offsets=[],positions=Array.from({length:4},(_,uid)=>BattleVisibility.place(280,440,108,offsets,uid))
+  return {bad,hud:hud.length,unique:new Set(hud.map(a=>[a.x,a.y].join(','))).size,positions:new Set(positions.map(a=>[a.x,a.y].join(','))).size,
+   normal:BattleVisibility.concealed({invisibleUntilPulse:100},Tactics.roster[5],1),
+   active:BattleVisibility.concealed({invisibleUntilPulse:10},{invisibility:true},1),
+   expired:BattleVisibility.concealed({invisibleUntilPulse:10},{invisibility:true},10)}
+ })
+ assert.deepEqual(visibilityQA.bad,[]);assert.equal(visibilityQA.hud,36);assert(visibilityQA.unique>=30);assert.equal(visibilityQA.positions,4)
+ assert(!visibilityQA.normal&&visibilityQA.active&&!visibilityQA.expired,JSON.stringify(visibilityQA))
+ console.log('Both factions: opaque living models, no hidden ordinary fighters, dense crowd labels',visibilityQA)
  const premiumQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=cv.height=216;const q=cv.getContext('2d')
   const forts=new Set(),arenas=new Set()
@@ -237,13 +258,34 @@ try{
  const qa=await page.evaluate(()=>motionQA)
  assert(qa.frames>1&&qa.terrain<120,JSON.stringify(qa));assert.deepEqual(failures,[])
  console.log('Motion and miniature coverage',qa,atlasQA.length);await page.screenshot({path:'tactics-motion-'+process.argv[2]+'.png'})
+ // Render a deliberately crowded battle view with fighters from BOTH
+ // factions. This is a fixed rendering fixture, not altered match rules.
+ await page.emulateMedia({reducedMotion:'reduce'});await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor()
+ const crowd=await page.evaluate(async()=>{
+  await TacticsArt.ready
+  const g=Tactics.make(Tactics.decks[0],Tactics.decks[1],0,123);Tactics.openRush(g)
+  const base=g.units.find(u=>u.type==='troop')
+  for(const [id,side,x,y] of [[1,0,1.1,3.6],[5,1,1.15,6.1],[7,1,3,7.2],[65,0,3.7,3.5],[10,1,1.2,6.15],[23,0,1.15,3.67],[3,0,3.3,4.2],[8,1,3.2,5.9],[16,1,5,6.4],[22,0,5,3.6]]){
+   const c=Tactics.roster[id];g.units.push({...base,uid:++g.uid,id,side,x,y,type:'troop',air:!!c.air,hp:c.hp,max:c.hp,dmg:c.dmg,range:c.range,speed:c.speed,target:c.target,invisibleUntilPulse:99})
+  }
+  const ids=g.units.filter(u=>u.type==='troop').map(u=>u.uid).sort((a,b)=>a-b)
+  const v={...Tactics.view(g,0),liveVersion:4,live:true,match:'visibility',until:Date.now()+60000}
+  ffTactics({request:async()=>v},v)
+  return ids
+ })
+ const visibleCrowd=await board.evaluate(c=>({troops:JSON.parse(c.dataset.visibleTroops),hud:JSON.parse(c.dataset.visibleHud)}))
+ assert.deepEqual(visibleCrowd.troops.map(u=>u.uid).sort((a,b)=>a-b),crowd,'Every fighter from both armies is drawn, regardless of fake invisibility timer')
+ assert(visibleCrowd.troops.some(u=>u.side===0)&&visibleCrowd.troops.some(u=>u.side===1))
+ assert(crowd.every(id=>visibleCrowd.hud.includes(id)),'Every fighter has a persistent HUD marker')
+ await page.screenshot({path:'tactics-two-armies-'+process.argv[2]+'.png'})
+ assert.deepEqual(failures,[])
  // Integrated game must boot and expose the same new route.
  if(!process.env.FF_STANDALONE_ONLY){
  await page.emulateMedia({reducedMotion:'reduce'})
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
  await page.waitForFunction(()=>typeof window.ffTacticsMenu==='function',{timeout:20000})
  const home=page.locator('#home')
- await home.getByText('River Rush',{exact:true}).waitFor();await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
+ await home.getByText('River Rush',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#loading').hidden);await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
  await home.getByText('River Rush',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click();await page.locator('.rush .board canvas').waitFor()
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'});await home.getByText('Strijd',{exact:true}).click()
  await home.getByText('Arena trainen',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()

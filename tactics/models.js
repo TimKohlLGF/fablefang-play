@@ -35,7 +35,7 @@ const BattleRig=(()=>{
   [-34,24,16,19,38],[31,-12,9,17,35],[-51,38,7,7,77],[47,-13,-23,14,52],[52,35,17,22,38],[-81,16,3,6,64],
   [19,41,12,23,32],[-22,-26,14,10,55],[13,44,6,11,63],[-36,35,-19,16,72]]
  gait[65]=[58,29,-16,11,65];gait[66]=[-38,36,14,25,27];gait[67]=[35,-20,11,13,59]
- function render(q,id,size,enemy,a){
+ function render(q,id,size,enemy,a,forceCanvas=false){
   const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xffc15c,steel=0xc6deec,ink=0x251e31,team=enemy?0xe34844:0x249de9
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
   const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw,curve=a.choreo,weight=curve?.weight||0
@@ -174,7 +174,11 @@ const BattleRig=(()=>{
    const knee=z*.46+4+h*.83+Math.max(0,-hit)*2,mid=Math.max(h+6,12+bob*.5+h*.35)
    part(sign*7,h+5,z,5,Math.max(2,mid-h-3),5,coat,1,knee-z)
    part(sign*7,mid,knee,6,10+bob-mid+12,6,coat,1,-knee)
+   part(sign*7,h+.15,z+3,7.2,2,10.5,0x151f29,.96,0,0,8)
    part(sign*7,h+6,z,6,3,6,gold)
+   if(['lion','guard','smith','tigerknight','wolfknight','giant','stone'].includes(kind)){
+    part(sign*7,h+7,z+5,5.2,7.5,2,steel,.8,2,0,6);part(sign*7,h+9,z+7,1.1,4,1,gold,.8)
+   }
   }
   const y=19+bob
   // Articulated cloth with six fluttering hem panels, and contrasting trim.
@@ -220,6 +224,11 @@ const BattleRig=(()=>{
    part(x,y+5,z,5,7,6,coat,1,elbow-z)
    part(x,y+11,elbow,6,8,6,coat,1,2-elbow)
    rounded(x,y+14,2,10,10,10,id===1||id===65?gold:fur,.76,0,8)
+   if(['lion','guard','smith','tigerknight','wolfknight','giant','stone','bear'].includes(kind)){
+    rounded(x+sign*2,y+19,3,8.5,5.3,9,steel,.71,0,10)
+    part(x+sign*2,y+20.5,10,6.6,2.1,1.8,gold,.9,0,0,6)
+    part(x+sign*5,y+19,-2,2.5,4,5,team,.8)
+   }
    if(['lion','guard','smith','tigerknight','wolfknight','giant'].includes(kind)){
     part(x,y+17,9,7,3,1.4,steel,.8);part(x,y+19,10,2,2,1,gold,.7)
    }
@@ -308,6 +317,10 @@ const BattleRig=(()=>{
    rounded(0,head-1,15,11,9,9,muzzle,.86,0,10)
    part(0,head+6,24,4.2,4,3,ink,.65)
    for(const side of [-1,1]){
+    for(let j=0;j<3;j++)part(side*(10+j*1.6),head-1+j*1.4,17+j*.2,1.25,4,2,fur,.18,-1,side*1.8,4)
+    part(side*4,head+.1,23,2,1.2,1,0x52362d,.8,0,0,4)
+   }
+   for(const side of [-1,1]){
     rounded(side*7,head+1,19,5.1,5,4,muzzle,.85,0,8)
     part(side*4,head+1,26,1.6,1.3,1,ink,.8)
    }
@@ -360,8 +373,9 @@ const BattleRig=(()=>{
 
   }
   q.save();q.translate(0,size*.29);q.scale(size/82,size/82)
-  q.globalAlpha*=1-(a.nu?.weg||0);q.rotate(a.nu?.rot||0)
-  if(typeof BattleLight!=='undefined'&&BattleLight.paint(q,faces)){q.restore();return}
+  // Living actors cannot inherit a defeated animation's opacity.
+  q.globalAlpha*=a.alive?1:1-(a.nu?.weg||0);q.rotate(a.alive&&a.actie==='verslagen'?0:a.nu?.rot||0)
+  if(!forceCanvas&&typeof BattleLight!=='undefined'&&BattleLight.paint(q,faces)){q.restore();return}
   faces.sort((a,b)=>a[0]-b[0]);q.lineWidth=.38;q.lineJoin='round'
   for(const [,p,col] of faces){q.fillStyle=q.strokeStyle=col;q.beginPath();q.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)q.lineTo(p[i][0],p[i][1]);q.closePath();q.fill();q.stroke()}
   q.restore()
@@ -375,21 +389,35 @@ const BattleRig=(()=>{
    // Supersample silhouettes for smoother edges on Retina screens.
    a.pose.width=a.pose.height=288
    a.shadow=document.createElement('canvas');a.shadow.width=a.shadow.height=288
+   a.outline=document.createElement('canvas');a.outline.width=a.outline.height=288
   }
   const age=a.tijd-(a.poseTime??-1)
   const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.095:.033+(a.detail||0)
-  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
+  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||a.poseAlive!==a.alive||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
    const ctx=a.pose.getContext('2d')
    ctx.setTransform(1.5,0,0,1.5,144,154.5);ctx.clearRect(-96,-103,192,192)
-   render(ctx,id,size,enemy,a)
+   render(ctx,id,size,enemy,a,a.forceCanvas)
+   // If a device supplies a blank initial GPU pose, immediately draw CPU geometry.
+   if(a.alive&&!a.checkedPose){
+    a.checkedPose=true;const px=ctx.getImageData(0,0,288,288).data
+    let visible=false;for(let i=3;i<px.length;i+=4)if(px[i]>96){visible=true;break}
+    if(!visible){a.forceCanvas=true;ctx.clearRect(-96,-103,192,192);render(ctx,id,size,enemy,a,true)}
+   }
    const sh=a.shadow.getContext('2d')
    sh.clearRect(0,0,288,288);sh.drawImage(a.pose,0,0)
    sh.globalCompositeOperation='source-in';sh.fillStyle='#192833';sh.fillRect(0,0,288,288);sh.globalCompositeOperation='source-over'
-   a.poseTime=a.tijd;a.poseAction=a.actie;a.poseYaw=a.yaw;a.poseStrike=a.strike;a.poseSize=size
+   const outline=a.outline.getContext('2d');outline.clearRect(0,0,288,288);outline.drawImage(a.pose,0,0)
+   outline.globalCompositeOperation='source-in';outline.fillStyle=enemy?'#f27356':'#4cdef4';outline.fillRect(0,0,288,288);outline.globalCompositeOperation='source-over'
+   a.poseTime=a.tijd;a.poseAction=a.actie;a.poseYaw=a.yaw;a.poseStrike=a.strike;a.poseSize=size;a.poseAlive=a.alive
   }
   q.save();q.globalAlpha*=.30
   q.translate(0,size*.29);q.transform(1,0,-.52,.40,0,0)
   q.drawImage(a.shadow,-96,-103-size*.29,192,192);q.restore()
+  if(a.alive&&a.outline){
+   q.save();q.globalAlpha*=.78
+   for(const [dx,dy] of [[-1.6,0],[1.6,0],[0,-1.6],[0,1.6]])q.drawImage(a.outline,-96+dx,-103+dy,192,192)
+   q.restore()
+  }
   q.drawImage(a.pose,-96,-103,192,192)
  }
  return {styles,render,draw}

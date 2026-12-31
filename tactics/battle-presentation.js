@@ -25,6 +25,28 @@ const BattleBudget=(()=>{
  return {create}
 })()
 
+// Presentation only: a living fighter is visible unless its card explicitly
+// supports invisibility AND the simulation has granted an active concealment timer.
+const BattleVisibility=(()=>{
+ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
+ function concealed(u,card,pulse){return card?.invisibility===true&&Number.isFinite(u.invisibleUntilPulse)&&u.invisibleUntilPulse>pulse}
+ function place(x,y,size,placed,uid){
+  // Separate overlapping silhouettes without changing world coordinates.
+  const shift=uid%2?1:-1,points=[[0,0],[shift*18,0],[-shift*18,0],[shift*32,0],[-shift*32,0],[0,-19],[0,19],[shift*24,-16],[-shift*24,-16],[shift*24,16],[-shift*24,16],[shift*36,-25],[-shift*36,-25],[shift*36,25],[-shift*36,25]]
+  const r=Math.min(25,size*.23);let best=null
+  for(const [dx,dy] of points){
+   const p={x:clamp(x+dx,Math.max(28,size*.32),560-Math.max(28,size*.32)),y:clamp(y+dy,Math.max(51,size*.57),880-size*.42-9),r,uid}
+   let overlap=0
+   for(const a of placed){const dist=Math.hypot(a.x-p.x,1.25*(a.y-p.y));overlap+=Math.max(0,r+a.r-dist)**2}
+   const cost=overlap*3+Math.hypot(p.x-x,p.y-y)*1.12
+   if(!best||cost<best.cost)best={...p,cost}
+   if(cost===0)break
+  }
+  placed.push(best);return best
+ }
+ return {concealed,place}
+})()
+
 // Draw HUD in a second pass so health bars never disappear behind troops.
 // In crowds, displace the least important bars a few pixels rather than
 // overlay two bars or hide a tower's health.
@@ -35,33 +57,43 @@ const BattleHUD=(()=>{
   const out=[]
   const sorted=items.slice().sort((a,b)=>b.priority-a.priority||a.y-b.y||a.uid-b.uid)
   for(const a of sorted){
-   const w=a.tower?(a.king?65:55):a.hero?49:a.squad?25:38,h=a.tower||a.hero?21:10
+   const w=a.tower?(a.king?65:55):a.hero?58:a.squad?25:40,h=a.hero?32:a.tower?21:10
    const x=clamp(a.x,w/2+5,560-w/2-5),home=clamp(a.y+a.size*.35,14,856-h/2)
    let found=null
-   for(const dy of [0,14,-14,27,-27,39,-39]){
-    const p={...a,x,y:clamp(home+dy,14,856-h/2),home,w,h}
+   for(const [dx,dy] of [[0,0],[0,14],[0,-14],[0,28],[0,-28],[-24,0],[24,0],[-24,22],[24,22],[-24,-22],[24,-22],[0,42],[0,-42],[-41,0],[41,0],[-41,36],[41,36],[-41,-36],[41,-36]]){
+    const p={...a,x:clamp(x+dx,w/2+5,560-w/2-5),y:clamp(home+dy,14,856-h/2),home,anchorX:x,w,h}
     if(!out.some(b=>overlaps(p,b))){found=p;break}
    }
-   if(!found&&a.priority<2)continue
-   out.push(found||{...a,x,y:home,home,w,h})
+   if(!found&&!a.tower&&!a.hero){
+    for(let ring=0;ring<=5&&!found;ring++)for(let k=0;k<8&&!found;k++){
+     const angle=k*Math.PI/4+a.uid*.41
+     const p={...a,x:clamp(x+Math.cos(angle)*ring*15,11,549),y:clamp(home+Math.sin(angle)*ring*13,14,850),home,anchorX:x,w:12,h:7,compact:true}
+     if(!out.some(b=>overlaps(p,b)))found=p
+    }
+   }
+   out.push(found||{...a,x,y:home,home,anchorX:x,w,h})
   }
   return out.sort((a,b)=>a.priority-b.priority)
  }
  function render(q,items){
   q.save();q.lineJoin='round';q.textAlign='center'
-  for(const a of layout(items)){
+  const rows=layout(items)
+  for(const a of rows){
    const {x,y,w,h,tint,hp,max}=a,ratio=clamp(hp/max,0,1),big=a.hero||a.tower
-   if(Math.abs(y-a.home)>10){q.save();q.strokeStyle=tint+'86';q.lineWidth=1.5;q.beginPath();q.moveTo(x,a.home);q.lineTo(x,y);q.stroke();q.restore()}
-   q.fillStyle='#061322d9';q.beginPath();q.roundRect(x-w/2-2,y-2,w+4,big?11:8,4);q.fill()
+   if(Math.hypot(x-a.anchorX,y-a.home)>10){q.save();q.strokeStyle=tint+'c0';q.lineWidth=1.5;q.beginPath();q.moveTo(a.anchorX,a.home);q.lineTo(x,y);q.stroke();q.restore()}
+   if(a.compact){q.fillStyle='#061322';q.beginPath();q.arc(x,y+3,7,0,Math.PI*2);q.fill();q.fillStyle=tint;q.beginPath();q.arc(x,y+3,4.4,0,Math.PI*2);q.fill();q.strokeStyle='#fff6df';q.lineWidth=1;q.stroke();continue}
+   q.fillStyle='#061322f0';q.beginPath();q.roundRect(x-w/2-2,y-2,w+4,big?11:8,4);q.fill();q.strokeStyle=tint;q.lineWidth=.85;q.stroke()
    if(ratio>0){const grad=q.createLinearGradient(0,y,0,y+6);grad.addColorStop(0,a.friendly?'#c3fff4':'#ffc2ad');grad.addColorStop(1,tint)
     q.fillStyle=grad;q.beginPath();q.roundRect(x-w/2,y,w*ratio,big?7:4,2);q.fill()}
    if(a.guard>0){q.fillStyle='#1f2c3a';q.fillRect(x-w/2,y-6,w,3);q.fillStyle='#ffdc8d';q.fillRect(x-w/2,y-6,w*a.guard/a.guardMax,3)}
    if(big){
     q.font='800 13px system-ui';q.lineWidth=3;q.strokeStyle='#071420';q.fillStyle='#fff6dc';q.strokeText(String(Math.round(hp)),x,y+19);q.fillText(String(Math.round(hp)),x,y+19)
-    if(a.hero){q.fillStyle='#facd72';q.beginPath();q.moveTo(x-w/2-10,y+3);q.lineTo(x-w/2-5,y-2);q.lineTo(x-w/2,y+3);q.lineTo(x-w/2-5,y+8);q.closePath();q.fill()}
+    if(a.hero){q.fillStyle='#facd72';q.beginPath();q.moveTo(x-w/2-10,y+3);q.lineTo(x-w/2-5,y-2);q.lineTo(x-w/2,y+3);q.lineTo(x-w/2-5,y+8);q.closePath();q.fill()
+     if(a.label){q.font='800 13px system-ui';q.lineWidth=3.5;q.strokeStyle='#071420';q.fillStyle='#fff3c9';q.strokeText(a.label,x,y+32);q.fillText(a.label,x,y+32)}
+    }
    }
   }
-  q.restore()
+  q.restore();return rows
  }
  return {layout,render}
 })()

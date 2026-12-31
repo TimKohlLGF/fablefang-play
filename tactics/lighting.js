@@ -60,16 +60,16 @@ const BattleLight=(()=>{
     float rim=pow(1.0-max(0.0,n.z),2.7);
     float noise=grain(local*0.26);
     float micro=grain(local*1.35);
-    float rough=mix(13.0,46.0,metal);
+    float rough=mix(14.0,40.0,metal);
     float spec=pow(max(0.0,dot(n,h)),rough)*(0.055+metal*0.54)*(0.82+0.36*noise);
     float secondary=pow(max(0.0,dot(n,h2)),24.0)*metal*0.15;
     float cloth=sin(local.x*2.7)*sin(local.y*2.9)*0.024*(1.0-metal);
-    float textureFactor=0.93+noise*.11+micro*.07+cloth;
+    float textureFactor=0.88+noise*.16+micro*.10+cloth;
     vec3 albedo=pow(color,vec3(2.0))*textureFactor;
     float occlusion=0.70+0.30*clamp((-pos.y+29.0)/87.0,0.0,1.0);
-    vec3 lights=vec3(0.34,0.39,0.48)+vec3(1.02,0.91,0.78)*diffuse+vec3(0.22,0.34,0.46)*bounce;
+    vec3 lights=vec3(0.39,0.43,0.51)+vec3(1.08,0.96,0.80)*diffuse+vec3(0.31,0.42,0.53)*bounce;
     vec3 sheen=vec3(1.0,0.93,0.76)*spec*mix(vec3(1.0),albedo+0.24,metal)+vec3(0.55,0.82,1.0)*secondary;
-    vec3 outColor=sqrt(clamp(albedo*lights*occlusion+sheen+vec3(0.18,0.31,0.43)*rim*0.11,0.0,1.0));
+    vec3 outColor=sqrt(clamp(albedo*lights*occlusion+sheen+vec3(0.23,0.43,0.58)*rim*0.17,0.0,1.0));
     gl_FragColor=vec4(outColor,1.0);
    }`)
    program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
@@ -89,7 +89,7 @@ const BattleLight=(()=>{
   return .11
  }
  function paint(q,faces){
-  if(!init())return false
+  if(!init()||gl.isContextLost())return false
   try{
    let len=0
    function vertex(v,n,col,m){

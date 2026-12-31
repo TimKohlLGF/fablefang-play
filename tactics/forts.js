@@ -22,6 +22,7 @@ const ArenaFort=(()=>{
    const hue='rgb('+[16,8,0].map(b=>Math.min(255,Math.round(((col>>b)&255)*light))).join(',')+')'
    faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,hue,col,normal])
   }
+  function cloth(points,col){const p=points.map(v=>project(...v));face(p,col);face(p.slice().reverse(),col)}
   function block(x,h,z,w,height,d,col,bevel=.13,n=8){
    const rings=[[0,1],[Math.min(2,height*.25),1],[height-Math.min(2,height*.25),1],[height,1-bevel]].map(([dy,r])=>Array.from({length:n},(_,i)=>{
     const a=2*Math.PI*(i+.5)/n;return project(x+w*r*Math.cos(a),h+dy,z+d*r*Math.sin(a))
@@ -67,6 +68,8 @@ const ArenaFort=(()=>{
    // Recessed arch + illuminated interior and brass keystone.
    block(x,12,z+d-.2,5,12,2.2,deep,.03,4)
    block(x,13,z+d+1.4,3.4,9,1.3,0x26303b,.05,4)
+   for(let j=-1;j<=1;j++)block(x+j*2.15,13,z+d+2.6,.65,8.5,.7,0x705038,.04,4)
+   block(x,16,z+d+3.1,3.8,1.1,.7,gold,.12,4)
    block(x,22,z+d+1.2,5.2,4,1.8,gold,.19,8)
    block(x,29,z+d+.2,6.8,5,1.8,team,.13,4)
    block(x,30,z+d+2,2.6,4,2,gold,.4,4)
@@ -90,10 +93,15 @@ const ArenaFort=(()=>{
     for(const side of [-1,1]){
      const x=side*(king?21:14)
      block(x,12,10,3.5,31,3.5,0x764d2d,.08,6)
-     spire(x,king?49:42,0,king?7:5,13,0x8c6339,6)
+     spire(x,king?49:42,0,king?8:6,king?20:17,enemy?0x9b4838:0x477f83,8)
+     block(x,king?68:58,0,1.1,4,1.1,gold,.6,6)
      for(let j=0;j<3;j++){block(x+side*3,15+j*9,13,3.6,6,2.3,0x71854c,.50,6)}
     }
-    block(0,cap,-4,w,5,w*.66,0x8d683d,.12,8);spire(0,cap+4,-4,w*.72,12,0xd4a552,8);break
+    block(0,cap,-4,w,5,w*.66,0x8d683d,.12,8)
+    spire(0,cap+4,-4,w*.72,king?24:19,enemy?0xb45639:0x568b8b,8)
+    block(0,cap+(king?27:22),-4,2.2,4,2.2,gold,.4,6)
+    if(king){block(0,cap+30,-4,.8,10,.8,gold,.1,6);cloth([[0,cap+39,-4],[16,cap+35,-4],[0,cap+31,-4]],team)}
+    break
    case 1: // Frostbank: translucent-looking jagged blue crystalline fins.
     for(const side of [-1,1]){
      const x=side*(king?27:18)
@@ -141,8 +149,10 @@ const ArenaFort=(()=>{
    block(x,25,12,5,5,5,rim,.16,4)
    block(x,26,12,2,18,2,deep,.05,6)
    block(x,43,12,3,3,3,gold,.22,6)
-   block(x,28,14,5,10,1.1,team,.04,4)
-   block(x,32,15.2,2,4,1,bright,.12,4)
+   // Long swallowtail heraldic banner with inset gold embroidery.
+   cloth([[x-5,41,14.4],[x+5,41,14.4],[x+5,26,16.9],[x,30,17.8],[x-5,26,16.9]],team)
+   cloth([[x-1,39,14.9],[x+1,39,14.9],[x+1,31,17.7],[x-1,31,17.7]],gold)
+   cloth([[x-3,36,15.9],[x+3,36,15.9],[x,32.5,17.7]],bright)
   }
   q.save();q.translate(0,size*.29);q.scale(size/86,size/86)
   if(typeof BattleLight!=='undefined'&&BattleLight.paint(q,faces)){q.restore();return}

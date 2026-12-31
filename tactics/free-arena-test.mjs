@@ -30,8 +30,14 @@ for(let r=0;r<6;r++){
  const id=T.hand(game,0).find(id=>T.roster[id].type==='troop')
  if(id)assert.equal(T.castNow(game,{round:1,cards:[{id,x:3.327,y:4.19}]}),null)
  const copy=JSON.parse(JSON.stringify(game))
+ const checkVisibility=()=>{
+  const expected=game.units.filter(u=>u.hp>0&&u.type==='troop').map(u=>u.uid).sort((a,b)=>a-b)
+  for(const side of [0,1])assert.deepEqual(T.view(game,side).units.filter(u=>u.hp>0&&u.type==='troop').map(u=>u.uid).sort((a,b)=>a-b),expected)
+ }
+ checkVisibility()
  for(let i=0;i<720&&game.state==='playing';i++){
   T.pulse(game);T.pulse(copy)
+  if(i%20===0)checkVisibility()
   assert.deepEqual(game.events,copy.events)
   for(const e of game.events){
    if(e.type==='attack')attacks++
