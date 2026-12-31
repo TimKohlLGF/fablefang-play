@@ -4,6 +4,13 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const T=Tactics,C=T.roster
  const languages=['en-US','de-DE','fr-FR','zh-CN']
  const strings={
+ points:['Points','Punkte','Points','积分'],
+ byCard:['Card statistics','Kartenstatistik','Statistiques des cartes','卡牌统计'],
+ pointsRule:['10 points per missing enemy tower HP, 100 per crown and 300 for the keep. Points measure damage. Crowns and the keep decide the match. The free scout can attack without a card play.','10 Punkte pro fehlendem gegnerischen Turm-LP, 100 pro Krone und 300 für die Burg. Kronen und Burg entscheiden. Der kostenlose Späher greift ohne Karteneinsatz an.','10 points par PV manquant aux tours adverses, 100 par couronne et 300 pour le donjon. Les couronnes et le donjon décident du match. L’éclaireur gratuit attaque sans jouer de carte.','敌方塔每损失一点生命得10分，每顶皇冠100分，主堡300分。胜负由皇冠和主堡决定。初始侦察兵无需出牌即可攻击。'],
+ slots:['Deck','Deck','Deck','卡组'],
+ daily:['Daily mirror duel','Tägliches Spiegelduell','Défi miroir du jour','每日镜像挑战'],
+ dailyRule:['Same eight cards for both teams. A new matchup every day at 00:00 UTC. Your saved deck stays unchanged.','Beide Seiten haben die gleichen acht Karten. Täglich um 00:00 UTC wechselt das Deck. Dein Deck bleibt unverändert.','Les deux équipes ont les mêmes huit cartes. Nouveau deck chaque jour à 00 h UTC. Votre deck reste intact.','双方使用相同的八张卡。每天协调世界时零点更新，不影响已保存的卡组。'],
+
  riverOpen:['Both sides start with Voss on the field. This scout costs no aether and is separate from the eight cards in your deck.','Beide Seiten beginnen mit Voss. Dieser Späher kostet keinen Äther und zählt nicht zu deinen acht Deckkarten.','Les deux camps commencent avec Voss. Cet éclaireur gratuit ne compte pas parmi les huit cartes du deck.','双方开局各有一个免费的沃斯，不占用八张卡牌的名额。'],
  riverNext:['Next level','Nächstes Level','Niveau suivant','下一关'],
  levels:['Levels','Level','Niveaux','关卡'],
@@ -136,6 +143,20 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
 .riverGuide summary{cursor:pointer;color:#ffe1a4}
 .riverGuide p{margin:10px 0}
 .starResult{font:800 20px Georgia;text-align:center;color:#ffdc87}
+section.battle.rush .status.points{display:flex;justify-content:center;align-items:center;background:linear-gradient(100deg,#123d66,#0b1528 48%,#501924);border:1px solid #f3c677;border-radius:12px;box-shadow:0 3px 0 #090f20,0 6px 12px #080f265c,inset 0 2px 3px #ffd79533;overflow:visible;padding:3px 8px;gap:6px;max-width:48%}
+section.battle.rush .status.points b{position:relative;display:grid;min-width:32px;gap:1px;text-align:center;line-height:1;font-size:17px;font-weight:900;text-shadow:0 2px 2px #030816;font-variant-numeric:tabular-nums}
+section.battle.rush .status.points b small{font-size:11px;color:#ffdc91;opacity:1}
+section.battle.rush .status.points em{display:block;font:800 9px system-ui;letter-spacing:0;text-transform:uppercase}
+.points b i{position:absolute;top:104%;left:0;right:0;font:900 14px system-ui;color:#fff4af;animation:scoreUp .95s ease-out forwards}
+@keyframes scoreUp{0%{transform:translateY(12px);opacity:0}20%{opacity:1}100%{opacity:0;transform:translateY(0)}}
+section.battle.rush.stopped .status.points{align-self:center;max-width:100%;width:100%;gap:22px}
+.performance{display:grid;grid-template-columns:1fr 22% 22%;gap:5px;align-items:center;text-align:center;font-size:13px;margin:9px auto}
+.performance span,.performance h3{display:flex;gap:7px;align-items:center;text-align:left;margin:0}
+.performance canvas{width:32px;height:32px;border-radius:7px;border:1px solid #edc376}
+.performance small{font-size:11px}
+.slotPicker{display:flex;align-items:center;gap:10px}
+.slotPicker select{flex:1;min-width:0;width:68%;font-size:13px}
+.mean{color:#ebc0ff;font-size:13px;font-weight:800}
  `;root.append(polish)
  host.lang=languages[lang];document.body.append(host)
  try{if(typeof dlg!=='undefined'&&dlg.open)dlg.close()}catch{}
@@ -298,12 +319,12 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
   function animate(now){if(closed||!stage.isConnected)return;if(now-last>=33){render(now);last=now}if(!reduced())frame=requestAnimationFrame(animate)}
   render(from);if(!reduced())frame=requestAnimationFrame(animate)
  }
- function deckEditor(d){draft=d;reset('deck');controls();el('h1',tr('deck'));const count=el('p','');const nav=el('nav');T.decks.forEach((v,i)=>btn(tr('preset')+' '+(i+1),()=>deckEditor(v.slice()),nav))
+ function deckEditor(d){draft=d;reset('deck');controls();el('h1',tr('deck'));const count=el('p','');const mean=slotPicker();const nav=el('nav');T.decks.forEach((v,i)=>btn(tr('preset')+' '+(i+1),()=>deckEditor(v.slice()),nav))
  const detail=el('div','');detail.className='info';detail.setAttribute('role','status')
  const preview=btn('previewCard',()=>inspectCard(inspected),section);preview.disabled=true
  const grid=el('div');grid.className='rack'
- const save=btn('save',()=>{saved=draft.slice();store('deck',JSON.stringify(saved));if(fromRush){fromRush=false;rushIntro()}else menu()},section,'gold')
- function refresh(){count.textContent=tr('choose8')+' '+draft.length+'/8';save.disabled=!T.validDeck(draft)}
+ const save=btn('save',()=>{saved=draft.slice();bank[slot]=saved.slice();store('slots',JSON.stringify({active:slot,decks:bank}));store('deck',JSON.stringify(saved));if(fromRush){fromRush=false;rushIntro()}else menu()},section,'gold')
+ function refresh(){mean.textContent='Ø '+(draft.reduce((a,id)=>a+C[id].cost,0)/Math.max(1,draft.length)).toFixed(1)+' '+tr('mana');count.textContent=tr('choose8')+' '+draft.length+'/8';save.disabled=!T.validDeck(draft)}
  for(const c of C.slice(1)){
   const card=tile(c,grid,()=>{
    const i=draft.indexOf(c.id);let reason=''
@@ -329,7 +350,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
  function schedule(){clearTimeout(poll);if(!client||closed||game?.state==='finished'||(!waiting&&!game))return;poll=setTimeout(async()=>{if(busy){schedule();return}try{receive(await client.request('duel'))}catch{msg=tr('connection');if(screen==='battle')paint();else onlineMenu();schedule()}},1400)}
  let suppressClick=false,timer=0,deadline=0,paused=false,left=2000,drag=null
  // Same real-time rules and decks everywhere. The old story save is independent.
- let tour=false,stageNo=0,fromRush=false
+ let tour=false,stageNo=0,fromRush=false,day=0
  const medals=Array(48).fill(0)
  try{
   const v=JSON.parse(localStorage.getItem('ff.tactics.riverStars')||'[]')
@@ -340,18 +361,18 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
  function guide(){
   const rules=el('details');rules.className='riverGuide'
   el('summary',tr('rules'),rules)
-  el('p',tr('rushInfo'),rules);el('p',tr('riverOpen'),rules);el('p',tr('riverRule'),rules);el('p',tr('riverStars'),rules)
+  el('p',tr('rushInfo'),rules);el('p',tr('riverOpen'),rules);el('p',tr('riverRule'),rules);el('p',tr('pointsRule'),rules);el('p',tr('riverStars'),rules)
   return rules
  }
  function rushIntro(){
-  reset('rushIntro');section.className='riverLobby';controls()
+  reset('rushIntro');day=Math.floor(Date.now()/86400000);if(variant===3)region=Math.floor((day%48)/8);section.className='riverLobby';controls()
   const hero=el('div');hero.className='riverVista'
   realmArt(region,hero)
   const title=el('div','',hero)
   el('small','FABLEFANG   /   RIVER RUSH',title)
   const face=el('canvas','',hero);face.width=face.height=240
   face.style.cssText='position:absolute;width:auto;height:97%;bottom:0;right:-4%;max-width:46%;object-fit:contain;filter:drop-shadow(0 6px 6px #0009)'
-  const lead=tour?levelDeck(stageNo)[0]:saved.find(i=>C[i].hero)||saved.find(i=>C[i].type==='troop')||1
+  const lead=variant===3?levelDeck(day%48)[0]:tour?levelDeck(stageNo)[0]:saved.find(i=>C[i].hero)||saved.find(i=>C[i].type==='troop')||1
   const ctx=face.getContext('2d');ctx.translate(120,165)
   let lastPose=-100
   function pose(t){
@@ -366,9 +387,9 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
   const campaign=btn('levels',()=>{tour=true;variant=0;stageNo=region*8+stageNo%8;rushIntro()},tabs,tour?'on':'')
   campaign.dataset.tour='true'
   el('small','  '+medals.reduce((a,b)=>a+b,0)+'/144 ★',campaign)
-  chooseArena(section)
+  if(variant!==3)chooseArena(section)
   const mode=el('select');mode.setAttribute('aria-label',tr('mode'))
-  for(const key of ['rush','flux','draftRush'])mode.add(new Option(tr(key),mode.length))
+  for(const key of ['rush','flux','draftRush','daily'])mode.add(new Option(tr(key),mode.length))
   mode.selectedIndex=variant;mode.onchange=()=>{variant=mode.selectedIndex;rushIntro()}
   if(tour){
    mode.remove()
@@ -380,8 +401,8 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
     el('small','★'.repeat(medals[n])+'☆'.repeat(3-medals[n]),b)
    }
    el('p',tr('riverStars'))
-  }else if(variant)el('p',tr(variant===1?'fluxInfo':'draftInfo'))
-  const enemy=tour?levelDeck(stageNo):T.decks[(region+1)%6]
+  }else if(variant)el('p',tr(variant===1?'fluxInfo':variant===3?'dailyRule':'draftInfo'))
+  const enemy=variant===3?levelDeck(day%48):tour?levelDeck(stageNo):T.decks[(region+1)%6]
   if(variant!==2){
    const label=el('div',tour?levelLabel():tr('duskward'));label.className='rivalTitle'
    el('span',tr('duskward')+'  ·  '+name(enemy[0]),label).hidden=!tour
@@ -392,7 +413,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
    }
   }
   btn('begin',startRush,section,'gold')
-  btn('deck',()=>{fromRush=true;deckEditor(saved.slice())})
+  if(variant!==3)btn('deck',()=>{fromRush=true;deckEditor(saved.slice())})
   const help=guide()
   if(entry==='riverHelp'){help.open=true;entry='rush';requestAnimationFrame(()=>help.scrollIntoView({block:'nearest'}))}
  }
@@ -433,9 +454,74 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
   }else{power={uid:hero.uid};instant()}
  }
  let recording=null,replaying=false,cursor=0,stats=null
+ // Points are the current structural damage plus objectives, never a second win condition.
+ const points=(g,side)=>{
+  const keep=g.units.some(u=>u.type==='tower'&&u.king&&u.side!==side&&u.hp>0)
+  const hp=g.units.reduce((n,u)=>n+(u.type==='tower'&&u.side!==side?Math.max(0,u.hp):0),0)
+  return (60-hp)*10+g.crowns[side]*100+(keep?0:300)
+ }
+ function updateScore(g){
+  const panel=section.querySelector('.status')
+  if(!panel||!g.rush)return
+  const values=[points(g,0),points(g,1)]
+  const stamp=values.join('/')+':'+g.crowns.join('/')
+  if(stamp===panel.dataset.score)return
+  panel.dataset.score=stamp
+  panel.setAttribute('aria-label',tr('points')+' · '+tr('sunward')+' '+values[0]+' · '+tr('duskward')+' '+values[1])
+  panel.querySelectorAll('b').forEach((b,i)=>{
+   const prev=Number(b.dataset.value||0)
+   b.dataset.value=values[i]
+   b.replaceChildren()
+   el('span',String(values[i]),b)
+   el('small','♛ '+g.crowns[i],b)
+   if(values[i]>prev&&!reduced()&&g.state==='playing'){
+    const pop=el('i','+'+(values[i]-prev),b)
+    pop.onanimationend=()=>pop.remove()
+   }
+  })
+ }
+ function gameBreakdown(){
+  const statsView=el('details');statsView.className='riverGuide breakdown'
+  el('summary',tr('byCard'),statsView)
+  el('p',tr('pointsRule'),statsView)
+  for(const side of [0,1]){
+   const group=el('div','',statsView);group.className='performance'
+   el('h3',tr(side?'duskward':'sunward'),group)
+   el('small',tr('playedRush'),group);el('small',tr('strikeRush'),group)
+   for(const [id,value] of [...stats.byCard[side]].sort((a,b)=>b[1].attacks-a[1].attacks||a[0]-b[0])){
+    const line=el('span',name(id),group);line.prepend(art(C[id]))
+    el('b',String(value.plays),group);el('b',String(value.attacks),group)
+   }
+  }
+ }
+ let slot=0
+ const bank=Array(12).fill(null)
+ try{
+  const cache=JSON.parse(localStorage.getItem('ff.tactics.slots')||'{}')
+  bank.forEach((v,i)=>{if(T.validDeck(cache.decks?.[i]))bank[i]=cache.decks[i]})
+  if(Number.isInteger(cache.active)&&bank[cache.active])slot=cache.active
+ }catch{}
+ if(!bank[slot])bank[slot]=saved.slice()
+ function slotPicker(){
+  const row=el('div');row.className='slotPicker'
+  const picker=el('select','',row);picker.setAttribute('aria-label',tr('slots'))
+  bank.forEach((deck,i)=>picker.add(new Option(tr('slots')+' '+(i+1)+' · '+(deck?name(deck.find(id=>C[id].hero)||deck[0]):'—'),i)))
+  picker.value=slot
+  picker.onchange=()=>{
+   slot=Number(picker.value)
+   if(bank[slot])deckEditor(bank[slot].slice())
+  }
+  const mean=el('span','',row);mean.className='mean'
+  return mean
+ }
  function recordStats(previous,g){
   if(!stats||!previous||!g.rush)return
   for(const ev of g.events){
+   if(C[ev.id]&&['attack','deploy','spell'].includes(ev.type)){
+    const map=stats.byCard[ev.side],v=map.get(ev.id)||{plays:0,attacks:0}
+    if(ev.type==='attack')v.attacks++;else v.plays++
+    map.set(ev.id,v)
+   }
    if(ev.type==='attack')stats.strikes[ev.side]++
    if(ev.type==='deploy'||ev.type==='spell')stats.cards[ev.side]++
   }
@@ -446,17 +532,19 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
  }
  function report(){
   const panel=el('div');panel.className='rushReport'
-  for(const [key,pair] of [['playedRush',stats.cards],['strikeRush',stats.strikes],['damageRush',stats.damage]]){
+  for(const [key,pair] of [['playedRush',stats.cards],['strikeRush',stats.strikes],['damageRush',stats.damage],['points',[points(game,0),points(game,1)]]]){
    const line=el('div','',panel)
    el('strong',String(pair[0]),line);el('span',tr(key),line);el('strong',String(pair[1]),line)
    const meter=el('i','',line)
    meter.style.setProperty('--share',(pair[0]+pair[1]?100*pair[0]/(pair[0]+pair[1]):50)+'%')
   }
+  gameBreakdown()
   btn('watchRush',()=>launchRush(true))
  }
  function startRush(){
   level=null;const pick=variant===2?Math.floor(Math.random()*T.decks.length):region
-  local=T.make(variant===2?T.decks[pick]:saved,tour?levelDeck(stageNo):T.decks[(pick+1)%6],region,tour?(13007+stageNo*8191):Date.now()>>>0);T.openRush(local)
+  local=variant===3?T.make(levelDeck(day%48),levelDeck(day%48),region,day):T.make(variant===2?T.decks[pick]:saved,tour?levelDeck(stageNo):T.decks[(pick+1)%6],region,tour?(13007+stageNo*8191):Date.now()>>>0);T.openRush(local)
+  if(variant===3)local.players[1].deck=local.players[0].deck.slice()
   if(variant===1){local.flux=true;for(const player of local.players)player.mana=10}
   recording={initial:JSON.stringify(local),actions:[]}
   launchRush(false)
@@ -464,7 +552,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
  function launchRush(watch){
   buffered=null;replaying=watch;cursor=0
   if(watch)local=JSON.parse(recording.initial)
-  stats={cards:[0,0],strikes:[0,0],damage:[0,0]}
+  stats={byCard:[new Map(),new Map()],cards:[0,0],strikes:[0,0],damage:[0,0]}
   orders=[];power=null;selected=0;msg='';drag=null;targetMode='';firstTarget=null
   actors.clear();scene=null;pausedAt=0;offset=0;previousFrame=0;game=null;lastEvents='';paused=false;deadline=performance.now()+2000;setGame(T.view(local,0))
   clearInterval(timer);timer=setInterval(tick,25)
@@ -518,8 +606,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
     section.querySelector('.row span').textContent=tr('mana')+' '+p.mana+'/10'
     section.querySelectorAll('.rack button').forEach((b,i)=>{if(i<4)b.classList.toggle('poor',C[p.hand[i]].cost>p.mana)})
    }
-   const scores=section.querySelectorAll('.status b')
-   scores[0].textContent=tr('sunward')+'  '+next.crowns[0];scores[1].textContent=next.crowns[1]+'  '+tr('duskward')
+   updateScore(next)
    section.querySelector('nav').children[1].disabled=replaying||p.heroUsed||!next.units.some(u=>u.side===0&&C[u.id]?.hero)
    if(buffered&&boundary){
     let card=buffered;buffered=null
@@ -549,7 +636,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
    const rack=section.querySelector('.rack');if(order.cards.length){rack.replaceChildren();renderRack(rack)}
    const p=next.players[0];section.querySelector('.row span').textContent=tr('mana')+' '+p.mana+'/10'
    const meter=section.querySelector('.meter i');if(meter)meter.style.width=p.mana*10+'%'
-   const scores=section.querySelectorAll('.status b');scores[0].textContent=tr('sunward')+'  '+next.crowns[0];scores[1].textContent=next.crowns[1]+'  '+tr('duskward')
+   updateScore(next)
    const powerButton=section.querySelector('nav').children[1];powerButton.disabled=replaying||p.heroUsed||!next.units.some(u=>u.side===0&&C[u.id]?.hero)
    selectInPlace()
   }
@@ -808,7 +895,11 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
   // The magical trench and gate lights animate independently from terrain.
   if(game.free)AetherRift.current(q,game.region,stamp*.001,!reduced(),visualQuality)
   // The decorative rift and relic remain behind all fighters at every quality.
-  if(game.free)AetherRift.draw(q,game.region,stamp*.001,!reduced(),visualQuality)
+  if(game.free){
+   const phase=game.round>30?2:game.flux||game.round>=21?1:0
+   if(phase)AetherRift.lightField(q,game.region,reduced()?0:stamp*.001,phase)
+   AetherRift.draw(q,game.region,stamp*.001,!reduced(),visualQuality,phase)
+  }
   if(game.free&&!reduced()){groundMarks=groundMarks.filter(m=>stamp<m.start+m.life);BattleFX.ground(q,groundMarks,stamp,game.region)}
   if(selected&&C[selected]?.type!=='spell'){
    if(game.free){
@@ -1405,7 +1496,7 @@ section.riverLobby{background:radial-gradient(ellipse at 40% 14%,#244f62,#0e2035
   if(!game)return;reset('battle');controls(true);if(game.rush){section.classList.add('rush');if(paused||game.state==='finished')section.classList.add('stopped');section.querySelector('header span').textContent=(tour?'#'+(stageNo+1):tr('rush'))+' · '+Math.max(0,Math.ceil(((game.round>30?36:30)-game.round)*2+(paused?left:Math.max(0,deadline-performance.now()))/1000))+'s'}
   const score=el('div',tr(game.side===0?'sunward':'duskward')+' '+game.crowns[game.side]+'  ◈  '+game.crowns[1-game.side]+' '+tr(game.side===0?'duskward':'sunward')+' · '+T.regions[game.region][lang]);score.className='status'
   if(game.rush){
-   score.replaceChildren();el('b',tr('sunward')+'  '+game.crowns[0],score);el('em',T.regions[game.region][lang],score);el('b',game.crowns[1]+'  '+tr('duskward'),score)
+   score.classList.add('points');score.replaceChildren();el('b','',score);el('em',tr('points'),score);el('b','',score);updateScore(game)
   }
   const board=el('div');board.className='board';const cv=el('canvas','',board);cv.width=560;cv.height=880;cv.setAttribute('aria-label',tr('region'));cv.onclick=e=>chooseCell(cv,e)
   // Mobile Safari may suppress click after a small finger movement.

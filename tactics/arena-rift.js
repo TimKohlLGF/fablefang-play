@@ -277,7 +277,56 @@ const AetherRift=(()=>{
   shard(g,-22,-2,.54,-.27,p);shard(g,22,1,.61,.32,p)
   return {island:cv,crystal,p}
  }
- function draw(q,region,t=0,motion=true,quality=2){
+ // Split the gyroscope into far and near faces so the crystal occludes the rear arc.
+ function orbit(q,region,t,front,phase){
+  const [,rock,trim,gem,ice,gold]=palettes[region]||palettes[0]
+  const tilt=.32*Math.cos(t*.68),theta=t*(phase?1.12:.45)
+  const project=(a,r,h)=>{
+   const x=r*Math.cos(a),z=r*Math.sin(a),y=z*.38-h
+   return [280+x*Math.cos(tilt)-y*Math.sin(tilt),412+y*Math.cos(tilt)+x*Math.sin(tilt)]
+  }
+  q.save()
+  const n=16
+  for(let i=0;i<n;i++){
+   const a=theta+i*TAU/n,b=a+.345,mid=(a+b)*.5
+   if((Math.sin(mid)>0)!==front)continue
+   const x=project(a,52,1),y=project(b,52,1)
+   polygon(q,[x,y,project(b,52,-3),project(a,52,-3)],i%2?'#774829':'#503434','#16182b',.7)
+   polygon(q,[x,y,project(b,45,1),project(a,45,1)],Math.cos(mid)<-.25?'#fff1ad':gold,'#633f28',.65)
+   if(i%4===0){
+    const c=project(mid,49,3)
+    glow(q,...c,13,gem+'94')
+    polygon(q,[project(mid,49,12),project(mid-.094,51,3),project(mid,50,-5),project(mid+.094,51,3)],phase?'#fff3b0':ice,trim,1)
+   }
+  }
+  q.restore()
+ }
+ // The last twenty seconds change the battlefield lighting, not the hitboxes.
+ function lightField(q,region,t,phase){
+  const [, , ,magic]=palettes[region]||palettes[0]
+  q.save()
+  const sky=q.createLinearGradient(0,0,0,880)
+  sky.addColorStop(0,phase===2?'#d938493d':'#3e175245')
+  sky.addColorStop(.5,'#20165216');sky.addColorStop(1,'#142d7855')
+  q.fillStyle=sky;q.fillRect(0,0,560,880)
+  q.globalCompositeOperation='screen'
+  const color=phase===2?'#ff8d52':magic
+  for(const x of [25,535]){
+   for(const y of [106,316,564,774]){
+    const f=.5+.5*Math.sin(t*2.7+y)
+    glow(q,x,y-48,54+9*f,color+'85')
+    for(let i=0;i<5;i++){
+     const u=(i*.2+t*.46+y*.05)%1
+     q.globalAlpha=(1-u)*.74
+     ellipse(q,x+Math.sin(i+y+u*5)*11,y-42-u*49,1.8,2.4,'#fff6bb')
+    }
+    q.globalAlpha=1
+   }
+  }
+  q.save();q.translate(280,433);q.scale(1,.34);glow(q,0,0,283,color+'78');q.restore()
+  q.restore()
+ }
+ function draw(q,region,t=0,motion=true,quality=2,phase=0){
   if(!layers.has(region))layers.set(region,make(region))
   const {island,crystal,p}=layers.get(region),[, , ,magic,light]=p,x=280,y=440
   q.save();q.drawImage(island,x-92,y-88)
@@ -287,6 +336,7 @@ const AetherRift=(()=>{
   // Projected aether rings orbit the levitating core, cached geometry beneath.
   q.save();q.translate(x,y-20+bob);q.rotate(-.16);q.strokeStyle=magic+'9a';q.lineWidth=2;
   q.beginPath();q.ellipse(0,0,46,16,0,Math.PI*.9,Math.PI*1.9);q.stroke();q.restore();
+  orbit(q,region,motion?t:0,false,phase)
   q.drawImage(crystal,x-63,y-85+bob)
   // Rotating octagonal crystal. Project the crown and pavilion separately
   // and sort the faces by depth before shading each facet.
@@ -311,6 +361,7 @@ const AetherRift=(()=>{
   }
   glow(q,x,coreY-41,15,light+'c7')
   q.save();q.translate(x,y-20+bob);q.rotate(-.16);q.strokeStyle=light+'ac';q.lineWidth=1.25;q.beginPath();q.ellipse(0,0,46,16,0,-.08,Math.PI*.93);q.stroke();q.restore();
+  orbit(q,region,motion?t:0,true,phase)
   // A low-cost dynamic soft halo, two tiny orbiters, and a glint on the tip.
   if(motion){
    const count=quality===0?3:quality===1?6:9
@@ -322,6 +373,6 @@ const AetherRift=(()=>{
   }
   q.restore()
  }
- return {banks,crossings,current,court,draw}
+ return {banks,crossings,current,court,draw,lightField}
 })()
 

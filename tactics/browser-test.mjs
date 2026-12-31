@@ -55,6 +55,9 @@ try{
  await page.locator('.map button:enabled').first().click();await page.getByRole('heading',{name:'The broken seal'}).waitFor();await page.screenshot({path:'tactics-story-'+process.argv[2]+'.png'});await page.getByRole('combobox').selectOption('1');await page.getByRole('heading',{name:'Das gebrochene Siegel'}).waitFor();await page.getByRole('combobox').selectOption('2');await page.getByRole('heading',{name:'Le sceau brisé'}).waitFor();await page.getByRole('combobox').selectOption('3');await page.getByRole('heading',{name:'破碎封印'}).waitFor();await page.getByRole('combobox').selectOption('0');await page.getByRole('button',{name:'Back',exact:true}).first().click();await page.getByRole('button',{name:'Back',exact:true}).first().click()
  await page.getByRole('button',{name:'Build deck',exact:true}).click()
  assert.equal(await page.locator('.rack button').count(),67)
+ assert.equal(await page.locator('.slotPicker option').count(),12)
+ await page.locator('.slotPicker select').selectOption('11')
+ assert.equal(await page.locator('.slotPicker select').inputValue(),'11')
  const matches=await page.evaluate(()=>{
   const root=document.querySelector('#ffTacticsHost').shadowRoot
   const troops=Tactics.roster.filter(c=>c?.type==='troop')
@@ -301,6 +304,11 @@ try{
  const report=page.locator('.rushReport')
  await report.waitFor({timeout:18000})
  const firstReport=await report.innerText()
+ const totals=await page.locator('.status.points b').evaluateAll(nodes=>nodes.map(b=>Number(b.dataset.value)))
+ assert.equal(totals.length,2)
+ assert.deepEqual((await report.locator('div').last().locator('strong').allTextContents()).map(Number),totals)
+ assert(await page.locator('.performance canvas').count()>0)
+ await page.screenshot({path:'tactics-results-'+process.argv[2]+'.png'})
  assert.equal(await report.locator('strong').first().innerText(),'1')
  await page.getByRole('button',{name:'Watch replay',exact:true}).click()
  await page.locator('.rush .rack').waitFor()
@@ -361,6 +369,22 @@ try{
  await page.screenshot({path:'tactics-two-armies-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
  // Integrated game must boot and expose the same new route.
+ // Mirror duel uses the real opening hand and the same deterministic opponent.
+ await page.goto(url)
+ await page.getByRole('button',{name:'River rush',exact:true}).click()
+ await page.locator('.riverLobby > select').selectOption('3')
+ await page.evaluate(()=>{
+  const view=Tactics.view
+  Tactics.view=(g,...args)=>{
+   if(g.rush&&!window.opening)window.opening=g.players.map(p=>p.deck.slice())
+   return view(g,...args)
+  }
+ })
+ await page.getByRole('button',{name:'Begin battle',exact:true}).click()
+ await page.locator('.rush .board canvas').waitFor()
+ const hands=await page.evaluate(()=>window.opening)
+ assert.deepEqual(hands[0],hands[1])
+ assert.equal(hands[0].length,8)
  // Isolate progression persistence from the AI. End level 1 with the enemy
  // keep down and a single intact friendly side tower, then reload the client.
  await page.goto(url)
@@ -377,6 +401,7 @@ try{
  await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await page.locator('.starResult').waitFor({timeout:8000})
  assert.match(await page.locator('.starResult').innerText(),/★★☆/)
+ assert.equal(await page.locator('.status.points b').first().getAttribute('data-value'),'580')
  await page.getByRole('button',{name:'Next level',exact:true}).click()
  assert.equal(await page.locator('[data-level="2"]').getAttribute('aria-pressed'),'true')
  await page.reload()
