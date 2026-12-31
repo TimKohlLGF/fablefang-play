@@ -361,6 +361,29 @@ try{
  await page.screenshot({path:'tactics-two-armies-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
  // Integrated game must boot and expose the same new route.
+ // Isolate progression persistence from the AI. End level 1 with the enemy
+ // keep down and a single intact friendly side tower, then reload the client.
+ await page.goto(url)
+ await page.getByRole('button',{name:'River rush',exact:true}).click()
+ await page.locator('[data-tour]').click()
+ await page.evaluate(()=>{
+  const pulse=Tactics.pulse
+  Tactics.pulse=g=>{
+   g.units=g.units.filter(u=>u.type!=='tower'||(u.side? !u.king : u.king||u.lane!=='left'))
+   Tactics.pulse=pulse
+   pulse(g)
+  }
+ })
+ await page.getByRole('button',{name:'Begin battle',exact:true}).click()
+ await page.locator('.starResult').waitFor({timeout:8000})
+ assert.match(await page.locator('.starResult').innerText(),/★★☆/)
+ await page.getByRole('button',{name:'Next level',exact:true}).click()
+ assert.equal(await page.locator('[data-level="2"]').getAttribute('aria-pressed'),'true')
+ await page.reload()
+ await page.getByRole('button',{name:'River rush',exact:true}).click()
+ await page.locator('[data-tour]').click()
+ assert.match(await page.locator('[data-level="1"]').innerText(),/★★☆/)
+ assert.deepEqual(failures,[])
  if(!process.env.FF_STANDALONE_ONLY){
  await page.emulateMedia({reducedMotion:'reduce'})
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
