@@ -8,7 +8,7 @@
  const renderY=u=>enabled()?(u.prevY??y(u))*(1-mix)+y(u)*mix:y(u)
  const bounds={minX:205,maxX:1330,minY:145,maxY:820}
  const deployLimits={minX:235,maxX:725,minY:155,maxY:809}
- let pending=null,mark=null,lastInput=null
+ let pending=null,mark=null,lastInput=null,dialogue=null
  const point=e=>{const r=cv.getBoundingClientRect();return {x:1440-(e.clientY-r.top)*1290/r.height,y:482+((e.clientX-r.left)*900/r.width-450)/K}}
  const valid=p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=deployLimits.minX&&p.x<=deployLimits.maxX&&p.y>=deployLimits.minY&&p.y<=deployLimits.maxY
  const center=l=>({x:768,y:ys[l],l})
@@ -123,7 +123,7 @@
   b.onpointerup=e=>{up(e);mark=null;$('#ghost').style.opacity=''}
   b.onpointercancel=b.onlostpointercapture=()=>{cancel();mark=null;$('#ghost').style.opacity=''}
  }
- const CSS=document.createElement('style');CSS.textContent='body.ffClassicFree .route{display:none!important}body.ffClassicFree #ghost{opacity:0!important}body.ffClassicFree #arena canvas{pointer-events:auto!important;touch-action:none!important}body.ffClassicFree .vs,body.ffClassicFree .vs *,body.ffClassicFree .talk,body.ffClassicFree .talk *{pointer-events:none!important}';document.head.append(CSS)
+ const CSS=document.createElement('style');CSS.textContent='body.ffClassicFree .route{display:none!important}body.ffClassicFree #ghost{opacity:0!important}body.ffClassicFree #hint{max-width:96%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body.ffClassicFree #arena canvas{pointer-events:auto!important;touch-action:none!important}body.ffClassicFree .vs,body.ffClassicFree .vs *,body.ffClassicFree .talk,body.ffClassicFree .talk *{pointer-events:none!important}';document.head.append(CSS)
  function background(q,n,w,h,t){
   document.body.classList.add('ffClassicFree')
   if(!window.ffClassicTerrain?.(q,n,0,0,w,h)){
@@ -139,8 +139,17 @@
   q.globalAlpha=good?.75:.40;const id=deck[selected];pose(q,id,1,xx-70,yy-105,140);q.restore()
  }
  function spellEffect(q,m){const p=m.point,xx=X(p.y),yy=Y(p.x),r=195*K,alpha=Math.max(0,1-m.t/1.85),col=['#cda2ff','#ff7321','#47e8ff'][m.type];q.save();q.globalAlpha=alpha*.3;q.fillStyle=col;q.beginPath();q.ellipse(xx,yy,r,r*.75,0,0,Math.PI*2);q.fill();q.globalAlpha=alpha;q.strokeStyle=col;q.lineWidth=5;q.stroke();q.restore()}
+ // Keep classic battle dialogue in the existing hint strip, never on top
+ // of either army. Other menus/tutorials and online presentation stay unchanged.
+ const oldTalk=talk
+ talk=function(enemy,text){
+  if(!enabled()||!$('#home').hidden)return oldTalk(enemy,text)
+  dialogue={text:String(text),until:performance.now()+3200};tone(enemy?150:520,.14,'square',.2,0,enemy?90:780);hint()
+ }
  function hint(){
   const el=$('#hint')
+  if(dialogue&&performance.now()<dialogue.until&&!aim&&(!notice||elapsed>=expiry)){el.textContent=dialogue.text;el.title=dialogue.text;return}
+  el.title=''
   if(aim)el.textContent=notice&&elapsed<expiry?notice:'Kies het gebied voor je spreuk'
   else if(!notice||elapsed>=expiry)el.textContent=stage>=0?el.textContent.replace(/op (?:het middelste pad|pad [123])/gi,'op het veld'):'Tik of sleep een kaart naar je eigen helft'
  }
@@ -152,7 +161,7 @@
   if(alphaBoss.get(n))q.drawImage(img,-size/2,-size,size,size);else act(u,size,walk)
  }
  const prevDraw=draw
- draw=function(t){document.body.classList.toggle('ffClassicFree',enabled()&&$('#home').hidden);prevDraw(t)}
+ draw=function(t){const battle=enabled()&&$('#home').hidden;document.body.classList.toggle('ffClassicFree',battle);if(!battle)dialogue=null;prevDraw(t)}
  window.ffClassicField={active:enabled,y,renderY,distance,push,step:stepUnit,background,preview,spellEffect,hint,boss}
  // Read-only diagnostics verify actual in-game objects and all 47 rendered poses.
  window.ffClassicField.inspect=()=>({units:units.map(u=>({id:u.id,x:u.x,y:y(u),l:u.l,side:u.side,walk:u.walk,h:u.h,hits:u.hits,age:u.age})),mana:mana.slice(),owners:owners.slice(),active,enabled:enabled(),lastInput,selected:deck[selected],cost:stats[deck[selected]]?.[1],over,dialog:dlg.open,artReady:!!art})
