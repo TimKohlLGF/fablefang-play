@@ -192,17 +192,22 @@ try{
  // island is strictly between the two traversable bridge openings.
  const riftQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=560;cv.height=880;const q=cv.getContext('2d')
-  const regions=new Set();let crossesBridge=false,opaque=0,animated=false
+  const regions=new Set(),canyons=new Set();let crossesBridge=false,opaque=0,animated=false,walkways=true,energyMoves=true,reducedStable=true
   for(let i=0;i<6;i++){
    q.clearRect(0,0,560,880);AetherRift.draw(q,i,0,false,2);const a=q.getImageData(0,0,560,880).data
    for(let y=350;y<500;y++)for(let x=0;x<560;x++){const alpha=a[(y*560+x)*4+3];if((Math.abs(x-120)<44||Math.abs(x-440)<44)&&alpha>5)crossesBridge=true;if(x>228&&x<332&&alpha>180)opaque++}
    const still=cv.toDataURL();regions.add(still)
    q.clearRect(0,0,560,880);AetherRift.draw(q,i,2,true,2);animated=animated||still!==cv.toDataURL()
+   q.clearRect(0,0,560,880);AetherRift.court(q,i);AetherRift.banks(q,i);AetherRift.crossings(q,i)
+   const canyon=cv.toDataURL();canyons.add(canyon)
+   for(const x of [120,440])for(const y of [400,440,480])walkways=walkways&&q.getImageData(x,y,1,1).data[3]>240
+   AetherRift.current(q,i,5,false,2);reducedStable=reducedStable&&canyon===cv.toDataURL()
+   AetherRift.current(q,i,5,true,2);energyMoves=energyMoves&&canyon!==cv.toDataURL()
   }
-  return {regions:regions.size,crossesBridge,opaque,animated}
+  return {regions:regions.size,canyons:canyons.size,crossesBridge,opaque,animated,walkways,energyMoves,reducedStable}
  })
- assert.equal(riftQA.regions,6);assert(!riftQA.crossesBridge&&riftQA.opaque>5000&&riftQA.animated,JSON.stringify(riftQA))
- console.log('Aether Rift: decorative island, two clear bridges, six variants',riftQA)
+ assert.equal(riftQA.regions,6);assert.equal(riftQA.canyons,6);assert(!riftQA.crossesBridge&&riftQA.opaque>5000&&riftQA.animated&&riftQA.walkways&&riftQA.energyMoves&&riftQA.reducedStable,JSON.stringify(riftQA))
+ console.log('Aether Rift: six illuminated canyons, two clear causeways, reduced motion and court scenery',riftQA)
  // The same mesh renderer used in battle, at a larger inspection scale.
  const showcase=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=720;cv.height=600;const q=cv.getContext('2d')

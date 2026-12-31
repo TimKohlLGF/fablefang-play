@@ -537,16 +537,13 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    }
   }
   }
+  // River Rush draws the original canyon; turn-based tactics retains its river.
+  if(!game.free){
   // Meandering banks follow the same invisible river boundary as the rules.
   const bank=(y,reverse=false)=>{const points=[0,75,120,190,255,325,385,440,510,560],wave=[0,5,0,-6,3,-4,5,0,-6,0];const curve=points.map((x,i)=>({x,y:y+wave[i]*(reverse?-1:1)}));if(reverse)curve.reverse();q.lineTo(curve[0].x,curve[0].y);for(let i=1;i<curve.length-1;i++){const a=curve[i],b=curve[i+1];q.quadraticCurveTo(a.x,a.y,(a.x+b.x)/2,(a.y+b.y)/2)}const end=curve.at(-1);q.lineTo(end.x,end.y)}
   const ribbon=(top,bottom)=>{q.beginPath();q.moveTo(0,top);bank(top);bank(bottom,true);q.closePath()}
   ribbon(392,488);q.fillStyle='#192e297c';q.fill()
-  ribbon(398,482);q.fillStyle=game.free?['#796749','#9dc6de','#4f3732','#42695c','#b28e59','#64538d'][game.region]:'#8c9275';q.fill()
-  if(game.free){
-   const depth=q.createLinearGradient(0,395,0,487)
-   depth.addColorStop(0,'#fff6dc70');depth.addColorStop(.11,'#172a38cd');depth.addColorStop(.20,'transparent');depth.addColorStop(.80,'transparent');depth.addColorStop(.91,'#172a38a0');depth.addColorStop(1,'#fff5ce60')
-   ribbon(395,485);q.fillStyle=depth;q.fill()
-  }
+  ribbon(398,482);q.fillStyle='#8c9275';q.fill()
   ribbon(403,477);const water=q.createLinearGradient(0,400,0,480);const [deep,bright]=[['#146375','#50e7cf'],['#355495','#b5fcff'],['#a51e13','#ffbd32'],['#17555b','#8cf195'],['#066480','#4ee5ef'],['#692595','#ff72ed']][game.region]
   water.addColorStop(0,'#163749');water.addColorStop(.12,deep);water.addColorStop(.31,deep);water.addColorStop(.53,bright);water.addColorStop(.72,deep);water.addColorStop(.89,deep);water.addColorStop(1,'#143644');q.fillStyle=water;q.fill()
   q.save();q.clip();for(let i=0;i<70;i++){const x=(i*127+27)%WW,y=406+(i*19)%66,len=12+i%27;q.strokeStyle=i%4?'#d8f6e425':'#091d3835';q.lineWidth=1+i%3*.45;q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+len*.5,y-3,x+len,y+1);q.stroke()}q.restore()
@@ -555,24 +552,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    q.fillStyle='#192e2355';q.beginPath();q.ellipse(x+2,y+2,r+1,ry,0,0,6.283);q.fill()
    q.fillStyle=g;q.beginPath();q.ellipse(x,y,r,ry,i%5,0,6.283);q.fill()
   }
-  if(game.free)AetherRift.banks(q,game.region)
   for(const x of [120,440]){const stone=game.region===1||game.region===2||game.region===5;q.save();q.shadowBlur=10;q.shadowColor='#081813ac';q.shadowOffsetY=3;if(!TacticsArt.bridge(q,stone,x-44,375,88,130)){q.fillStyle='#926c45';q.fillRect(x-33,388,66,104);for(let y=393;y<488;y+=11){q.fillStyle='#d5b17c';q.fillRect(x-29,y,58,7)}}q.restore()}
-  if(game.free){
-   // Carved bridge approach stones, with copper lanterns on both edges.
-   for(const x of [120,440])for(const direction of [-1,1]){
-    const y=440+direction*70
-    q.save();q.translate(x,y);q.scale(1,.56);q.fillStyle='#18302245';q.beginPath();q.ellipse(0,2,43,22,0,0,6.283);q.fill()
-    for(let j=-1;j<=1;j++){
-     const g=q.createLinearGradient(j*22-10,-9,j*22+10,9);g.addColorStop(0,'#d8c99a');g.addColorStop(.43,'#a99569');g.addColorStop(1,'#6f674e');q.fillStyle=g;q.strokeStyle='#4b4d38';q.lineWidth=1.3;q.beginPath();q.roundRect(j*22-10,-9,20,18,3);q.fill();q.stroke()
-    }q.restore()
-    for(const sign of [-1,1]){const xx=x+sign*44;
-     q.fillStyle='#25332688';q.beginPath();q.ellipse(xx+3,y+4,9,4,0,0,6.283);q.fill()
-     q.fillStyle='#675a39';q.beginPath();q.roundRect(xx-6,y-2,12,8,3);q.fill()
-     const g=q.createLinearGradient(xx-4,y-15,xx+4,y);g.addColorStop(0,'#e8c97e');g.addColorStop(.5,'#8e6538');g.addColorStop(1,'#534333');q.fillStyle=g;q.fillRect(xx-4,y-15,8,15)
-     q.fillStyle='#f7d17c';q.beginPath();q.roundRect(xx-5,y-18,10,7,3);q.fill()
-     q.fillStyle='#fff0b6';q.fillRect(xx-2,y-17,4,4)
-    }
-   }
+  }else{
+   if(!riverOnly)AetherRift.court(q,game.region);AetherRift.banks(q,game.region);AetherRift.crossings(q,game.region)
   }
   if(!game.free)RealmFX.paint(q,game.region)
   const light=q.createRadialGradient(248,410,85,270,440,460)
@@ -645,7 +627,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     q.scale(560/836,880/1254);scene.teken(q,dt,!!game.free,visualQuality);q.restore();if(!game.free)q.drawImage(overlay,0,0)
    }
   }
-  if(!reduced()){
+  if(!game.free&&!reduced()){
    q.save();q.beginPath()
    for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,412,w,56)
    q.clip();q.lineCap='round'
@@ -656,16 +638,8 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    }
    q.restore()
   }
-  // Fine bank foam and sunlit water reflections stay behind the armies.
-  if(game.free&&!reduced()){
-   q.save();q.beginPath();for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,399,w,82);q.clip()
-   const t=stamp*.001,shine=q.createLinearGradient(0,398,0,483)
-   shine.addColorStop(0,'#eaffdc55');shine.addColorStop(.12,'transparent');shine.addColorStop(.53,'#8deff11c');shine.addColorStop(.88,'transparent');shine.addColorStop(1,'#eaffdc50')
-   q.fillStyle=shine;q.fillRect(0,397,560,86)
-   q.lineCap='round';q.strokeStyle=game.region===1?'#e7fbff':'#e6ffe5'
-   for(let i=0;i<18;i++){const x=((i*89+t*13)%580)-10,y=(i%2?404:476)+Math.sin(t*1.6+i)*2;q.globalAlpha=.13+.13*Math.sin(t*2+i);q.lineWidth=1.1;q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+7,y-2,x+18,y);q.stroke()}
-   q.restore()
-  }
+  // The magical trench and gate lights animate independently from terrain.
+  if(game.free)AetherRift.current(q,game.region,stamp*.001,!reduced(),visualQuality)
   // The decorative rift and relic remain behind all fighters at every quality.
   if(game.free)AetherRift.draw(q,game.region,stamp*.001,!reduced(),visualQuality)
   if(game.free&&!reduced()){groundMarks=groundMarks.filter(m=>stamp<m.start+m.life);BattleFX.ground(q,groundMarks,stamp,game.region)}

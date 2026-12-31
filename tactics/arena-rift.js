@@ -35,37 +35,131 @@ const AetherRift=(()=>{
   q.strokeStyle=trim+'9e';q.lineWidth=.65;q.beginPath();q.moveTo(...left);q.lineTo(...mid);q.lineTo(...rr);q.stroke()
   q.restore()
  }
- // Dark fractured stone edges, deliberately interrupted at both real bridges.
- function banks(q,region){
-  const [deep,stone,trim,magic,light]=palettes[region]||palettes[0]
-  q.save()
-  const strips=[[0,69],[171,389],[491,560]]
-  for(const [a,b] of strips)for(const side of [-1,1]){
-   const y=440+side*43
-   q.save();q.translate(0,y);q.scale(1,side)
-   const top=[],bottom=[]
-   for(let x=a,i=0;x<=b;x+=9,i++){
-    const jitter=3.8*Math.sin(x*.095+side*1.1)+2.6*Math.cos(x*.17)
-    top.push([x,7+jitter]);bottom.push([x,-6+jitter*.36])
-   }
-   if(top.at(-1)[0]!==b){top.push([b,7]);bottom.push([b,-6])}
-   polygon(q,[...top,...bottom.reverse()],gradient(q,0,-13,0,13,[[0,deep],[.42,stone],[.82,trim],[1,stone]]))
-   // Jagged rock facets with real trough shadows.
-   for(let x=a+4;x<b-3;x+=13){
-    const j=Math.sin(x*.21)*4,w=5+(x%5)
-    polygon(q,[[x-w,j+6],[x+w,j+5],[x+w*.85,j-4],[x-2,j-6],[x-w,j]],gradient(q,x-w,j-5,x+w,j+7,[[0,trim],[.47,stone],[1,deep]]),deep+'8a',.6)
-    if(x%3>0){q.strokeStyle=light+'55';q.lineWidth=.8;q.beginPath();q.moveTo(x-w,j-2);q.lineTo(x-2,j-6);q.lineTo(x+w*.85,j-4);q.stroke()}
-   }
-   q.restore()
+ // The Rift is a suspended canyon, not water. Terrain and causeways are cached
+ // per realm; only the slow aether current and relic need per-frame work.
+ const terrainLayers=new Map(),W=560,TOP=397,BOTTOM=483
+ function pathRibbon(q,top,bottom){q.beginPath();q.moveTo(...top[0]);for(const pt of top.slice(1))q.lineTo(...pt);for(const pt of [...bottom].reverse())q.lineTo(...pt);q.closePath()}
+ function rand(seed){let n=seed>>>0;return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296)}
+ function cliff(q,points,side,p,rnd){
+  const [deep,stone,trim,magic,light]=p;
+  const foot=points.map(([x,y],i)=>[x+3*Math.sin(i*1.1),y+side*(10+14*rnd())]);
+  pathRibbon(q,points,foot);q.fillStyle=gradient(q,0,side>0?397:483,0,side>0?421:459,[[0,trim],[.2,stone],[.65,deep],[1,'#101722']]);q.fill()
+  for(let i=0;i<points.length-1;i++){
+   const a=points[i],b=points[i+1],c=foot[i+1],d=foot[i],mid=[a[0]+(b[0]-a[0])*(.25+.55*rnd()),a[1]+side*(5+9*rnd())];
+   polygon(q,[a,b,mid,d],gradient(q,...a,...d,[[0,i%3?stone:trim],[.4,stone],[1,deep]]),deep+'be',.65);
+   polygon(q,[b,c,mid],gradient(q,...b,...c,[[0,deep],[.85,'#121924'],[1,deep]]));
+   polygon(q,[d,mid,c],i%3?deep:'#19212e');
+   // Weathered fracture layers and broken outcrops instead of repeating teeth.
+   const lip=[a[0]+(b[0]-a[0])*.25,a[1]+side*4],ledge=[a[0]+(b[0]-a[0])*.63,a[1]+side*(6+4*rnd())];
+   if(i%4!==1)polygon(q,[a,lip,ledge,b],gradient(q,...a,...ledge,[[0,trim+'d1'],[.56,stone],[1,deep]]),deep+'64',.55);
+   q.strokeStyle=trim+'5d';q.lineWidth=.55;q.beginPath();q.moveTo(...lip);q.lineTo(...ledge);q.lineTo(b[0]-2,b[1]+side*2);q.stroke();
+   if(i%3===0){q.strokeStyle=magic+'a0';q.lineWidth=1.25;q.beginPath();q.moveTo(...mid);q.lineTo((mid[0]+d[0])/2,d[1]-side*5);q.lineTo(...d);q.stroke()}
+   if(i%2===0){q.strokeStyle=trim+'9e';q.lineWidth=1;q.beginPath();q.moveTo(...a);q.lineTo(...b);q.stroke()}
   }
-  // Opposing shore runes emphasize the division without new gameplay zones.
-  for(const side of [-1,1]){
-   const x=280,y=440+side*66,col=side===-1?'#e78767':'#75d9e8'
-   q.save();q.translate(x,y);q.scale(1,.56);q.rotate(Math.PI/4)
-   polygon(q,[[-11,-11],[11,-11],[11,11],[-11,11]],deep+'7f',trim+'99',1.2)
-   polygon(q,[[-6,-6],[6,-6],[6,6],[-6,6]],col+'55',col,1.4);q.restore()
+  // Irregular cap stones, worn by the energy beneath the terrain.
+  for(let i=1;i<points.length-1;i++){
+   const [x,y]=points[i],wide=4+7*rnd(),high=3+4*rnd();
+   polygon(q,[[x-wide,y-side*2],[x-wide*.75,y-side*high],[x+wide*.28,y-side*(high+2)],[x+wide,y-side*2],[x+wide*.68,y+side*2],[x-wide*.45,y+side*3]],gradient(q,x-wide,y-side*high,x+wide,y+side*4,[[0,trim],[.47,stone],[1,deep]]),deep+'ba',.8)
+  }
+ }
+ function bridge(q,x,p){
+  const [deep,stone,trim,magic,light,metal]=p;
+  q.save();q.translate(x,440);
+  // Suspended original stone causeway. The 61 world-pixel walkable core is
+  // visually unobstructed; all upright detail is outside the core.
+  ellipse(q,0,10,49,61,'#050b1577');
+  polygon(q,[[-38,-57],[38,-57],[38,54],[30,64],[-30,64],[-38,54]],gradient(q,0,-57,0,64,[[0,stone],[.42,deep],[1,'#101922']]),deep,1.3);
+  polygon(q,[[-32,-59],[32,-59],[32,50],[27,56],[-27,56],[-32,50]],gradient(q,0,-59,0,56,[[0,trim],[.15,stone],[.5,deep],[.82,stone],[1,trim]]),metal,1.8);
+  for(let i=0;i<6;i++){
+   const y=-49+i*17,slant=i%2?3:-3;
+   polygon(q,[[-28,y-7],[27,y-7],[28,y+6],[slant,y+8],[-28,y+6]],gradient(q,-23,y-8,20,y+8,[[0,trim],[.36,stone],[.75,deep],[1,stone]]),deep,1);
+   q.strokeStyle=trim+'a0';q.lineWidth=.85;q.beginPath();q.moveTo(-26,y-6);q.lineTo(26,y-6);q.stroke();
+   // Individual engraved joints, small natural stains and chipped corners.
+   q.strokeStyle=deep+'85';q.lineWidth=.7;q.beginPath();q.moveTo(slant-4,y-6);q.lineTo(slant-2,y-2);q.lineTo(slant-3,y+1);q.stroke();
+   for(let j=0;j<4;j++){const xx=-24+(i*17+j*19)%48,yy=y-4+(j*7)%7;ellipse(q,xx,yy,.8,.55,trim+'64')}
+   if(i===2||i===3){polygon(q,[[0,y-5],[5,y],[0,y+5],[-5,y]],magic+'54',light+'a5',.9)}
+  }
+  for(const sign of [-1,1]){
+   const xx=sign*34;
+   q.strokeStyle=metal;q.lineWidth=3.1;q.beginPath();q.moveTo(xx,-54);q.lineTo(xx,53);q.stroke();
+   q.strokeStyle=magic;q.lineWidth=1.7;q.beginPath();q.moveTo(xx,-41);q.lineTo(xx,40);q.stroke();
+   for(const direction of [-1,1]){
+    const yy=direction*48;
+    ellipse(q,xx,yy+7,11,6,'#090f1c99');
+    polygon(q,[[xx-8,yy+3],[xx+8,yy+3],[xx+8,yy+9],[xx-8,yy+9]],deep,metal,1);
+    polygon(q,[[xx-7,yy+2],[xx-5,yy-15],[xx+4,yy-17],[xx+7,yy+2]],gradient(q,xx-7,yy-15,xx+7,yy+2,[[0,trim],[.56,stone],[1,deep]]),deep,1.1);
+    polygon(q,[[xx,yy-30],[xx+7,yy-20],[xx,yy-9],[xx-7,yy-20]],gradient(q,xx-5,yy-25,xx+5,yy-11,[[0,light],[.43,magic],[1,deep]]),metal,1.2);
+    q.strokeStyle=light;q.lineWidth=.9;q.beginPath();q.moveTo(xx,yy-29);q.lineTo(xx,yy-11);q.stroke();
+   }
+  }
+  // Landing inlays mark the opposing sides clearly, without drawing lanes.
+  for(const direction of [-1,1]){
+   const yy=direction*68,col=direction===-1?'#e79273':'#77e7e9';
+   q.save();q.translate(0,yy);q.scale(1,.54);ellipse(q,0,0,29,18,deep+'ab',trim+'bb',1.3);ring(q,0,0,23,.64,col+'aa',1.3);
+   polygon(q,[[0,-11],[8,0],[0,11],[-8,0]],col+'66',col,1.3);q.restore()
   }
   q.restore()
+ }
+ function terrain(region){
+  const p=palettes[region]||palettes[0],[deep,stone,trim,magic,light]=p,rnd=rand(7901+region*91);
+  const cv=document.createElement('canvas');cv.width=W*2;cv.height=148*2;const q=cv.getContext('2d');q.scale(2,2);q.translate(0,-366);
+  const top=[],bottom=[];
+  for(let x=0;x<W;){const n=x/14;top.push([x,TOP+Math.sin(n*.8)*3+(rnd()-.5)*5]);bottom.push([x,BOTTOM+Math.sin(n*.69+.9)*3+(rnd()-.5)*5]);x+=9+Math.floor(rnd()*13)}top.push([W,TOP]);bottom.push([W,BOTTOM]);
+  pathRibbon(q,top,bottom);q.fillStyle=gradient(q,0,TOP,0,BOTTOM,[[0,'#1a2631'],[.18,deep],[.44,'#07101d'],[.59,'#111a30'],[.84,deep],[1,'#101923']]);q.fill();
+  q.save();q.clip();
+  // Fractured, layered depths beneath the suspended battlefield.
+  for(let i=0;i<16;i++){
+   const y=412+rnd()*57,x=rnd()*W,w=35+rnd()*90;polygon(q,[[x-w,y+4],[x-w*.25,y-9],[x+w*.21,y-7],[x+w,y+8],[x+w*.16,y+11]],i%2?'#152334aa':'#111827aa',deep+'99',.7)
+  }
+  for(let j=0;j<5;j++){
+   q.strokeStyle=magic+['21','36','62','48','26'][j];q.lineWidth=[14,7,2.1,1.4,1][j];q.beginPath();q.moveTo(-5,439+j*5-9);
+   for(let x=0;x<W;x+=35)q.lineTo(x,440+j*5-9+5*Math.sin(x*.038+j*.8)+3*Math.sin(x*.072+j));q.stroke()
+  }
+  // Diffused light from fissures in the depths; tiny floating mineral shards.
+  for(const x of [25,195,365,535]){q.save();q.translate(x,440);q.scale(1,.34);glow(q,0,0,62,magic+'2c');q.restore()}
+  for(let i=0;i<22;i++){const x=rnd()*W,y=425+rnd()*30,sz=1.5+rnd()*3;polygon(q,[[x,y-sz],[x+sz*.6,y],[x,y+sz*.6],[x-sz*.6,y]],gradient(q,x-sz,y-sz,x+sz,y+sz,[[0,light+'95'],[.45,stone+'96'],[1,deep+'97']]))}
+  q.restore();cliff(q,top,1,p,rnd);cliff(q,bottom,-1,p,rnd);
+  // Thin ambient light at the top edges and roots on the rock caps.
+  for(const pts of [top,bottom]){q.strokeStyle=magic+'62';q.lineWidth=.9;q.beginPath();q.moveTo(...pts[0]);for(const pt of pts.slice(1))q.lineTo(...pt);q.stroke()}
+  return cv
+ }
+ function banks(q,region){
+  if(!terrainLayers.has(region))terrainLayers.set(region,terrain(region));q.drawImage(terrainLayers.get(region),0,366,W,148)
+ }
+ // The factions have small carved terraces under their existing buildings.
+ // These are scenery only. They are drawn into the same cached board layer.
+ function court(q,region){
+  const [deep,stone,trim,magic,light,metal]=palettes[region]||palettes[0];
+  for(const [enemy,yy] of [[true,1],[false,-1]]){
+   const team=enemy?'#d67453':'#66c9df',y0=enemy?40:840;
+   for(const [x,y,r] of [[280,y0,47],[120,y0+160*yy,34],[440,y0+160*yy,34]]){
+    q.save();q.translate(x,y+13);q.scale(1,.52);glow(q,2,9,r*1.35,'#08171b63');
+    const outer=Array.from({length:10},(_,i)=>[Math.cos((i+.5)*TAU/10)*r,Math.sin((i+.5)*TAU/10)*r]);
+    polygon(q,outer,gradient(q,-r,-r,r,r,[[0,trim+'a8'],[.33,stone+'d6'],[1,deep+'d8']]),deep+'b1',1.8);
+    for(let i=0;i<outer.length;i++){const a=outer[i],b=outer[(i+1)%outer.length],c=[a[0]*.78,a[1]*.78],d=[b[0]*.78,b[1]*.78];polygon(q,[a,b,d,c],i%3===0?trim+'b0':stone+'c4',deep+'9a',1)}
+    ring(q,0,0,r*.76,1,team+'ae',2.2);q.restore()
+   }
+   // Ancient heraldic seals, rather than marked movement lanes.
+   const y=enemy?312:568;q.save();q.translate(280,y);q.scale(1,.6);q.globalAlpha=.55;
+   ellipse(q,0,0,31,31,deep+'77',trim+'a3',1.6);ring(q,0,0,25,1,team,1.3);
+   if(enemy){q.beginPath();q.arc(0,0,13,.44,5.84);q.arc(7,0,11,5.47,.81,true);q.closePath();q.fillStyle=team;q.fill()}
+   else{ellipse(q,0,0,8,8,team);for(let i=0;i<8;i++){const a=i*TAU/8;q.strokeStyle=team;q.lineWidth=2;q.beginPath();q.moveTo(Math.cos(a)*11,Math.sin(a)*11);q.lineTo(Math.cos(a)*18,Math.sin(a)*18);q.stroke()}}
+   q.restore()
+  }
+ }
+ function crossings(q,region){const p=palettes[region]||palettes[0];bridge(q,120,p);bridge(q,440,p)}
+ function current(q,region,t,motion=true,quality=2){
+  if(!motion)return;const p=palettes[region]||palettes[0],magic=p[3],light=p[4];q.save();q.beginPath();for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,413,w,55);q.clip();
+  // Drifting energy streaks and motes in the abyss, never across walkways.
+  const count=[9,16,24][quality]??24;
+  for(let i=0;i<count;i++){
+   const x=(i*167+t*(12+i%7))%590-15,y=438+14*Math.sin(i*2.7+t*.27),len=9+i%13;
+   q.globalAlpha=.16+.18*Math.sin(t*1.8+i)**2;q.strokeStyle=magic;q.lineWidth=2;q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+len*.5,y-3,x+len,y);q.stroke();
+   if(i%3===0){q.globalAlpha=.36+.2*Math.sin(i+t*2);ellipse(q,x+len,y,1.8,1.1,light)}
+  }
+  q.restore();
+  // Four light pulses on each crossing's rails; never cover walking fighters.
+  q.save();for(const x of [120,440])for(const sign of [-1,1]){q.globalAlpha=.65;const y=403+(t*22+sign*31+76)%76;glow(q,x+sign*34,y,7,magic+'bc');ellipse(q,x+sign*34,y,1.5,2.2,light)}q.restore()
  }
  function make(region){
   const p=palettes[region]||palettes[0],[deep,stone,trim,magic,light,metal]=p
@@ -101,9 +195,14 @@ const AetherRift=(()=>{
   if(!layers.has(region))layers.set(region,make(region))
   const {island,crystal,p}=layers.get(region),[, , ,magic,light]=p,x=280,y=440
   q.save();q.drawImage(island,x-92,y-88)
+  q.save();q.scale(1,1);ellipse(q,x,y+4,64,21,null,magic+'55',1.2);ellipse(q,x,y+4,57,18,null,light+'42',.8);q.restore()
   const pulse=motion?.5+.5*Math.sin(t*2.1):.53,bob=motion?3*Math.sin(t*1.7):0
-  glow(q,x,y-18,53+4*pulse,magic+'49')
-  q.drawImage(crystal,x-63,y-81+bob)
+  glow(q,x,y-25,57+6*pulse,magic+'49')
+  // Projected aether rings orbit the levitating core, cached geometry beneath.
+  q.save();q.translate(x,y-20+bob);q.rotate(-.16);q.strokeStyle=magic+'9a';q.lineWidth=2;
+  q.beginPath();q.ellipse(0,0,46,16,0,Math.PI*.9,Math.PI*1.9);q.stroke();q.restore();
+  q.drawImage(crystal,x-63,y-85+bob)
+  q.save();q.translate(x,y-20+bob);q.rotate(-.16);q.strokeStyle=light+'ac';q.lineWidth=1.25;q.beginPath();q.ellipse(0,0,46,16,0,-.08,Math.PI*.93);q.stroke();q.restore();
   // A low-cost dynamic soft halo, two tiny orbiters, and a glint on the tip.
   if(motion){
    const count=quality===0?3:quality===1?6:9
@@ -115,5 +214,5 @@ const AetherRift=(()=>{
   }
   q.restore()
  }
- return {banks,draw}
+ return {banks,crossings,current,court,draw}
 })()
