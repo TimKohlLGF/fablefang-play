@@ -415,7 +415,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const motionPref=window.matchMedia?.('(prefers-reduced-motion: reduce)'),visible=new Map(),actors=new Map(),reduced=()=>!!motionPref?.matches
  const timeNow=()=>game?.rush?(pausedAt||performance.now())-offset:performance.now()
  const duration=1120,clamp=t=>Math.max(0,Math.min(1,t)),ease=t=>t*t*(3-2*t)
- let terrain=null,terrainRegion=-1,terrainFree=null,paths=new Map(),shots=new Map(),fallen=[],oldUnits=new Map(),batches=[],hpTracks=new Map()
+ let deluxeRequested=false,terrain=null,terrainRegion=-1,terrainFree=null,paths=new Map(),shots=new Map(),fallen=[],oldUnits=new Map(),batches=[],hpTracks=new Map()
  TacticsArt.ready.then(()=>{terrain=null}).catch(()=>{})
  const arrivals=new Map();let groundMarks=[],dropFlash=null,renderBudget=BattleBudget.create()
  function groundMark(m){groundMarks.push(m);if(groundMarks.length>100)groundMarks.shift()}
@@ -555,6 +555,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    q.fillStyle='#192e2355';q.beginPath();q.ellipse(x+2,y+2,r+1,ry,0,0,6.283);q.fill()
    q.fillStyle=g;q.beginPath();q.ellipse(x,y,r,ry,i%5,0,6.283);q.fill()
   }
+  if(game.free)AetherRift.banks(q,game.region)
   for(const x of [120,440]){const stone=game.region===1||game.region===2||game.region===5;q.save();q.shadowBlur=10;q.shadowColor='#081813ac';q.shadowOffsetY=3;if(!TacticsArt.bridge(q,stone,x-44,375,88,130)){q.fillStyle='#926c45';q.fillRect(x-33,388,66,104);for(let y=393;y<488;y+=11){q.fillStyle='#d5b17c';q.fillRect(x-29,y,58,7)}}q.restore()}
   if(game.free){
    // Carved bridge approach stones, with copper lanterns on both edges.
@@ -665,6 +666,8 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    for(let i=0;i<18;i++){const x=((i*89+t*13)%580)-10,y=(i%2?404:476)+Math.sin(t*1.6+i)*2;q.globalAlpha=.13+.13*Math.sin(t*2+i);q.lineWidth=1.1;q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+7,y-2,x+18,y);q.stroke()}
    q.restore()
   }
+  // The decorative rift and relic remain behind all fighters at every quality.
+  if(game.free)AetherRift.draw(q,game.region,stamp*.001,!reduced(),visualQuality)
   if(game.free&&!reduced()){groundMarks=groundMarks.filter(m=>stamp<m.start+m.life);BattleFX.ground(q,groundMarks,stamp,game.region)}
   if(selected&&C[selected]?.type!=='spell'){
    if(game.free&&game.units.filter(u=>u.side!==s&&u.type==='tower'&&!u.king).length<2){
@@ -1179,7 +1182,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   if(game.rush){
    score.replaceChildren();el('b',tr('sunward')+'  '+game.crowns[0],score);el('em',T.regions[game.region][lang],score);el('b',game.crowns[1]+'  '+tr('duskward'),score)
   }
-  const board=el('div');board.className='board';const cv=el('canvas','',board);cv.width=560;cv.height=880;cv.setAttribute('aria-label',tr('region'));cv.onclick=e=>chooseCell(cv,e);drawBoard(cv);TacticsArt.ready.then(()=>{if(cv.isConnected)drawBoard(cv)}).catch(()=>{});function moving(){return !reduced()&&!(game.rush&&paused)&&cv.isConnected}function animate(){if(!cv.isConnected||closed)return;drawBoard(cv,undefined,true);if(!game.free)drawEffects(cv);if(moving())frame=requestAnimationFrame(animate)}if(moving())frame=requestAnimationFrame(animate)
+  const board=el('div');board.className='board';const cv=el('canvas','',board);cv.width=560;cv.height=880;cv.setAttribute('aria-label',tr('region'));cv.onclick=e=>chooseCell(cv,e);drawBoard(cv);TacticsArt.ready.then(()=>{if(cv.isConnected)drawBoard(cv)}).catch(()=>{});if(game.free&&game.region===0&&!deluxeRequested){deluxeRequested=true;TacticsArt.deluxeReady(0).then(loaded=>{if(loaded){terrain=null;if(cv.isConnected)drawBoard(cv)}}).catch(()=>{})}function moving(){return !reduced()&&!(game.rush&&paused)&&cv.isConnected}function animate(){if(!cv.isConnected||closed)return;drawBoard(cv,undefined,true);if(!game.free)drawEffects(cv);if(moving())frame=requestAnimationFrame(animate)}if(moving())frame=requestAnimationFrame(animate)
   const info=el('div',msg||(selected?name(selected)+' · '+describe(C[selected]):game.submitted[game.side]?tr('waiting'):game.events.length?tr('turnLog')+' · '+tr('moves')+' '+game.events.filter(e=>e.type==='move').length+' · '+tr('attacks')+' '+game.events.filter(e=>e.type==='attack').length+' · '+tr('spells')+' '+game.events.filter(e=>e.type==='spell').length+' · '+tr('destroyed')+' '+game.events.filter(e=>e.type==='destroy').length:tr('select')));info.className='info';info.setAttribute('role','status');info.classList.add('voice-warning')
   if(game.state==='finished'){
    el('h2',tr(game.winner===null?'draw':game.winner===game.side?'win':'lose'));if(level!==null&&local){const id=level,points=Campaign.score(id,game);el('p',tr('earned')+' · '+'★'.repeat(points)+'☆'.repeat(3-points));el('small',Campaign.objectives[Campaign.records[id].objective][lang]);el('small',Campaign.bonus(id,game)?tr('bonus'):tr('notBonus'));el('small',Campaign.perfect(game)?tr('perfect'):tr('noPerfect'));if(points){const storyText=id===35?Campaign.finale[lang]:Campaign.victory[lang];el('p',storyText);btn('listen',()=>speakText(storyText));if(id<35)btn('nextChapter',()=>{game=null;local=null;level=null;story(id+1,true)},section,'gold')}btn('retryMission',()=>{game=null;local=null;level=null;story(id)});btn('back',()=>{game=null;local=null;level=null;map()})}else{if(game.rush){report();btn('rematch',startRush,section,'gold')}if(game.rush&&client?.classic)btn('network',()=>{game=null;local=null;hub()});btn('back',()=>{game=null;local=null;menu()},section,game.rush?'':'gold')}return

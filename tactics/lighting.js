@@ -15,7 +15,7 @@ const BattleLight=(()=>{
   if(ready)return true
   if(failed||typeof document==='undefined')return false
   try{
-   canvas=document.createElement('canvas');canvas.width=canvas.height=352
+   canvas=document.createElement('canvas');canvas.width=canvas.height=320
    gl=canvas.getContext('webgl',{antialias:true,alpha:true,depth:true,stencil:false,premultipliedAlpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'})
    if(!gl)throw Error('WebGL unavailable')
    const vs=shader(gl.VERTEX_SHADER,`
@@ -87,7 +87,7 @@ const BattleLight=(()=>{
    attrs=['p','n','c','m','localPos'].map(name=>gl.getAttribLocation(program,name))
    for(let i=0;i<attrs.length;i++){gl.enableVertexAttribArray(attrs[i]);gl.vertexAttribPointer(attrs[i],i===3?1:3,gl.FLOAT,false,52,i===4?40:i*12)}
    scaleUniform=gl.getUniformLocation(program,'span');gl.uniform1f(scaleUniform,extent)
-   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(0,0,0,0);gl.viewport(0,0,352,352)
+   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(0,0,0,0);gl.viewport(0,0,320,320)
    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();failed=true;ready=false})
    ready=true;return true
   }catch(e){lastError=String(e);failed=true;return false}

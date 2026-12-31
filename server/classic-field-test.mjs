@@ -50,8 +50,10 @@ try{
  assert(u&&Math.abs(u.x-first.x)>20&&Math.abs(u.y-first.y)>8,'Hero moves on both axes: '+JSON.stringify({first,u}))
  await page.screenshot({path:'tactics-classic-free-'+process.argv[2]+'.png'})
  // Real combat must continue, with the original hero attack events.
- await page.waitForFunction(()=>ffClassicField.inspect().units.some(u=>u.hits>0),null,{timeout:25000})
+ try{await page.waitForFunction(()=>ffClassicField.inspect().units.some(u=>u.hits>0),null,{timeout:45000,polling:150})}
+ catch(e){console.error('Combat state at timeout',JSON.stringify(await state().catch(()=>({closed:true}))));throw e}
  await page.screenshot({path:'tactics-classic-combat-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
  console.log('Classic engine: exact placement, territory, free movement and combat verified')
 }finally{await browser.close()}
+

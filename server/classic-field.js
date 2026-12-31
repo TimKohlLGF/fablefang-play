@@ -124,12 +124,23 @@
   b.onpointercancel=b.onlostpointercapture=()=>{cancel();mark=null;$('#ghost').style.opacity=''}
  }
  const CSS=document.createElement('style');CSS.textContent='body.ffClassicFree .route{display:none!important}body.ffClassicFree #ghost{opacity:0!important}body.ffClassicFree #hint{max-width:96%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body.ffClassicFree #arena canvas{pointer-events:auto!important;touch-action:none!important}body.ffClassicFree .vs,body.ffClassicFree .vs *,body.ffClassicFree .talk,body.ffClassicFree .talk *{pointer-events:none!important}';document.head.append(CSS)
+ // A classic match only needs one cached background. Repeated atlas
+ // resampling in every frame is especially expensive on mobile WebKit.
+ let fieldBackground=null,fieldKey='',fieldReady=false
  function background(q,n,w,h,t){
   document.body.classList.add('ffClassicFree')
-  if(!window.ffClassicTerrain?.(q,n,0,0,w,h)){
-   const g=q.createLinearGradient(0,0,w,h);g.addColorStop(0,['#616e32','#c8dce2','#804734','#285948','#bc9858','#423575'][n]);g.addColorStop(1,['#324b26','#7495a5','#422820','#153b38','#927137','#282751'][n]);q.fillStyle=g;q.fillRect(0,0,w,h)
+  const key=[n,w,h].join(':')
+  if(!fieldBackground||fieldKey!==key||!fieldReady){
+   if(!fieldBackground)fieldBackground=document.createElement('canvas')
+   const scale=Math.min(1,720/w),ww=Math.round(w*scale),hh=Math.round(h*scale)
+   if(fieldBackground.width!==ww||fieldBackground.height!==hh){fieldBackground.width=ww;fieldBackground.height=hh}
+   const ctx=fieldBackground.getContext('2d');ctx.clearRect(0,0,ww,hh)
+   fieldReady=!!window.ffClassicTerrain?.(ctx,n,0,0,ww,hh)
+   if(!fieldReady){const g=ctx.createLinearGradient(0,0,ww,hh);g.addColorStop(0,['#616e32','#c8dce2','#804734','#285948','#bc9858','#423575'][n]);g.addColorStop(1,['#324b26','#7495a5','#422820','#153b38','#927137','#282751'][n]);ctx.fillStyle=g;ctx.fillRect(0,0,ww,hh)}
+   const g=ctx.createLinearGradient(0,0,0,hh);g.addColorStop(0,'#60202819');g.addColorStop(.5,'#0000');g.addColorStop(1,'#153e691e');ctx.fillStyle=g;ctx.fillRect(0,0,ww,hh)
+   fieldKey=key
   }
-  const g=q.createLinearGradient(0,0,0,h);g.addColorStop(0,'#60202819');g.addColorStop(.5,'#0000');g.addColorStop(1,'#153e691e');q.fillStyle=g;q.fillRect(0,0,w,h)
+  q.drawImage(fieldBackground,0,0,w,h)
  }
  function preview(q){
   if(!mark||!pointer?.drag)return
@@ -165,5 +176,6 @@
  window.ffClassicField={active:enabled,y,renderY,distance,push,step:stepUnit,background,preview,spellEffect,hint,boss}
  // Read-only diagnostics verify actual in-game objects and all 47 rendered poses.
  window.ffClassicField.inspect=()=>({units:units.map(u=>({id:u.id,x:u.x,y:y(u),l:u.l,side:u.side,walk:u.walk,h:u.h,hits:u.hits,age:u.age})),mana:mana.slice(),owners:owners.slice(),active,enabled:enabled(),lastInput,selected:deck[selected],cost:stats[deck[selected]]?.[1],over,dialog:dlg.open,artReady:!!art})
- window.ffClassicField.spriteCheck=()=>{const v=document.createElement('canvas');v.width=v.height=96;const q=v.getContext('2d'),out=[];for(let id=0;id<stats.length;id++)for(const frame of [-1,0,1,2,3]){q.clearRect(0,0,96,96);pose(q,id,frame,0,0,96);const a=q.getImageData(0,0,96,96).data;let transparent=0,opaque=0;for(let i=3;i<a.length;i+=4){if(a[i]<16)transparent++;if(a[i]>180)opaque++}out.push({id,frame,transparent,opaque,corners:[a[3],a[383],a[(95*96)*4+3],a.at(-1)]})}return out}
+ window.ffClassicField.spriteCheck=()=>{const v=document.createElement('canvas');v.width=v.height=96;const q=v.getContext('2d',{willReadFrequently:true}),out=[];for(let id=0;id<stats.length;id++)for(const frame of [-1,0,1,2,3]){q.clearRect(0,0,96,96);pose(q,id,frame,0,0,96);const a=q.getImageData(0,0,96,96).data;let transparent=0,opaque=0;for(let i=3;i<a.length;i+=4){if(a[i]<16)transparent++;if(a[i]>180)opaque++}out.push({id,frame,transparent,opaque,corners:[a[3],a[383],a[(95*96)*4+3],a.at(-1)]})}v.width=v.height=0;return out}
 })()
+
