@@ -11,7 +11,7 @@ const type=process.argv[2]==='webkit'?webkit:chromium
 const browser=await type.launch(process.env.FF_CHROMIUM&&type===chromium?{executablePath:process.env.FF_CHROMIUM,args:['--no-sandbox']}:{});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'})
- const failures=[];page.on('pageerror',e=>failures.push(e.message))
+ const failures=[];page.on('pageerror',e=>{failures.push(e.message);console.error(e.stack||e.message)})
  page.on('dialog',d=>d.accept());await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor();await page.evaluate(()=>TacticsArt.ready);
  // Every original deployable miniature must decode into both visible and transparent pixels.
  const atlasQA=await page.evaluate(()=>{
@@ -243,7 +243,9 @@ try{
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
  await page.waitForFunction(()=>typeof window.ffTacticsMenu==='function',{timeout:20000})
  const home=page.locator('#home')
- await home.getByText('Strijd',{exact:true}).click()
+ await home.getByText('River Rush',{exact:true}).waitFor();await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
+ await home.getByText('River Rush',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click();await page.locator('.rush .board canvas').waitFor()
+ await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'});await home.getByText('Strijd',{exact:true}).click()
  await home.getByText('Arena trainen',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await board.waitFor()
  sameArena(offline,await snapshot(),'Arena matches initial offline view')

@@ -267,7 +267,7 @@ const BattleRig=(()=>{
   }
   const head=y+22
   const spellcaster=kind==='mage'||kind==='sage'||kind==='sorceress'
-  rounded(0,head-2,3,17,23,16,kind==='hood'?coat:fur,.91,0,14)
+  rounded(0,head-2,3,17,23,16,kind==='hood'?coat:fur,.91,0,12)
   if(id===1){
    for(let i=0;i<9;i++){
     const a=PI*i/4,xx=16*cos(a),zz=8*sin(a)
