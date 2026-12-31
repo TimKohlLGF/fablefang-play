@@ -84,10 +84,11 @@ const rushHome=`  // ff-rush-home-start
    squad.style.cssText='display:flex;justify-content:center;gap:6px;max-width:100%'
    for(const id of [1,2,6,9,18]){
     const face=el(squad,'canvas');face.width=face.height=128
-    face.style.cssText='width:16%;height:auto;aspect-ratio:1;border:1px solid #efc786;border-radius:14px;box-shadow:0 3px 8px #08162688'
+    face.style.cssText='visibility:hidden;width:16%;height:auto;aspect-ratio:1;border:1px solid #efc786;border-radius:14px;box-shadow:0 3px 8px #08162688'
     face.setAttribute('aria-hidden','true')
-    if(window.ffRushFace)window.ffRushFace(face,id)
-    else window.addEventListener('DOMContentLoaded',()=>window.ffRushFace?.(face,id),{once:true})
+    const paint=()=>window.ffRushFace?.(face,id)?.then(()=>{face.style.visibility='visible'})
+    if(window.ffRushFace)paint()
+    else window.addEventListener('DOMContentLoaded',paint,{once:true})
    }
    button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · vrij plaatsen')
    const nav=el(main,'nav')

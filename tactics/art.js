@@ -23,9 +23,24 @@ const TacticsArt=(()=>{
  const deluxe=(q,n,x,y,w,h)=>n===0&&images[9]?.complete&&images[9].naturalWidth?(q.drawImage(images[9],x,y,w,h),true):premium(q,n,x,y,w,h);
  function sprite(q,c,x,y,w,h,side){
   if(c.id===0)return c.king?crop(q,6,15,4,4,x,y,w,h):crop(q,7,side,2,2,x+w*.14,y,w*.72,h,.16,.012);
-  if(c.id>=1&&c.id<=40)return crop(q,c.id<=20?4:5,(c.id-1)%20,5,4,x,y,w,h);
+  if(c.id>=31&&c.id<=40){
+   const img=images[5],col=(c.id-31)%5,cut=[328,330,322,324,327][col]
+   if(!img?.naturalWidth)return false
+   const dy=img.naturalHeight/440,cw=img.naturalWidth/5
+   const top=c.id<36?220:cut,end=c.id<36?cut:440
+   q.drawImage(img,col*cw+2,top*dy,cw-4,(end-top)*dy,x,y,w,h)
+   return true
+  }
+  if(c.id>=1&&c.id<=30)return crop(q,c.id<=20?4:5,(c.id-1)%20,5,4,x,y,w,h);
   if(c.id>=41&&c.id<=52)return crop(q,6,c.id-41,4,4,x,y,w,h);
-  if(c.id>=65&&c.id<=67)return crop(q,6,c.id-53,4,4,x,y,w,h);
+  // The last three fighters start above the regular grid on the original sheet.
+  if(c.id>=65&&c.id<=67){
+   const img=images[6],col=c.id-65,top=[322,329,318][col]
+   if(!img?.naturalWidth)return false
+   const dy=img.naturalHeight/440,cw=img.naturalWidth/4
+   q.drawImage(img,col*cw+2,top*dy,cw-4,(439-top)*dy,x,y,w,h)
+   return true
+  }
   return false
  }
  const bridge=(q,stone,x,y,w,h)=>crop(q,7,stone?3:2,2,2,x,y,w,h,.235,.01);
@@ -33,4 +48,3 @@ const TacticsArt=(()=>{
 })();
 // The classic game and River Rush now use the same six original open-field illustrations.
 window.ffClassicTerrain=(q,n,x,y,w,h)=>TacticsArt.premium(q,n,x,y,w,h);
-
