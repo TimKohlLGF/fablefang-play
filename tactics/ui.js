@@ -868,6 +868,18 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
      q.quadraticCurveTo(xx+8,yy+2,xx-5,yy+4);q.fill()
     }
    }
+   // A broken team crest distinguishes a defeat from a stealth ability.
+   if(game.rush&&u.end&&u.type==='troop'){
+    const f=clamp((now-u.fallStart)/(u.end-u.fallStart))
+    q.save();q.translate(x,y-12-f*23);q.globalAlpha=Math.sin(f*Math.PI)
+    for(const dir of [-1,1]){
+     q.save();q.translate(dir*(1+12*f),0);q.rotate(dir*f*.7)
+     q.fillStyle=tint;q.strokeStyle='#16243a';q.lineWidth=2
+     q.beginPath();q.moveTo(0,-10);q.lineTo(dir*11,-8);q.lineTo(dir*9,4);q.lineTo(0,12);q.lineTo(dir*3,1);q.lineTo(0,-2);q.closePath();q.fill();q.stroke()
+     q.restore()
+    }
+    q.restore()
+   }
    if(game.rush&&u.end){
     const fade=clamp((u.end-now)/(u.end-(u.fallStart??u.end-125))),fall=1-fade
     q.save();q.globalAlpha=fade;q.translate(x,y+20)
