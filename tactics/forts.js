@@ -3,7 +3,7 @@
 const ArenaFort=(()=>{
  const cache=new Map()
  const palettes=[
-  [0x9ca49a,0xe6d4aa,0x555c55,0xd3a347,0x70834b],
+  [0x838a7e,0xc0ad8e,0x414c48,0xb98942,0x70834b],
   [0x7d9bb5,0xd9eff1,0x4b617c,0xaed8fc,0x6da6c1],
   [0xa76e59,0xffcb98,0x593b3b,0xf5a041,0xc45c31],
   [0x829c8c,0xd4eabf,0x3e555c,0x78d5a5,0x599b85],
@@ -11,7 +11,7 @@ const ArenaFort=(()=>{
   [0x8271a7,0xded1f5,0x4f4167,0xd2a5f8,0x9068c7]
  ]
  function render(q,id,region,enemy,size){
-  const [stone,rim,deep,gold,gem]=palettes[region],team=enemy?0xa73b49:0x245d98,bright=enemy?0xff8182:0x79d9ff
+  const [stone,rim,deep,gold,gem]=palettes[region],team=enemy?0x9a4433:0x315e80,bright=enemy?0xf9a66e:0x85e5ee
   const faces=[],rad=Math.PI/4
   const project=(x,h,z)=>[x,z*.49-h*.872,z*.872+h*.49,x,h,z]
   function face(p,col){
@@ -35,8 +35,18 @@ const ArenaFort=(()=>{
   // Six original building traditions. Their footings remain identical for
   // gameplay, while silhouettes, materials, arches and ornaments differ.
   function spire(x,h,z,w,height,col,n=8){
-   block(x,h,z,w,height*.60,w,col,.22,n)
-   block(x,h+height*.60,z,w*.78,height*.4,w*.78,col,.94,n)
+   // Flared eaves and individually overlapping roof shingles.
+   block(x,h-1,z,w+1.6,2.4,w+1.6,deep,.15,n)
+   block(x,h+1,z,w,height*.55,w,col,.30,n)
+   block(x,h+height*.55,z,w*.70,height*.45,w*.70,col,.95,n)
+   for(let j=0;j<4;j++){
+    const f=j/4,r=w*(1-f*.86),yy=h+2+j*height*.22
+    block(x,yy,z,r+1.0,1.8,r+1.0,j%2?col:gold,.16,n)
+    for(let i=0;i<n;i++){const a=(i+.5+j*.5)*Math.PI*2/n
+     const xx=x+Math.cos(a)*r*.90,zz=z+Math.sin(a)*r*.90
+     block(xx,yy+.5,zz,1.0,2.6,1.0,deep,.42,4)}
+   }
+   block(x,h+height,z,1.25,2.3,1.25,gold,.3,6)
   }
   function gemcut(x,h,z,w,height,col){
    block(x,h,z,w,height*.24,w,col,.04,6)
@@ -50,11 +60,12 @@ const ArenaFort=(()=>{
    block(x,6,z,w+2,5,d+2,deep)
    block(x,11,z,w,h-12,d,stone)
    // Masonry courses: alternating joints and recessed mortar, not flat lines.
-   for(let y=15;y<h-5;y+=7){
-    const shift=(y%2?1:-1)*.7
-    for(let i=0;i<8;i++){
-     const a=(i+.5+shift*.16)*rad,xx=x+(w-.25)*Math.cos(a),zz=z+(d-.25)*Math.sin(a)
-     block(xx,y,zz,3.8,2.4,3.1,(i+y)%4===0?rim:deep,.24,6)
+   for(let y=14,row=0;y<h-5;y+=5.8,row++){
+    // Broken staggered masonry and chamfered sandstone courses.
+    const offs=row%2?.37:0
+    for(let i=0;i<12;i++){
+     const a=(i+.5+offs)*Math.PI/6,xx=x+(w-.7)*Math.cos(a),zz=z+(d-.7)*Math.sin(a)
+     block(xx,y,zz,4.0,4.3,3.4,(i+row*2)%7===0?rim:(i+row)%5===0?deep:stone,.16,6)
     }
    }
    for(const side of [-1,1])pilaster(x+side*(w-4),11,z+d-2,2.9,h-15,stone)
@@ -70,14 +81,25 @@ const ArenaFort=(()=>{
    block(x,13,z+d+1.4,3.4,9,1.3,0x26303b,.05,4)
    for(let j=-1;j<=1;j++)block(x+j*2.15,13,z+d+2.6,.65,8.5,.7,0x705038,.04,4)
    block(x,16,z+d+3.1,3.8,1.1,.7,gold,.12,4)
-   block(x,22,z+d+1.2,5.2,4,1.8,gold,.19,8)
+   // Archvoussoirs and vertical oak doors provide an actual entrance silhouette.
+   for(let i=0;i<7;i++){const a=i*Math.PI/6;block(x+Math.cos(a)*5.7,21+Math.sin(a)*4.7,z+d+1.6,2.0,2.5,2.0,i===3?gold:rim,.25,6)}
    block(x,29,z+d+.2,6.8,5,1.8,team,.13,4)
+   for(const s of [-1,1]){
+    block(x+s*9.5,16,z+d+1.5,1.6,10,1.6,0x5b4835,.1,4)
+    block(x+s*9.5,25,z+d+1.5,2.3,2.2,2.3,gold,.1,6)
+    gemcut(x+s*9.5,26,z+d+2.7,1.65,4.4,bright)
+   }
    block(x,30,z+d+2,2.6,4,2,gold,.4,4)
    for(const side of [-1,1]){block(x+side*7.8,22,z+d+1,1.2,6,1.2,0x28323b,.4,4);block(x+side*7.8,23,z+d+2,1,3,1,gold,.4,4)}
   }
   block(0,-2,0,id===0?39:28,6,id===0?26:24,deep,.18)
   block(0,4,0,id===0?35:26,5,id===0?24:21,rim,.10)
   block(0,9,0,id===0?33:24,3,id===0?22:19,team,.12)
+  // Wide steps and warm capstones connect the keep to the surrounding terrain.
+  const stair=kingWidth(id)
+  function kingWidth(i){return i===0?15:10}
+  for(let i=0;i<3;i++)block(0,i*2.7,25-i*3.1,stair+i*.4,2.7,5.8,rim,.14,4)
+  for(const s of [-1,1])block(s*(stair+2),3,24,2.6,6.4,4.6,stone,.12,4)
   const king=id===0
   if(king){
    wall(0,-1,24,17,42)
@@ -101,6 +123,12 @@ const ArenaFort=(()=>{
     spire(0,cap+4,-4,w*.72,king?24:19,enemy?0xb45639:0x568b8b,8)
     block(0,cap+(king?27:22),-4,2.2,4,2.2,gold,.4,6)
     if(king){block(0,cap+30,-4,.8,10,.8,gold,.1,6);cloth([[0,cap+39,-4],[16,cap+35,-4],[0,cap+31,-4]],team)}
+    // Timber trusses and small illuminated windows on every Sunwood roof.
+    for(const s of [-1,1]){const xx=s*(king?12:7)
+     block(xx,cap+3,4,3.2,7,3.2,deep,.10,4)
+     block(xx,cap+4,7,1.9,4,1.4,bright,.12,4)
+     spire(xx,cap+9,4,5.2,8,enemy?0x8c4234:0x426b78,6)
+    }
     break
    case 1: // Frostbank: translucent-looking jagged blue crystalline fins.
     for(const side of [-1,1]){

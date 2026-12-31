@@ -10,6 +10,18 @@ const BattleFX=(()=>{
   f=clamp(f);const w=style.weapon,h=style.lift||0,c=style.color,rad=large?1.32:1
   const p=point(a,b,f,h),angle=Math.atan2(b.y-a.y-4*h*(1-2*f),b.x-a.x)
   q.save()
+  // Trails are tapered, using a fine white core and a colored outer glow.
+  if(w!=='bolt'&&w!=='stone'){
+   const trailLength=w==='arrow'||w==='spear'?.14:.24
+   for(let j=0;j<12;j++){
+    const u=f-trailLength*j/12,v=f-trailLength*(j+1)/12;if(v<0)break
+    const a0=point(a,b,u,h),b0=point(a,b,v,h),alpha=(1-j/12)**1.5
+    q.globalAlpha=alpha*.5;q.strokeStyle=c;q.lineWidth=(w==='arrow'||w==='spear'?4:11)*alpha*rad+.5;q.lineCap='round'
+    q.beginPath();q.moveTo(a0.x,a0.y);q.lineTo(b0.x,b0.y);q.stroke()
+    q.globalAlpha=alpha*.8;q.strokeStyle='#fff9dc';q.lineWidth=1.5*alpha;q.stroke()
+   }
+   q.globalAlpha=1
+  }
   if(w==='bolt'){
    q.lineCap='round';q.lineJoin='round';q.beginPath();q.moveTo(a.x,a.y)
    const n=10
@@ -78,10 +90,19 @@ const BattleFX=(()=>{
  function burst(q,x,y,t,style,seed,large=false){
   const c=style.color,w=style.weapon,r=large?66:34,heavy=['slam','hammer','stone','ram'].includes(w),flame=w==='fire',f=clamp(t)
   q.save();q.globalAlpha=1-f
+  // A fast additive contact flash, followed by a low ground ring and arcs.
+  if(f<.30){const k=1-f/.30;q.save();q.globalAlpha=k*.78;glow(q,x,y,18+r*.4*k,'#fff5cfdf');q.restore()}
+  q.save();q.globalAlpha=(1-f)**1.5;q.strokeStyle=c;q.lineWidth=2.8*(1-f)+.5
+  q.beginPath();q.ellipse(x,y+9,8+f*r*1.1,4+f*r*.55,0,0,Math.PI*2);q.stroke()
+  q.strokeStyle='#fff0c8';q.globalAlpha=(1-f)*.5;q.lineWidth=1
+  q.beginPath();q.ellipse(x,y+9,6+f*r*.84,3+f*r*.42,0,0,Math.PI*2);q.stroke();q.restore()
   if(heavy){
    q.strokeStyle='#cfb58f';q.lineWidth=4*(1-f)+.5;q.beginPath();q.ellipse(x,y+12,9+f*r,5+f*r*.55,0,0,Math.PI*2);q.stroke()
    for(let j=0;j<(large?14:8);j++){const a=j*2.399+seed,dist=8+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-44*f*(1-f)
-    q.save();q.translate(xx,yy);q.rotate(j+f*7);q.fillStyle=j%3===0?'#eadcc0':'#76614e';q.fillRect(-3,-2,6,4);q.restore()}
+    ellipse(q,xx,y+Math.sin(a)*dist*.65,5,2,'#3032236a')
+    q.save();q.translate(xx,yy);q.rotate(j+f*7)
+    const dust=q.createLinearGradient(-3,-4,4,4);dust.addColorStop(0,'#e1c69b');dust.addColorStop(.52,'#a89170');dust.addColorStop(1,'#55483b')
+    q.fillStyle=dust;q.beginPath();q.moveTo(-4,-2);q.lineTo(1,-4);q.lineTo(4,-1);q.lineTo(2,3);q.lineTo(-4,2);q.closePath();q.fill();q.restore()}
   }else{
    glow(q,x,y,r*(.5+f*.7),c+'de')
    for(let j=0;j<(large?14:9);j++){const a=j*2.399+seed,dist=7+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-f*(flame?30:10)
@@ -93,6 +114,24 @@ const BattleFX=(()=>{
  }
  // The six hero relics use original visual languages and their real effect
  // origins/destinations. No extra damage or movement is simulated here.
+ function ruin(q,x,y,t,seed,king=false){
+  const f=clamp(t),r=king?95:67;if(f>=1)return
+  q.save();q.globalAlpha=(1-f)**.75
+  glow(q,x,y,40+f*70,'#e9b46b6e')
+  q.strokeStyle='#e7c89e';q.lineWidth=3.5*(1-f)+.6
+  q.beginPath();q.ellipse(x,y+13,12+f*r,5+f*r*.48,0,0,Math.PI*2);q.stroke()
+  for(let j=0;j<(king?21:15);j++){
+   const a=j*2.399+seed,dist=(.5+.5*Math.abs(Math.sin(j*3.1)))*(12+f*r)
+   const xx=x+Math.cos(a)*dist,gy=y+Math.sin(a)*dist*.58
+   const h=Math.sin(Math.PI*f)*(20+j%5*11),yy=gy-h
+   ellipse(q,xx,gy,5+j%3,2+j%2,'#28342e60')
+   q.save();q.translate(xx,yy);q.rotate(j+f*(j%3===0?8:-5))
+   const g=q.createLinearGradient(-5,-5,6,6);g.addColorStop(0,j%3===0?'#e7d4a9':'#aebeae');g.addColorStop(.5,'#837f6a');g.addColorStop(1,'#434d46')
+   q.fillStyle=g;q.beginPath();q.moveTo(-4-j%3,-5);q.lineTo(4,-3);q.lineTo(6,3);q.lineTo(-1,5);q.lineTo(-5,1);q.closePath();q.fill();q.restore()
+  }
+  for(let j=0;j<8;j++){const a=j*2.399+seed,dist=12+f*r*.45;glow(q,x+Math.cos(a)*dist,y+Math.sin(a)*dist*.55-28*f,12+f*22,'#ac947a43')}
+  q.restore()
+ }
  function hero(q,id,a,b,t){
   const f=clamp(t),fade=Math.sin(Math.PI*f),c=({1:'#ffcf69',5:'#c8a4ff',7:'#ffab68',65:'#ffc977',66:'#c29bff',67:'#a9ffd0'})[id]||'#fff3c2'
   function ring(x,y,r,alpha=1){q.save();q.globalAlpha=alpha;q.strokeStyle=c;q.lineWidth=3.5*(1-f)+.7;q.beginPath();q.ellipse(x,y,r,r*.62,0,0,Math.PI*2);q.stroke();q.restore()}
@@ -119,5 +158,6 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- return {projectile,melee,ground,burst,point,hero}
+ return {projectile,melee,ground,burst,ruin,point,hero}
 })()
+

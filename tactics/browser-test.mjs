@@ -1,6 +1,6 @@
 import { chromium, webkit } from 'playwright'
 import {createServer} from 'node:http'
-import {readFileSync} from 'node:fs'
+import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {bundle} from './build.mjs'
 const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><body><script>'+bundle()+'\nffTactics()</script>'
@@ -158,13 +158,15 @@ try{
  console.log('Both factions: opaque living models, no hidden ordinary fighters, dense crowd labels',visibilityQA)
  const premiumQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=cv.height=216;const q=cv.getContext('2d')
-  const forts=new Set(),arenas=new Set()
+  const forts=new Set(),arenas=new Set(),deluxe=new Set()
   for(let i=0;i<6;i++){
    q.clearRect(0,0,216,216);q.save();q.translate(108,105);ArenaFort.render(q,0,i,0,105);q.restore()
    const pixels=q.getImageData(0,0,216,216).data
    if(!pixels.some((v,i)=>i%4===3&&v>170))throw Error('Blank 3D fortress '+i)
    forts.add(cv.toDataURL())
-   q.clearRect(0,0,216,216);TacticsArt.premium(q,i,0,0,216,216);arenas.add(cv.toDataURL())
+   q.clearRect(0,0,216,216);TacticsArt.premium(q,i,0,0,216,216);const base=cv.toDataURL();arenas.add(base)
+   q.clearRect(0,0,216,216);if(!TacticsArt.deluxe(q,i,0,0,216,216))throw Error('Missing deluxe field '+i)
+   const high=cv.toDataURL();deluxe.add(high);if(i===0&&high===base)throw Error('The original Sunwood landscape did not load')
   }
   const buildings=new Set()
   for(let id=41;id<=52;id++){
@@ -181,10 +183,26 @@ try{
    const b=TowerTurrets.render(q,id,Math.PI/2,4,0);q.restore()
    if(first===cv.toDataURL()||!a.every(Number.isFinite)||!b.every(Number.isFinite))throw Error('Stationary turret '+id)
   }
-  return {forts:forts.size,arenas:arenas.size,buildings:buildings.size,turrets:turretTypes.size,lighting:BattleLight.status()}
+  return {forts:forts.size,arenas:arenas.size,deluxe:deluxe.size,buildings:buildings.size,turrets:turretTypes.size,lighting:BattleLight.status()}
  })
- assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6);assert.equal(premiumQA.buildings,12);assert.equal(premiumQA.turrets,3)
+ assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6);assert.equal(premiumQA.deluxe,6);assert.equal(premiumQA.buildings,12);assert.equal(premiumQA.turrets,3)
  console.log('Premium arenas and shared lighting',premiumQA)
+ // The same mesh renderer used in battle, at a larger inspection scale.
+ const showcase=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=720;cv.height=600;const q=cv.getContext('2d')
+  q.fillStyle='#111f2a';q.fillRect(0,0,720,600)
+  const ids=[1,2,5,7,65,66]
+  ids.forEach((id,i)=>{
+   const x=(i%3)*240,y=Math.floor(i/3)*290
+   const bg=q.createRadialGradient(x+120,y+110,12,x+120,y+135,156);bg.addColorStop(0,'#52645e');bg.addColorStop(1,'#14212c');
+   q.fillStyle=bg;q.beginPath();q.roundRect(x+6,y+6,228,278,12);q.fill();q.strokeStyle='#b89f72';q.lineWidth=1.5;q.stroke()
+   q.save();q.translate(x+120,y+180);q.fillStyle='#081720a0';q.beginPath();q.ellipse(0,44,74,19,0,0,7);q.fill()
+   BattleRig.render(q,id,id===7?146:152,i%2,{tijd:1.04,yaw:-.31,strike:0,walk:0,alive:true});q.restore()
+   q.fillStyle='#ffe0a6';q.font='700 18px Georgia';q.textAlign='center';q.fillText(Tactics.roster[id].names[0],x+120,y+267)
+  })
+  return cv.toDataURL('image/png').split(',')[1]
+ })
+ writeFileSync('tactics-hero-showcase-'+process.argv[2]+'.png',Buffer.from(showcase,'base64'))
  const motionQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=256;cv.height=180;const q=cv.getContext('2d')
   const poses=new Set(),projectiles=new Set()
@@ -261,7 +279,6 @@ try{
  // Render a deliberately crowded battle view with fighters from BOTH
  // factions. This is a fixed rendering fixture, not altered match rules.
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor()
- await page.getByRole('button',{name:'Back',exact:true}).click()
  const crowd=await page.evaluate(async()=>{
   await TacticsArt.ready
   const g=Tactics.make(Tactics.decks[0],Tactics.decks[1],0,123);Tactics.openRush(g)

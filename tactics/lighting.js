@@ -15,7 +15,7 @@ const BattleLight=(()=>{
   if(ready)return true
   if(failed||typeof document==='undefined')return false
   try{
-   canvas=document.createElement('canvas');canvas.width=canvas.height=320
+   canvas=document.createElement('canvas');canvas.width=canvas.height=352
    gl=canvas.getContext('webgl',{antialias:true,alpha:true,depth:true,stencil:false,premultipliedAlpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'})
    if(!gl)throw Error('WebGL unavailable')
    const vs=shader(gl.VERTEX_SHADER,`
@@ -60,16 +60,25 @@ const BattleLight=(()=>{
     float rim=pow(1.0-max(0.0,n.z),2.7);
     float noise=grain(local*0.26);
     float micro=grain(local*1.35);
-    float rough=mix(14.0,40.0,metal);
-    float spec=pow(max(0.0,dot(n,h)),rough)*(0.055+metal*0.54)*(0.82+0.36*noise);
-    float secondary=pow(max(0.0,dot(n,h2)),24.0)*metal*0.15;
-    float cloth=sin(local.x*2.7)*sin(local.y*2.9)*0.024*(1.0-metal);
-    float textureFactor=0.88+noise*.16+micro*.10+cloth;
-    vec3 albedo=pow(color,vec3(2.0))*textureFactor;
-    float occlusion=0.70+0.30*clamp((-pos.y+29.0)/87.0,0.0,1.0);
-    vec3 lights=vec3(0.39,0.43,0.51)+vec3(1.08,0.96,0.80)*diffuse+vec3(0.31,0.42,0.53)*bounce;
-    vec3 sheen=vec3(1.0,0.93,0.76)*spec*mix(vec3(1.0),albedo+0.24,metal)+vec3(0.55,0.82,1.0)*secondary;
-    vec3 outColor=sqrt(clamp(albedo*lights*occlusion+sheen+vec3(0.23,0.43,0.58)*rim*0.17,0.0,1.0));
+    // Distinct satin cloth, polished metal, stone and organic surfaces.
+    float broad=pow(max(0.0,dot(n,h)),mix(9.0,27.0,metal));
+    float spec=pow(max(0.0,dot(n,h)),mix(25.0,66.0,metal))*(0.035+metal*0.55);
+    float secondary=pow(max(0.0,dot(n,h2)),22.0)*metal*0.19;
+    float weave=sin(local.x*3.1)*sin(local.y*3.5)*0.032*(1.0-metal);
+    float textureFactor=0.82+noise*.24+micro*.12+weave;
+    vec3 albedo=pow(color,vec3(2.2))*textureFactor;
+    float heightShade=0.70+0.30*clamp((local.y+2.0)/72.0,0.0,1.0);
+    float underside=0.77+0.23*clamp(-n.y*.65+.55,0.0,1.0);
+    float ao=heightShade*underside;
+    vec3 lights=vec3(0.24,0.28,0.34)+vec3(1.14,1.04,0.83)*diffuse+vec3(0.24,0.34,0.45)*bounce;
+    vec3 surface=albedo*lights*ao;
+    vec3 reflected=mix(vec3(1.0,0.93,0.8),albedo*0.75+0.19,metal);
+    vec3 sheen=reflected*(spec+broad*(0.035+metal*.09))+vec3(.39,.67,.91)*secondary;
+    vec3 edge=vec3(0.16,0.37,0.54)*rim*(.10+metal*.09);
+    // Filmic shoulder rolls off highlights instead of clipping pale surfaces white.
+    vec3 hdr=max(vec3(0.0),surface+sheen+edge);
+    vec3 tone=hdr*(1.0+hdr/2.5)/(1.0+hdr);
+    vec3 outColor=pow(clamp(tone*1.17,0.0,1.0),vec3(1.0/2.2));
     gl_FragColor=vec4(outColor,1.0);
    }`)
    program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
@@ -78,13 +87,14 @@ const BattleLight=(()=>{
    attrs=['p','n','c','m','localPos'].map(name=>gl.getAttribLocation(program,name))
    for(let i=0;i<attrs.length;i++){gl.enableVertexAttribArray(attrs[i]);gl.vertexAttribPointer(attrs[i],i===3?1:3,gl.FLOAT,false,52,i===4?40:i*12)}
    scaleUniform=gl.getUniformLocation(program,'span');gl.uniform1f(scaleUniform,extent)
-   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(0,0,0,0);gl.viewport(0,0,320,320)
+   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(0,0,0,0);gl.viewport(0,0,352,352)
    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();failed=true;ready=false})
    ready=true;return true
   }catch(e){lastError=String(e);failed=true;return false}
  }
  function metallic(col){
-  if(col===0xffc15c||col===0xc6deec||col===0x8ddfff||col===0xd9b191||col===0xf5dfb4)return .85
+  if([0xffc15c,0xc6deec,0x8ddfff,0xd9b191,0xb98942,0xc79344,0xedd18c,0x657d91,0x8597ab,0xcbb17a,0x9b713b].includes(col))return .88
+  if([0xf5dfb4,0xffe5c4,0xe9ddd0].includes(col))return .04
   if(col===0x251e31)return .17
   return .11
  }

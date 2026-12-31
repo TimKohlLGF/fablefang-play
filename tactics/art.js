@@ -9,6 +9,8 @@ const TacticsArt=(()=>{
  const realm=(q,n,x,y,w,h)=>crop(q,0,n,3,2,x,y,w,h);
  const ground=(q,n,x,y,w,h)=>crop(q,3,n,3,2,x,y,w,h);
  const premium=(q,n,x,y,w,h)=>crop(q,8,n,3,2,x,y,w,h);
+ // High-resolution original arena art; fallback preserves offline compatibility.
+ const deluxe=(q,n,x,y,w,h)=>n===0&&images[9]?.complete&&images[9].naturalWidth?(q.drawImage(images[9],x,y,w,h),true):premium(q,n,x,y,w,h);
  function sprite(q,c,x,y,w,h,side){
   if(c.id===0)return c.king?crop(q,6,15,4,4,x,y,w,h):crop(q,7,side,2,2,x+w*.14,y,w*.72,h,.16,.012);
   if(c.id>=1&&c.id<=40)return crop(q,c.id<=20?4:5,(c.id-1)%20,5,4,x,y,w,h);
@@ -17,7 +19,8 @@ const TacticsArt=(()=>{
   return false
  }
  const bridge=(q,stone,x,y,w,h)=>crop(q,7,stone?3:2,2,2,x,y,w,h,.235,.01);
- return {ready,card,realm,ground,premium,sprite,bridge};
+ return {ready,card,realm,ground,premium,deluxe,sprite,bridge};
 })();
 // The classic game and River Rush now use the same six original open-field illustrations.
 window.ffClassicTerrain=(q,n,x,y,w,h)=>TacticsArt.premium(q,n,x,y,w,h);
+

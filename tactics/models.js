@@ -36,11 +36,11 @@ const BattleRig=(()=>{
   [19,41,12,23,32],[-22,-26,14,10,55],[13,44,6,11,63],[-36,35,-19,16,72]]
  gait[65]=[58,29,-16,11,65];gait[66]=[-38,36,14,25,27];gait[67]=[35,-20,11,13,59]
  function render(q,id,size,enemy,a,forceCanvas=false){
-  const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xffc15c,steel=0xc6deec,ink=0x251e31,team=enemy?0xe34844:0x249de9
+  const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xc79344,steel=0x8597ab,ink=0x302a33,team=enemy?0xe34844:0x249de9
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
   const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw,curve=a.choreo,weight=curve?.weight||0
   const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
-  const width=[1,1.08,.82,.83,1.32,.78,.85,1.52,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
+  const width=[1,1.08,.82,.83,1.32,.78,.85,1.38,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
   const stature=[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
   const yaw=(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit+(curve?.twist||0)*.26,C=cos(yaw),S=sin(yaw)
   const bob=-(.55+bounce*.076)*run*cos(phase*2)-(a.reeling||0)*2.5+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16+((curve?.air||0)*12)-Math.abs(weight)*1.5
@@ -57,8 +57,8 @@ const BattleRig=(()=>{
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
    if(nz<=0)return
    const mag=Math.hypot(nx,ny,nz)||1,n=[nx/mag,ny/mag,nz/mag]
-   const light=(-.52*nx-.69*ny+.50*nz)/mag
-   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.round(12+7*light)),color,n,normals])
+   const light=(-.48*nx-.66*ny+.57*nz)/mag
+   faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.max(7,Math.round(11.5+7.5*light))),color,n,normals])
   }
   function part(x,h,z,w,height,depth,color,top=.72,lean=0,shift=0,n=6){
    const lo=[],hi=[]
@@ -68,7 +68,7 @@ const BattleRig=(()=>{
    face(hi.slice().reverse(),color);face(hi,color);face(lo,color)
   }
   function rounded(x,h,z,w,height,depth,color,top=.9,lean=0,n=10){
-   const rings=[[-.03,.58],[.12,.86],[.32,.99],[.61,1],[.83,top*.93],[.96,top*.57],[1,top*.19]].map(([f,r])=>
+   const rings=[[-.03,.54],[.10,.82],[.25,.98],[.46,1],[.67,.99],[.83,top*.95],[.94,top*.64],[1,top*.18]].map(([f,r])=>
     circles[n].map(([cx,cz])=>project(x+w*r*cx,h+height*f,z+depth*r*cz+lean*f)))
    const normals=rings.map((ring,j)=>ring.map((v,i)=>{
     const a=ring[(i+n-1)%n],b=ring[(i+1)%n],c=rings[Math.max(0,j-1)][i],d=rings[Math.min(rings.length-1,j+1)][i]
@@ -170,7 +170,9 @@ const BattleRig=(()=>{
   const big=id===7||kind==='stone'||kind==='bear'?1.27:kind==='tigerknight'?1.14:1
   for(const sign of [-1,1]){
    const z=sign*swing*10+weight*3*sign,h=Math.max(0,sign*cos(phase))*run*7+(curve?.air||0)*8
-   rounded(sign*7,h,z+2,7,8,10,ink,.85,0,8)
+   rounded(sign*7,h,z+2,7,8,10,0x5d4034,.85,0,10)
+   // Leather toe-cap and sewn ankle, separate from the metal greaves.
+   rounded(sign*7,h+.4,z+7,6.7,4.7,6.5,ink,.85,0,8)
    const knee=z*.46+4+h*.83+Math.max(0,-hit)*2,mid=Math.max(h+6,12+bob*.5+h*.35)
    part(sign*7,h+5,z,5,Math.max(2,mid-h-3),5,coat,1,knee-z)
    part(sign*7,mid,knee,6,10+bob-mid+12,6,coat,1,-knee)
@@ -199,8 +201,11 @@ const BattleRig=(()=>{
   part(0,y+4,12,5,5,2,gold,.9)
   part(0,y+5,14,2.4,2.8,1.1,ink,.9)
   if(['guard','lion','smith','stone','giant','tigerknight','wolfknight','bear'].includes(kind)){
-   part(0,y+13,11,10*big,9,3,steel,.74)
-   part(0,y+14,14,4,5,1.2,gold,.65)
+   rounded(0,y+11,8,12*big,13,6,0x657d91,.83,1,10)
+   rounded(0,y+13,12,10*big,9,3,steel,.74,0,10)
+   // Engraved raised breastplate with individual gilded ribs.
+   part(0,y+14,15,4,5,1.2,gold,.65)
+   for(const side of [-1,1]){part(side*5.7,y+13,14,1.0,6.2,1.3,0xedd18c,.6,0,side*-1.2,4);part(side*7.8,y+12,12,1.5,2.4,1.5,0xb98942,.7,0,0,6)}
    for(let j=-1;j<=1;j++){part(j*6,y+11,13,2.4,2,1.3,gold,.7);part(j*6,y+19,10.8,1.3,1.8,1.4,ink,.5)}
   }else if(['mage','hood','sage','bug','sorceress','stormcat'].includes(kind)){
    part(0,y+15,12,5,7,3,gold,.33)
@@ -212,7 +217,12 @@ const BattleRig=(()=>{
    part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)
    // Forest scout: layered, folded scarf with a moving tail and leather equipment.
    rounded(0,y+23,4,18,5,12,0x344c31,.88,0,10)
-   part(-5,y+18,15,12,4,3,0x486541,.72,0,-6,5)
+   rounded(-4,y+19,13,13,5,4,0x486541,.82,-1,10)
+   part(-6,y+18,17,11,2,2,0x84945b,.78,0,-3,6)
+   // Knotted scarf and a short leather shoulder strap.
+   rounded(-12,y+20,15,4.5,6.5,3.8,0x556b43,.8,0,8)
+   panel([[-10,y+22,16],[-6,y+21,16],[11,y+8,15],[7,y+7,15]],0x684632)
+   panel([[-9,y+22,16.3],[-8,y+21,16.3],[9,y+8,15.3],[8,y+7,15.3]],0xd1a66b)
    part(-12,y+7,-7,7,23,2.5,0x354e33,.80,5+swing*13,0,8)
    part(-12,y+6,-6,1.7,17,1.1,0x82905a,.74,5+swing*13,0,6)
    part(7,y+6,10,6,9,4,0x73492e,.8,0,0,4)
@@ -225,8 +235,10 @@ const BattleRig=(()=>{
    part(x,y+11,elbow,6,8,6,coat,1,2-elbow)
    rounded(x,y+14,2,10,10,10,id===1||id===65?gold:fur,.76,0,8)
    if(['lion','guard','smith','tigerknight','wolfknight','giant','stone','bear'].includes(kind)){
-    rounded(x+sign*2,y+19,3,8.5,5.3,9,steel,.71,0,10)
+    rounded(x+sign*2,y+17.5,3,9.3,8.4,10,0x657d91,.77,0,10)
+    rounded(x+sign*2,y+20,3,8.5,5.6,9,steel,.71,0,10)
     part(x+sign*2,y+20.5,10,6.6,2.1,1.8,gold,.9,0,0,6)
+    for(let k=0;k<3;k++)part(x+sign*(2+k*2.5),y+19.2-k*.7,11-k*.25,1.1,1.6,1.2,0xedd18c,.55,0,0,6)
     part(x+sign*5,y+19,-2,2.5,4,5,team,.8)
    }
    if(['lion','guard','smith','tigerknight','wolfknight','giant'].includes(kind)){
@@ -255,8 +267,10 @@ const BattleRig=(()=>{
     const w=move.weapon,tilt=smash?hit*30:hit*16
     if(w==='hammer'||w==='slam'){
      part(x+3,y,z,2.7,30,2.7,0x684b38,.9,tilt)
-     rounded(x+3,y+22,z+tilt,9,12,10,steel,.94,0,8)
-     part(x+3,y+24,z+tilt,12,8,7,gold,.96,0,0,4)
+     rounded(x+3,y+21,z+tilt,9,14,11,0x657d91,.82,0,10)
+     part(x+3,y+24,z+tilt,12,8,8,steel,.85,0,0,8)
+     for(const side of [-1,1]){part(x+3+side*9,y+23,z+tilt,3.7,10,8.5,gold,.84,0,0,8);part(x+3+side*10,y+26,z+tilt+8,1.8,4,1.4,0xedd18c,.7,0,0,6)}
+     part(x+3,y+26,z+tilt+9,4,5,1.8,team,.4,0,0,4)
     }else if(kind==='pike'||w==='spear'){
      part(x+3,y-6,z,1.8,52,1.8,0x855937,1,tilt)
      part(x+3,y+42,z+tilt,5,14,3,steel,.03,8,0,4);anchor(x+3,y+50,z+tilt+3)
@@ -270,13 +284,22 @@ const BattleRig=(()=>{
      part(x+3,y+10,z+hit*8,9,3,3,gold,.68)
      const blade=w==='stab'?17:kind==='guard'?28:31
      part(x+3,y+13,z+hit*10,5.1,blade,2.9,steel,.04,5+hit*12,4,4)
-     part(x+3,y+14,z+hit*10,1.4,blade*.82,3.1,0xf4f6ed,.02,5+hit*12,4,4)
+     // Diamond cross-section with a dark fuller and polished edge.
+     part(x+3,y+14,z+hit*10,1.2,blade*.76,3.15,0x566879,.06,5+hit*12,4,4)
+     panel([[x+2,y+14,z+hit*10+2.3],[x+5,y+14,z+hit*10+2.3],[x+7,y+13+blade,z+hit*10+5+hit*12]],0xe7ebdf)
+     part(x+3,y+11,z+hit*8,2,3,2,0xedd18c,.75,0,0,6)
     }
    }
   }
   const head=y+22
   const spellcaster=kind==='mage'||kind==='sage'||kind==='sorceress'
-  rounded(0,head-2,3,17,23,16,kind==='hood'?coat:fur,.91,0,12)
+  const faceWidth=fox?15:kind==='hood'?15:kind==='giant'?17:kind==='lion'?16:17
+  rounded(0,head-2,3,faceWidth,23,16,kind==='hood'?coat:fur,.90,0,12)
+  // Layered cheek volumes create character-specific facial silhouettes.
+  if(fox||['lion','tigerknight','wolfknight','stormcat','bear'].includes(kind))for(const side of [-1,1]){
+   rounded(side*10,head-2,10,6.5,11,7,fur,.75,0,10)
+   for(let j=0;j<3;j++)part(side*(13+j*1.4),head+1-j*1.8,8,2.8,6-j*.7,3.7,fur,.12,0,side*(3+j),5)
+  }
   if(id===1){
    for(let i=0;i<9;i++){
     const a=PI*i/4,xx=16*cos(a),zz=8*sin(a)
@@ -313,9 +336,10 @@ const BattleRig=(()=>{
   }
   if(id===67||id===7)part(0,head-6,13,4,15,4,0xefe1c0,2.9)
   if(fox||[1,8,9,12,18].includes(id)){
-   const muzzle=id===18?0xb7bdca:0xffe5c4
-   rounded(0,head-1,15,11,9,9,muzzle,.86,0,10)
-   part(0,head+6,24,4.2,4,3,ink,.65)
+   const muzzle=id===18?0xb7bdca:0xe9c9a1
+   rounded(0,head-2,15,fox?8.8:11,9,fox?11:9,muzzle,.86,0,10)
+   rounded(0,head+4,fox?25:24,3.9,4.5,3,ink,.78,0,10)
+   part(0,head+1,fox?26.7:25.5,1.8,2.2,1.2,0x725441,.8,0,0,6)
    for(const side of [-1,1]){
     for(let j=0;j<3;j++)part(side*(10+j*1.6),head-1+j*1.4,17+j*.2,1.25,4,2,fur,.18,-1,side*1.8,4)
     part(side*4,head+.1,23,2,1.2,1,0x52362d,.8,0,0,4)
@@ -344,11 +368,13 @@ const BattleRig=(()=>{
   }
   for(const s of [-1,1]){
    rounded(s*6,head+8,17,id===66?6:3.7,id===66?8:5.2,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
-   part(s*6,head+9.5,20,2.9,4,1.8,ink,.85)
-   part(s*6,head+10,20,2.1,2.9,1.4,kind==='stone'||kind==='bear'?0x8ffaff:kind==='hood'?0xd8a8ff:0xc57936)
-   part(s*6,head+11,21,1,1.2,.7,0xffffff)
-   part(s*6,head+15,17,5,2.2,2,kind==='hood'?coat:fur,.72,0,s*.7)
-   part(s*10,head+15,2,fox?7:5,fox?14:9,6,id===1?gold:fur,.04,-1,s*5)
+   rounded(s*6,head+9.1,20,2.65,4.5,2,ink,.85,0,8)
+   rounded(s*6,head+9.6,21,1.7,3.1,1.3,kind==='stone'||kind==='bear'?0x72d9e8:kind==='hood'?0xd8a8ff:0x9e602b,.88,0,8)
+   part(s*6-.7,head+11,22,0.9,1.2,.7,0xffffed,.60,0,0,6)
+   // Tapered brows are lowered into a determined expression during attacks.
+   const brow=2+Math.max(0,hit)*1.8
+   panel([[s*2,head+15-brow,19],[s*10.4,head+16.8,16],[s*11,head+13.8,17],[s*2.5,head+12.6-brow,20]],kind==='hood'?coat:fox?0xa64c26:fur)
+   if(!fox&&kind!=='hood')part(s*10,head+15,2,5,9,6,id===1?gold:fur,.04,-1,s*5)
   }
   if(id===3){
    for(const side of [-1,1]){
@@ -414,8 +440,9 @@ const BattleRig=(()=>{
   q.translate(0,size*.29);q.transform(1,0,-.52,.40,0,0)
   q.drawImage(a.shadow,-96,-103-size*.29,192,192);q.restore()
   if(a.alive&&a.outline){
-   q.save();q.globalAlpha*=.78
-   for(const [dx,dy] of [[-1.6,0],[1.6,0],[0,-1.6],[0,1.6]])q.drawImage(a.outline,-96+dx,-103+dy,192,192)
+   // Thin faction edge: keep the original sculpted material visible.
+   q.save();q.globalAlpha*=.70
+   for(const [dx,dy] of [[-1.1,0],[1.1,0],[0,-1.1],[0,1.1]])q.drawImage(a.outline,-96+dx,-103+dy,192,192)
    q.restore()
   }
   q.drawImage(a.pose,-96,-103,192,192)
