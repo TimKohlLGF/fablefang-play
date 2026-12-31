@@ -47,7 +47,11 @@ try{
  await touch(.6,.30);await page.waitForTimeout(80)
  assert.equal((await state()).units.filter(u=>u.side===0).length,n,'Enemy territory rejects deployment')
  assert.equal(await page.locator('.route:visible').count(),0,'No lane controls in the open arena')
- await page.waitForTimeout(2500)
+ // Slow WebKit runners can advance less than 2.5 seconds of simulated play.
+ await page.waitForFunction(first=>{
+  const u=ffClassicField.inspect().units.find(u=>u.side===0)
+  return u&&Math.abs(u.x-first.x)>20&&Math.abs(u.y-first.y)>8
+ },first,{timeout:10000})
  const moved=await state(),u=moved.units.find(u=>u.side===0)
  assert(u&&Math.abs(u.x-first.x)>20&&Math.abs(u.y-first.y)>8,'Hero moves on both axes: '+JSON.stringify({first,u}))
  await page.screenshot({path:'tactics-classic-free-'+process.argv[2]+'.png'})
@@ -58,3 +62,4 @@ try{
  assert.deepEqual(failures,[])
  console.log('Classic engine: exact placement, territory, free movement and combat verified')
 }finally{await browser.close()}
+

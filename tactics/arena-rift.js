@@ -11,6 +11,57 @@ const AetherRift=(()=>{
   ['#332c50','#6d5988','#cbb9e0','#b68dff','#f4e3ff','#ce9cf4']
  ]
  const layers=new Map(),TAU=Math.PI*2
+ // Orthographic masonry with a common key light. Heights affect both
+ // the projected silhouette and the shadow on the ground below.
+ function terraces(q,region){
+  const p=palettes[region]||palettes[0], [dark,rock,sand,gem,ice,gold]=p
+  const rnd=rand(2177+region)
+  function block(x,y,w,d,h,opacity,edge=false){
+   const b=Math.min(5,w*.17),pts=[[-w+b,-d],[w-b,-d],[w,-d+b],[w,d-b],[w-b,d],[-w+b,d],[-w,d-b],[-w,-d+b]]
+   const top=pts.map(([a,c])=>[x+a,y+c-h]),foot=pts.map(([a,c])=>[x+a,y+c])
+   q.save();q.globalAlpha=opacity
+   polygon(q,foot.map(([a,c])=>[a+h*.58,c+h*.39]),'#11192888')
+   for(let j=2;j<=5;j++)polygon(q,[foot[j],foot[j+1],top[j+1],top[j]],[dark,'#1c2431',dark,rock][j-2])
+   polygon(q,top,gradient(q,x-w,y-d-h,x+w,y+d-h,[[0,edge?sand:'#e3c991'],[.46,edge?rock:'#bca578'],[1,edge?dark:'#7a7557']]),dark+'93',.8)
+   q.beginPath();q.moveTo(...top[6]);for(const j of [7,0,1])q.lineTo(...top[j])
+   q.strokeStyle='#fff5cbac';q.lineWidth=1.6;q.stroke()
+   q.restore()
+  }
+  for(const s of [-1,1]){
+   const y0=s===-1?0:880
+   for(let j=0;j<12;j++){
+    const y=y0-s*(17+j*33)
+    for(let i=0;i<11;i++){
+     const x=45+i*47+(j%2?0:23)
+     if(x>505)continue
+     const near=Math.min(Math.hypot((x-280)*.63,y-y0),Math.hypot(x-120,y-y0+s*190),Math.hypot(x-440,y-y0+s*190))
+     const fade=Math.max(0,1-near/168)
+     if(fade<.17&&rnd()<.63)continue
+     block(x,y,22.9,15.9,2+rnd()*2,.065+fade*.52+rnd()*.06)
+    }
+   }
+   for(const side of [-1,1]){
+    const x=280+side*243
+    for(let j=0;j<10;j++)block(x,y0-s*(19+j*38),9,18,8,.93,true)
+    for(const dy of [106,316]){
+     const y=y0-s*dy
+     block(x,y,19,12,10,1,true)
+     block(x,y-9,15,10,23,1,true)
+     block(x,y-30,18,12,6,1,true)
+     ellipse(q,x,y-37,13,7,dark,gold,2)
+     glow(q,x,y-49,38,gem+'94')
+     shard(q,x,y-47,.51,side*.13,p)
+     glow(q,x-2,y-58,10,ice+'d4')
+    }
+   }
+  }
+  for(const x of [120,440])for(const side of [-1,1]){
+   for(let j=2;j>=0;j--){
+    const y=440+side*(64+12*j)
+    block(x,y,36+4*j,6,5-j,.96-j*.24,true)
+   }
+  }
+ }
  function polygon(q,p,fill,stroke=null,width=1){
   q.beginPath();q.moveTo(...p[0]);for(const pt of p.slice(1))q.lineTo(...pt);q.closePath()
   q.fillStyle=fill;q.fill();if(stroke){q.strokeStyle=stroke;q.lineWidth=width;q.stroke()}
@@ -129,6 +180,7 @@ const AetherRift=(()=>{
  // The factions have small carved terraces under their existing buildings.
  // These are scenery only. They are drawn into the same cached board layer.
  function court(q,region){
+  terraces(q,region)
   const [deep,stone,trim,magic,light,metal]=palettes[region]||palettes[0];
   for(const [enemy,yy] of [[true,1],[false,-1]]){
    const team=enemy?'#d67453':'#66c9df',y0=enemy?40:840;
