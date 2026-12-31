@@ -147,8 +147,7 @@ const AetherRift=(()=>{
    q.restore()
   }
  }
- function crossings(q,region){const p=palettes[region]||palettes[0];bridge(q,120,p);bridge(q,440,p)}
- function current(q,region,t,motion=true,quality=2){
+ function crossings(q,region){const p=palettes[region]||palettes[0];bridge(q,120,p);bridge(q,440,p)
   const hue=(palettes[region]||palettes[0])[3]
   q.save();q.globalCompositeOperation='screen'
   for(const x of [37,211,349,523]){
@@ -159,6 +158,8 @@ const AetherRift=(()=>{
    glow(q,x,y,23,hue+'ac');ellipse(q,x,y,2,3,'#fff6cb')
   }
   q.restore()
+ }
+ function current(q,region,t,motion=true,quality=2){
   if(!motion)return;const p=palettes[region]||palettes[0],magic=p[3],light=p[4];q.save();q.beginPath();for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,413,w,55);q.clip();
   // Drifting energy streaks and motes in the abyss, never across walkways.
   const count=[9,16,24][quality]??24;
