@@ -23,11 +23,15 @@ try{
  assert(r.width>200&&r.height>300)
  const state=()=>page.evaluate(()=>ffClassicField.inspect())
  const initial=await state()
- const touch=(x,y)=>page.touchscreen.tap(r.x+r.width*x,r.y+r.height*y)
+ const touch=async(x,y)=>{
+  await page.waitForFunction(([x,y])=>{const c=document.querySelector('#arena canvas'),r=c.getBoundingClientRect(),at=document.elementFromPoint(r.x+r.width*x,r.y+r.height*y);return at&&c.parentElement.contains(at)&&!at.closest('button')},[x,y],{timeout:8000})
+  const b=await cv.boundingBox();await page.touchscreen.tap(b.x+b.width*x,b.y+b.height*y)
+  console.log('Field tap',x,y,JSON.stringify(await state()))
+ }
  // Same former lane but two separate arbitrary two-dimensional coordinates.
  await touch(.36,.66);await page.waitForTimeout(100)
  const first=(await state()).units.find(u=>u.side===0)
- assert(first,'A tap on the field must deploy a hero')
+ assert(first,'A tap on the field must deploy a hero: '+JSON.stringify(await state()))
  const expected=(x,y)=>({x:1440-y*1290,y:482+(x*900-450)/1.15})
  function approx(u,p){assert(Math.abs(u.x-p.x)<30&&Math.abs(u.y-p.y)<30,JSON.stringify({u,p}))}
  approx(first,expected(.36,.66))

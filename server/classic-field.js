@@ -8,7 +8,7 @@
  const renderY=u=>enabled()?(u.prevY??y(u))*(1-mix)+y(u)*mix:y(u)
  const bounds={minX:205,maxX:1330,minY:145,maxY:820}
  const deployLimits={minX:235,maxX:725,minY:155,maxY:809}
- let pending=null,mark=null
+ let pending=null,mark=null,lastInput=null
  const point=e=>{const r=cv.getBoundingClientRect();return {x:1440-(e.clientY-r.top)*1290/r.height,y:482+((e.clientX-r.left)*900/r.width-450)/K}}
  const valid=p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=deployLimits.minX&&p.x<=deployLimits.maxX&&p.y>=deployLimits.minY&&p.y<=deployLimits.maxY
  const center=l=>({x:768,y:ys[l],l})
@@ -76,7 +76,7 @@
  }
  function reject(message){notice=message;expiry=elapsed+1.6;hud()}
  function deploy(p){
-  if(over||dlg.open||!art)return false
+  if(over||dlg.open||!art){lastInput.reason=over?'battle-over':dlg.open?'dialog-open':'art-not-ready';return false}
   if(aim){
    if(p.y<bounds.minY||p.y>bounds.maxY||p.x<bounds.minX||p.x>bounds.maxX)return false
    const targets=units.filter(u=>u.side&&u.h>0&&distance(u,p)<=195).sort((a,b)=>distance(a,p)-distance(b,p))
@@ -84,7 +84,7 @@
    const type=stats[deck[selected]][6];duelLog[1]++;if(!sandbox&&window.MetaPlus){const s=MetaPlus.ensurePlus().stats;s.spells=(s.spells|0)+1}
    casts.push({type,l:zone(p.y),point:p,t:0,targets,seed:Math.random()*10});charge=sandbox?100:0;aim=false;notice='';sfx.spell(type);hud();return true
   }
-  if(!valid(p)){reject('Plaats op een vrije plek op jouw helft');return false}
+  if(!valid(p)){lastInput.reason='territory';reject('Plaats op een vrije plek op jouw helft');return false}
   const l=zone(p.y)
   if(pick!==null){
    const cost=SPELLS[pick][1];if(cool[pick]>0||mana[0]<cost){reject('Nog niet klaar');return false}
@@ -94,7 +94,7 @@
    pick=null;bar2();hud();return true
   }
   const id=deck[selected];if(!stats[id])return false
-  if(mana[0]<stats[id][1]){reject('Nog even wachten op mana');return false}
+  if(mana[0]<stats[id][1]){lastInput.reason='mana';reject('Nog even wachten op mana');return false}
   if(units.filter(u=>!u.side).length>=30){reject('Je leger is vol');return false}
   active=true;notice='';pending=p
   try{spawn(0,id,l)}finally{pending=null}
@@ -104,8 +104,18 @@
  cv.onpointerdown=e=>{
   if(!enabled())return oldPointer(e)
   if(e.isPrimary===false||!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return
-  mark=null;return deploy(point(e))
+  mark=null;const p=point(e);lastInput={point:p,target:e.target?.id||e.target?.tagName||'card-drag',reason:'unhandled',selected:deck[selected],mana:mana[0]}
+  const ok=deploy(p);if(ok)lastInput.reason='placed';return ok
  }
+ // Decorative arena overlays must not intercept taps. Capture at the arena,
+ // while leaving menus, emotes and the legacy/online input path untouched.
+ const arena=$('#arena')
+ arena.addEventListener('pointerdown',e=>{
+  if(!enabled()||!$('#home').hidden||e.target.closest?.('button,input,select,a,dialog'))return
+  const r=cv.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return
+  e.stopImmediatePropagation();cv.onpointerdown(e)
+ },true)
  const oldTrack=trackCard
  trackCard=function(b,i,id){
   oldTrack(b,i,id);const move=b.onpointermove,up=b.onpointerup,cancel=b.onpointercancel
@@ -113,7 +123,7 @@
   b.onpointerup=e=>{up(e);mark=null;$('#ghost').style.opacity=''}
   b.onpointercancel=b.onlostpointercapture=()=>{cancel();mark=null;$('#ghost').style.opacity=''}
  }
- const CSS=document.createElement('style');CSS.textContent='body.ffClassicFree .route{display:none!important}body.ffClassicFree #ghost{opacity:0!important}';document.head.append(CSS)
+ const CSS=document.createElement('style');CSS.textContent='body.ffClassicFree .route{display:none!important}body.ffClassicFree #ghost{opacity:0!important}body.ffClassicFree #arena canvas{pointer-events:auto!important;touch-action:none!important}body.ffClassicFree .vs,body.ffClassicFree .vs *,body.ffClassicFree .talk,body.ffClassicFree .talk *{pointer-events:none!important}';document.head.append(CSS)
  function background(q,n,w,h,t){
   document.body.classList.add('ffClassicFree')
   if(!window.ffClassicTerrain?.(q,n,0,0,w,h)){
@@ -145,6 +155,6 @@
  draw=function(t){document.body.classList.toggle('ffClassicFree',enabled()&&$('#home').hidden);prevDraw(t)}
  window.ffClassicField={active:enabled,y,renderY,distance,push,step:stepUnit,background,preview,spellEffect,hint,boss}
  // Read-only diagnostics verify actual in-game objects and all 47 rendered poses.
- window.ffClassicField.inspect=()=>({units:units.map(u=>({id:u.id,x:u.x,y:y(u),l:u.l,side:u.side,walk:u.walk,h:u.h,hits:u.hits,age:u.age})),mana:mana.slice(),owners:owners.slice(),active,enabled:enabled()})
+ window.ffClassicField.inspect=()=>({units:units.map(u=>({id:u.id,x:u.x,y:y(u),l:u.l,side:u.side,walk:u.walk,h:u.h,hits:u.hits,age:u.age})),mana:mana.slice(),owners:owners.slice(),active,enabled:enabled(),lastInput,selected:deck[selected],cost:stats[deck[selected]]?.[1],over,dialog:dlg.open,artReady:!!art})
  window.ffClassicField.spriteCheck=()=>{const v=document.createElement('canvas');v.width=v.height=96;const q=v.getContext('2d'),out=[];for(let id=0;id<stats.length;id++)for(const frame of [-1,0,1,2,3]){q.clearRect(0,0,96,96);pose(q,id,frame,0,0,96);const a=q.getImageData(0,0,96,96).data;let transparent=0,opaque=0;for(let i=3;i<a.length;i+=4){if(a[i]<16)transparent++;if(a[i]>180)opaque++}out.push({id,frame,transparent,opaque,corners:[a[3],a[383],a[(95*96)*4+3],a.at(-1)]})}return out}
 })()

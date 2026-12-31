@@ -204,7 +204,16 @@ const BattleRig=(()=>{
   }
   for(const sign of [-1,1])part(sign*10*big,y+15,10,1.5,8,1.5,gold,1,1,sign*2)
 
-  if(fox) {part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)}
+  if(fox) {
+   part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)
+   // Forest scout: layered, folded scarf with a moving tail and leather equipment.
+   rounded(0,y+23,4,18,5,12,0x344c31,.88,0,10)
+   part(-5,y+18,15,12,4,3,0x486541,.72,0,-6,5)
+   part(-12,y+7,-7,7,23,2.5,0x354e33,.80,5+swing*13,0,8)
+   part(-12,y+6,-6,1.7,17,1.1,0x82905a,.74,5+swing*13,0,6)
+   part(7,y+6,10,6,9,4,0x73492e,.8,0,0,4)
+   part(7,y+8,15,2,2,1.2,gold,.75)
+  }
   for(const sign of [-1,1]){
    const z=3-sign*swing*10+(sign===1?hit*(move.weapon==='stab'?28:smash?22:14)+(curve?.forward||0)*4:kind==='archer'?-9*hit:smash?hit*11:0),x=sign*17*big+(sign===1?(curve?.twist||0)*4:0)
    const elbow=z*.38-5
@@ -258,7 +267,7 @@ const BattleRig=(()=>{
   }
   const head=y+22
   const spellcaster=kind==='mage'||kind==='sage'||kind==='sorceress'
-  rounded(0,head-2,3,18,24,16,kind==='hood'?coat:fur,.91,0,12)
+  rounded(0,head-2,3,17,23,16,kind==='hood'?coat:fur,.91,0,14)
   if(id===1){
    for(let i=0;i<9;i++){
     const a=PI*i/4,xx=16*cos(a),zz=8*sin(a)
@@ -321,7 +330,7 @@ const BattleRig=(()=>{
    orb(0,head+20,15,2.8,0xc799ff)
   }
   for(const s of [-1,1]){
-   rounded(s*6,head+8,17,id===66?6:4.3,id===66?8:6,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
+   rounded(s*6,head+8,17,id===66?6:3.7,id===66?8:5.2,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
    part(s*6,head+9.5,20,2.9,4,1.8,ink,.85)
    part(s*6,head+10,20,2.1,2.9,1.4,kind==='stone'||kind==='bear'?0x8ffaff:kind==='hood'?0xd8a8ff:0xc57936)
    part(s*6,head+11,21,1,1.2,.7,0xffffff)
@@ -363,24 +372,25 @@ const BattleRig=(()=>{
   if(!a){render(q,id,size,enemy,{tijd:0});return}
   if(!a.pose){
    a.pose=document.createElement('canvas')
-   a.pose.width=a.pose.height=192
-   a.shadow=document.createElement('canvas');a.shadow.width=a.shadow.height=192
+   // Supersample silhouettes for smoother edges on Retina screens.
+   a.pose.width=a.pose.height=288
+   a.shadow=document.createElement('canvas');a.shadow.width=a.shadow.height=288
   }
   const age=a.tijd-(a.poseTime??-1)
-  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.085:.042+(a.detail||0)
-  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
+  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.095:.033+(a.detail||0)
+  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
    const ctx=a.pose.getContext('2d')
-   ctx.setTransform(1,0,0,1,96,103);ctx.clearRect(-96,-103,192,192)
+   ctx.setTransform(1.5,0,0,1.5,144,154.5);ctx.clearRect(-96,-103,192,192)
    render(ctx,id,size,enemy,a)
    const sh=a.shadow.getContext('2d')
-   sh.clearRect(0,0,192,192);sh.drawImage(a.pose,0,0)
-   sh.globalCompositeOperation='source-in';sh.fillStyle='#192833';sh.fillRect(0,0,192,192);sh.globalCompositeOperation='source-over'
+   sh.clearRect(0,0,288,288);sh.drawImage(a.pose,0,0)
+   sh.globalCompositeOperation='source-in';sh.fillStyle='#192833';sh.fillRect(0,0,288,288);sh.globalCompositeOperation='source-over'
    a.poseTime=a.tijd;a.poseAction=a.actie;a.poseYaw=a.yaw;a.poseStrike=a.strike;a.poseSize=size
   }
   q.save();q.globalAlpha*=.30
   q.translate(0,size*.29);q.transform(1,0,-.52,.40,0,0)
-  q.drawImage(a.shadow,-96,-103-size*.29);q.restore()
-  q.drawImage(a.pose,-96,-103)
+  q.drawImage(a.shadow,-96,-103-size*.29,192,192);q.restore()
+  q.drawImage(a.pose,-96,-103,192,192)
  }
  return {styles,render,draw}
 })()

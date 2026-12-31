@@ -59,6 +59,19 @@ if(!after.includes('window.ffClaimWelcome=')){
  .replace("const story=button(main,null,campaign,'story')",`if(window.ffClaimWelcome&&!profile.meta?.welcomeLoot&&!profile.meta?.welcomeDone)button(main,'Open je sterrenkist',window.ffClaimWelcome,'gold','Je eerste legendarische held')
    const story=button(main,null,campaign,'story')`)
 }
+// River Rush is the main game; keep turn-based and legacy battles independently accessible.
+for(const [a,b] of [
+ [`const play=el(main,'div',null,'pair')
+   button(play,'Strijd',()=>render('fight'),'gold')
+   button(play,'Wereldkaart',()=>window.showProgressMap())`,`button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · vrij plaatsen · 3D-helden')
+   const play=el(main,'div',null,'pair')
+   button(play,'Strijd',()=>render('fight'))
+   button(play,'Wereldkaart',()=>window.showProgressMap())`],
+ ["group('Arena',[['Kasteelduel',press('classic')],['Tactische campagne',()=>window.ffOpenMode('map'),'48 missies'],['Kaartendeck',()=>window.ffOpenMode('deck')],['Arena trainen',()=>window.ffOpenMode('train')],['Eerste gevecht',()=>window.ffOpenMode('learn')],['Arenaregels',()=>window.ffOpenMode('rules')]])",
+ "group('Klassieke realtime arena',[['Kasteelduel',press('classic'),'Vrij plaatsen · kristallen']]);group('Tactiek · per ronde',[['Tactische campagne',()=>window.ffOpenMode('map'),'48 missies'],['Kaartendeck',()=>window.ffOpenMode('deck')],['Arena trainen',()=>window.ffOpenMode('train')],['Eerste gevecht',()=>window.ffOpenMode('learn')],['Arenaregels',()=>window.ffOpenMode('rules')]])"]
+]){
+ if(!after.includes(b)){if(!after.includes(a))throw Error('Missing River Rush menu anchor '+a);after=after.replace(a,()=>b)}
+}
 after=after.replace('const heroArt=i=>i>=18?window.ffArt(i):art[i<16?i:i+15]', 'const heroArt=i=>window.ffSharedPortrait?.(titleList[i])??(i>=18?window.ffArt(i):art[i<16?i:i+15])')
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
