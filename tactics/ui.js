@@ -152,7 +152,13 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    const meter=el('progress','',boss);meter.max=daily.target;meter.value=daily.total;meter.style.width='100%';meter.setAttribute('aria-label',daily.boss)
   }
  }
- function menu(){if(client?.classic){close();return}nextClassic='';reset('menu');section.className='lobby';controls();section.querySelector('header span').remove();const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');const title=tr('title').split(/[:：]/);const logo=el('h1',title[0].trim(),vista);el('small',title[1].trim(),logo);const total=Object.values(progress).reduce((a,b)=>a+b,0);const metric=el('p',tr('completion'));metric.className='status';const bar=el('progress','',metric);bar.max=144;bar.value=total;bar.setAttribute('aria-label',tr('completion'));el('b',total+'/144 ★',metric);if(client?.classic){
+ function menu(){if(client?.classic){close();return}
+  if(!client&&entry!=='archive'){
+   reset('menu');section.className='lobby';controls()
+   const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');el('h1','Fablefang',vista)
+   const m=el('div');m.className='menu';btn('rush',rushIntro,m,'gold');btn('deck',()=>deckEditor(saved.slice()),m);return
+  }
+  nextClassic='';reset('menu');section.className='lobby';controls();section.querySelector('header span').remove();const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');const title=tr('title').split(/[:：]/);const logo=el('h1',title[0].trim(),vista);el('small',title[1].trim(),logo);const total=Object.values(progress).reduce((a,b)=>a+b,0);const metric=el('p',tr('completion'));metric.className='status';const bar=el('progress','',metric);bar.max=144;bar.value=total;bar.setAttribute('aria-label',tr('completion'));el('b',total+'/144 ★',metric);if(client?.classic){
    const strip=el('div');strip.className='heritage'
    const heroes=btn('hall',()=>{lineup=client.classic.team();hall()},strip)
    const faces=el('div','',heroes);const roster=client.classic.roster()

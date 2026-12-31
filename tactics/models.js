@@ -138,6 +138,12 @@ const BattleRig=(()=>{
    rounded(0,h+1,neck,kind==='owl'?16:13,20,13,fur,.84)
    eyes(h+7,neck+10)
    part(0,h+2,neck+17,3,6,4,kind==='dragon'?coat:gold,2,-6);anchor(0,h+7,neck+22)
+   if(kind==='moth')for(const side of [-1,1]){
+    part(side*5,h+16,neck,1.3,12,1.3,coat,.6,3,side*6)
+    orb(side*11,h+28,neck+3,2.4,id===17?0xffdb94:0x9ffffe)
+   }
+   if(id===25)for(let k=0;k<4;k++)part(0,h+15-k*2,neck-6*k,3,14-k*2,4,0xcbb3ff,.04,-6)
+   if(id===40)for(const side of [-1,1])part(side*6,h+13,neck,5,13,6,0xffefcf,.1,-11,side*4)
    if(kind==='dragon'){
     for(let i=0;i<4;i++)part(0,h+8-i*1.7,-i*9,2.8,7-i*.8,4,gold,.02,-3)
    }
@@ -158,6 +164,11 @@ const BattleRig=(()=>{
    for(const side of [-1,1]){
     part(side*10,h+15,neck,6,kind==='hare'?22:10,5,coat,.12,-4,side*4)
     if(kind==='tusk'||kind==='ram')part(side*12,h+(kind==='ram'?8:0),neck+10,5,16,6,kind==='ram'?gold:0xfff1cc,.08,6,side*4)
+    if(id===22)part(side*10,h+18,neck+4,3,15,2,0xf2aaba,.1,-3,side*3)
+    if(id===31){part(side*13,h+21,neck-2,2.6,10,3,ink,.05,-2,side*2);part(side*13,h+4,neck+6,5,9,5,0xeaffff,.28,2,side*4)}
+    if(id===37){part(side*13,h+3,neck-4,6,14,6,0x762140,.04,-6,side*5);orb(side*12,h+6,neck+7,2.6,0xffc079)}
+    if(id===39)for(let j=0;j<3;j++)part(side*10,h+11,4-j*8,4,11+j,4,0x597c38,.04,-5,side*4)
+    if(id===29){part(side*9,h+16,neck,9,6,12,steel,.74);part(side*7,h+18,neck+9,3,4,3,gold,.5)}
     if(kind==='tiger')for(let j=0;j<3;j++)part(side*13,h+4+j*4,neck+4,3,3,6,ink,.7)
    }
   }else if(kind==='sprout'){
@@ -313,6 +324,28 @@ const BattleRig=(()=>{
    part(0,head+21,4,13,5,12,gold,.82)
    for(let j=-1;j<=1;j++)part(j*8,head+24,6,3,7+2*(j===0),3,gold,.12)
   }
+  // Distinct silhouettes on related units, including from behind.
+  if(id===13||id===66)for(const side of [-1,1]){
+   part(side*9,head+15,2,2,14,2,coat,.7,-3,side*6)
+   orb(side*15,head+29,-1,3,id===13?0xc585ff:0xffe6ba)
+  }
+  if(id===5)for(const side of [-1,1])part(side*8,head+6,17,1.6,10,2,0xb578e7,.42,-3,side*4)
+  if([3,11,20,32].includes(id)){
+   const plume=id===11?0x87ce53:id===20?0xb5eaff:id===32?0xff6329:0xffedc1
+   part(0,head+15,0,17,4,16,coat,.95)
+   for(let j=0;j<(id===3?1:3);j++)part(-8+j*4,head+17,-4,3.8,11+j*2,4,plume,.07,-8, -8+j*5)
+   orb(0,head+16,16,2.7,plume)
+  }
+  if(id===24||id===36){
+   part(0,head+19,1,4,9,16,id===24?0xe54432:0x3c5171,.62,-5)
+   for(const side of [-1,1])part(side*13,head+6,9,3.2,15,4,gold,.72,-3)
+  }
+  if(id===19||id===35||id===67)for(const side of [-1,1]){
+   const wood=id===67?0x92633d:0x516b2f
+   part(side*11,head+14,0,3,13,3,wood,.45,-2,side*6)
+   part(side*14,head+20,0,3.5,8,2,fur,.04,-1,side*-4)
+  }
+  if(id===27||id===38)for(let j=-1;j<=1;j++)part(j*8,head+17,0,4.2,13-Math.abs(j)*4,5,id===27?0x78edff:0xfdf4ae,.04,-3,j*4)
   if(id===65){part(0,head+14,3,19,9,16,steel,.8);part(0,head+17,18,4,5,2,gold,.5)}
   if(id===7){
    for(const side of [-1,1]){

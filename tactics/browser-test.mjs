@@ -3,7 +3,7 @@ import {createServer} from 'node:http'
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {bundle} from './build.mjs'
-const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><body><script>'+bundle()+'\nffTactics()</script>'
+const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><body><script>'+bundle()+'\nffTactics(null,null,undefined,undefined,"archive")</script>'
 const server=createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(req.url==='/embedded'?readFileSync(new URL('../index.html',import.meta.url)):html)})
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
 const url='http://127.0.0.1:'+server.address().port
