@@ -67,6 +67,10 @@ try{
   return [troops.length,seen.size]
  })
  assert.deepEqual(matches,[43,43])
+ assert(await page.locator('.deck .rack button').evaluateAll(cards=>cards.every(card=>{
+  const bounds=card.getBoundingClientRect(),face=card.querySelector('canvas').getBoundingClientRect(),title=card.querySelector('.card-label').getBoundingClientRect()
+  return face.top>=bounds.top&&face.bottom<=title.top+1&&title.bottom<=bounds.bottom+1
+ })), 'Each portrait and its name must fit inside the card')
  const pick=page.locator('.rack button.on').first(),saveDeck=page.locator('section.deck > button.gold')
  await pick.click();assert(await saveDeck.isDisabled());await page.locator('.rack button').first().click();assert(await saveDeck.isEnabled())
  await page.locator('.rack button').last().click();assert.match(await page.locator('.deck .info').innerText(),/Remove a card first/)

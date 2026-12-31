@@ -44,6 +44,13 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const section=root.querySelector('section')
  // Original Fablefang brass-and-obsidian battle chrome. No overlay on the arena.
  const polish=document.createElement('style');polish.textContent=`
+ section.deck .rack{grid-auto-rows:126px;gap:9px;padding:5px 4px 12px;overscroll-behavior:contain}
+ section.deck .rack button{height:126px;min-height:126px;max-height:none;overflow:hidden;padding:5px;gap:4px;justify-content:flex-start;background:linear-gradient(145deg,#30455b,#121e30);border:1px solid #7994a5;border-radius:13px}
+ section.deck .rack button.on{background:linear-gradient(155deg,#ffdf94,#b97d37);color:#251808;border-color:#fff1b7;outline:1px solid #ffc765}
+ section.deck .rack button canvas{width:100%;height:82px;flex:0 0 82px;object-fit:contain;background:#101827;border-radius:8px}
+ section.deck .rack .card-label{display:grid;place-items:center;min-height:26px;width:100%;line-height:1.12;font-size:11px;white-space:normal;overflow-wrap:anywhere}
+ section.deck .rack button .cost{top:3px;left:3px}
+ 
  .battle.rush:not(.stopped){background:radial-gradient(ellipse at 42% 5%,#293f48 0,#101925 38%,#0b1420 94%);padding-inline:4px}
  .battle.rush .status{border-color:#b9a17699;background:linear-gradient(100deg,#184052 0,#111d2a 40%,#1d202d 58%,#663c38 100%);box-shadow:inset 0 1px #e6c59148,0 2px 6px #0009}
  .battle.rush .status b:first-child{color:#a6e8f4}.battle.rush .status b:last-child{color:#ffb49a}.battle.rush .status em{font-family:Georgia,serif;color:#fbe2a7;letter-spacing:.03em}
