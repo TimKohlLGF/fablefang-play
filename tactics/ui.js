@@ -298,7 +298,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   el('p',tr(['rushInfo','fluxInfo','draftInfo'][variant]));btn('begin',startRush,section,'gold');btn('deck',()=>deckEditor(saved.slice()))}
  let buffered=null
  function almostReady(card){
-  return game.rush&&!paused&&!replaying&&deadline-performance.now()<=450&&card.cost>game.players[0].mana&&card.cost<=game.players[0].mana+(game.flux||game.round>=20?2:1)
+  return game.rush&&!paused&&!replaying&&card.cost>game.players[0].mana&&card.cost<=game.players[0].mana+(game.flux||game.round>=20?2:1)
  }
  function selectInPlace(){
   const info=section.querySelector('.info')
@@ -411,7 +411,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
    section.querySelector('nav').children[1].disabled=replaying||p.heroUsed||!next.units.some(u=>u.side===0&&C[u.id]?.hero)
    if(buffered&&boundary){
     let card=buffered;buffered=null
-    if(local.free&&C[card.id].type!=='spell'){const assist=T.assistPlacement(local,0,card);if(!assist.reason)card={id:card.id,...assist.point}}
+    if(local.free&&C[card.id].type!=='spell'){const spot=assisted(local,card,0);card={id:card.id,x:spot.x,y:spot.y}}
     const err=T.validate(local,0,{round:local.round,cards:[card]})
     if(!err){orders=[card];instant()}
     else{msg=tr(err==='target'?'target':'placement');selectInPlace()}
@@ -699,8 +699,14 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   if(game.free)AetherRift.draw(q,game.region,stamp*.001,!reduced(),visualQuality)
   if(game.free&&!reduced()){groundMarks=groundMarks.filter(m=>stamp<m.start+m.life);BattleFX.ground(q,groundMarks,stamp,game.region)}
   if(selected&&C[selected]?.type!=='spell'){
-   if(game.free&&game.units.filter(u=>u.side!==s&&u.type==='tower'&&!u.king).length<2){
-    q.fillStyle='#78ffbc23';q.fillRect(0,312,560,91)
+   if(game.free){
+    const extra=!game.beginner&&game.units.filter(v=>v.side!==s&&v.type==='tower'&&!v.king).length<2
+    q.save();q.fillStyle='#a300201f';q.fillRect(0,0,560,extra?312:483.2)
+    if(extra)q.fillRect(0,396.8,560,86.4)
+    q.strokeStyle='#9fffd8';q.lineWidth=2;q.setLineDash([9,7]);q.beginPath();q.moveTo(0,483.2);q.lineTo(560,483.2);q.stroke();q.restore()
+   }
+   if(game.free&&!game.beginner&&game.units.filter(u=>u.side!==s&&u.type==='tower'&&!u.king).length<2){
+    q.fillStyle='#78ffbc23';q.fillRect(0,312,560,84.8)
    }
    const mist=q.createLinearGradient(0,480,0,880);mist.addColorStop(0,'#a8f3bd38');mist.addColorStop(1,'#82e2d009');q.fillStyle=mist;q.fillRect(0,480,560,400)
   }
@@ -733,7 +739,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   if(withEffects&&game.free)drawEffects(cv)
   const previousVisible=new Map(visible);visible.clear();const now=timeNow(),units=game.units.concat(fallen.filter(u=>now<u.end))
   if(actors.size>units.length)for(const id of actors.keys())if(!units.some(u=>u.uid===id))actors.delete(id)
-  for(const u of units.sort((a,b)=>game.free?(Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||pos(a,s).y-pos(b,s).y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
+  for(const u of units.sort((a,b)=>game.free?(Number(!!b.end)-Number(!!a.end)||Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||pos(a,s).y-pos(b,s).y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
    if(!u.end&&u.side!==s&&BattleVisibility.concealed(u,C[u.id],game.pulse||0))continue
    const path=paths.get(u.uid),motion=path?clamp((timeNow()-path.start)/(path.end-path.start)):1,p=path&&motion<1?travel(path.points,motion):pos(u,s)
    if(game.rush&&!reduced()&&u.type==='troop'){
@@ -870,7 +876,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
    }
    if(!u.end&&u.type==='troop'&&u.hp>0){
     // A solid ring, outline and persistent bar identify both factions.
-    renderedTroops.push({uid:u.uid,side:u.side,x:Math.round(x),y:Math.round(y)})
+    renderedTroops.push({uid:u.uid,side:u.side,size,id:u.id,x:Math.round(x),y:Math.round(y)})
     if(game.free){
      const foot=y+size*.29+5,r=Math.max(15,size*.24)
      q.save();q.strokeStyle='#07131d';q.lineWidth=3.5;q.beginPath();q.ellipse(x,foot,r,r*.40,0,0,Math.PI*2);q.stroke()
@@ -914,7 +920,16 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
    if(!game.rush&&(u.freeze||u.root)){q.strokeStyle='#c7f5ff';q.lineWidth=3;q.beginPath();q.arc(x,y,30,0,Math.PI*2);q.stroke()}
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
-  if(game.free){BattleHUD.render(q,hud)
+  if(game.free){
+   BattleHUD.render(q,hud)
+   // A final team glyph remains legible above airborne and ground units.
+   for(const a of renderedTroops){
+    if(a.side===s)continue
+    q.save();q.translate(a.x,Math.max(58,a.y-a.size*.72-(C[a.id]?.air?12:0)))
+    q.fillStyle='#ff493e';q.lineJoin='round';q.lineWidth=3.5;q.strokeStyle='#331628'
+    q.beginPath();q.moveTo(-11,-9);q.lineTo(0,-6);q.lineTo(11,-9);q.lineTo(0,3);q.closePath()
+    q.stroke();q.fill();q.strokeStyle='#ffdbab';q.lineWidth=1.3;q.stroke();q.restore()
+   }
    cv.dataset.visibleTroops=JSON.stringify(renderedTroops)
    cv.dataset.visibleHud=JSON.stringify(BattleHUD.layout(hud).map(a=>a.uid))
    if(dropFlash){const f=clamp((stamp-dropFlash.start)/430);if(f>=1)dropFlash=null;else{q.save();q.globalAlpha=1-f;q.strokeStyle='#ff8773';q.lineWidth=4-f*2;q.beginPath();q.ellipse(dropFlash.x,dropFlash.y,18+24*f,10+12*f,0,0,Math.PI*2);q.stroke();q.restore()}}
@@ -923,10 +938,25 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
    const {x,y}=drag.preview,c=C[drag.id],a=pos(arenaPoint(x,y),s)
    if(c&&x>=0&&x<560&&y>=0&&y<880){
     const spot=game.rush&&c.type!=='spell'?dropSpot(a,s):a,player=game.players[s],ok=player.hand.includes(c.id)&&(c.cost<=player.mana||almostReady(c))&&(c.type==='spell'||T.placement(game,s,spot))&&(c.effect!=='copy'||game.units.some(u=>u.side===s&&sameSpot(u,spot)&&u.type==='troop'&&!C[u.id]?.hero))&&(!c.hero||!game.units.some(u=>u.side===s&&u.id===c.id))
+    if(game.free){
+     const key=c.hero&&game.units.some(u=>u.side===s&&u.id===c.id)?'heroError':
+      c.type!=='spell'&&!T.placement(game,s,spot)?(T.placementReason(game,s,spot)==='territory'?'dropTerritory':'dropOccupied'):
+      c.cost>player.mana?(almostReady(c)?'readySoon':'manaError'):!ok?'target':''
+     const info=section.querySelector('.info')
+     if(info){const hint=key?tr(key):name(c.id)+' · '+c.cost+' '+tr('mana');if(info.textContent!==hint)info.textContent=hint}
+     cv.dataset.drop=ok?(key==='readySoon'?'queued':'valid'):'invalid'
+    }
     if(c.type==='spell')aura(q,c,a,s,'#dbadff99')
     if(game.rush&&ok&&c.type!=='spell'){const z=pos(spot,s);q.strokeStyle='#bcffe2';q.lineWidth=3;q.beginPath();q.ellipse(z.x*80+40,z.y*80+55,29,12,0,0,Math.PI*2);q.stroke()}
     const snap=game.rush&&ok&&c.type!=='spell'?pos(spot,s):null
     const ax=snap?snap.x*80+40:x,ay=snap?snap.y*80+40:y
+    if(game.free){
+     q.save();q.translate(ax,ay);q.strokeStyle=ok?'#afffd7':'#ffb2a1';q.lineWidth=4
+     q.shadowColor=ok?'#22e2d5':'#e32211';q.shadowBlur=9
+     q.beginPath();q.ellipse(0,9,38,19,0,0,Math.PI*2);q.stroke()
+     for(let i=-1;i<=1;i+=2){q.beginPath();q.moveTo(43*i,9);q.lineTo(52*i,9);q.stroke()}
+     q.restore()
+    }
     glow(q,ax,ay,64,ok?'#89ffe3aa':'#ff675daa')
     if(snap&&game.free&&T.squadSize(c.id)>1){for(const p of T.formation(game,s,c.id,spot).slice(1)){const z=pos(p,s);q.save();q.globalAlpha=.55;drawGhost(q,c,z.x*80+40,z.y*80+40,57,'#84f6d2');q.restore()}}
     q.save();q.globalAlpha=.84;drawGhost(q,c,ax,ay,T.squadSize(c.id)>1&&game.free?57:c.hero?88:72,ok?'#84f6d2':'#ff6554');q.restore()
@@ -1126,11 +1156,11 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   if(game.rush&&targetMode==='hero'){
    const distance=v=>{
     const point=visible.get(v.uid)
-    return point?Math.hypot(point.x-(e.clientX-r.left-ox)/scale,point.y-(e.clientY-r.top-oy)/scale):Infinity
+    return point?Math.hypot(point.x-xx,point.y-yy):Infinity
    }
    const hero=game.units.filter(v=>v.side===s&&C[v.id]?.hero).sort((a,b)=>distance(a)-distance(b))[0]
    const spot=visible.get(hero?.uid)
-   if(spot&&Math.hypot(spot.x-(e.clientX-r.left-ox)/scale,spot.y-(e.clientY-r.top-oy)/scale)<56)u=hero
+   if(spot&&Math.hypot(spot.x-xx,spot.y-yy)<56)u=hero
   }
   if(game.rush&&selected&&C[selected].type!=='spell')p=dropSpot(p,s)
   if(targetMode==='fallback'){const a=orders.find(a=>a.id===firstTarget);if(a&&Math.abs(a.x-p.x)+Math.abs(a.y-p.y)===1&&T.placement(game,s,p)){a.fallback=p;targetMode='';firstTarget=null;msg=''}else msg=tr('fallbackPrompt')}
@@ -1158,8 +1188,19 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   if(game.rush){if(selected&&msg){dropFlash={x:xx,y:yy,ok:false,start:timeNow()};nativeMessage('pulse','tap')}selectInPlace();return}
   paint()
  }
+ function assisted(state,p,s){
+  const first=T.assistPlacement(state,s,p)
+  if(first.reason!=='occupied')return first.point
+  // Check full tower footprints, staying on the same bank. Never move a legal tap.
+  for(let i=5;i<=10;i++)for(let j=0;j<24;j++){
+   const a=j*Math.PI/12
+   const spot={x:Math.round((p.x+i*.1*Math.cos(a))*10000)/10000,y:Math.round((p.y+i*.1*Math.sin(a))*10000)/10000}
+   if((p.y>5)===(spot.y>5)&&T.placement(state,s,spot))return spot
+  }
+  return p
+ }
  function dropSpot(p,s){
-  if(game.free)return T.assistPlacement(game,s,p).point
+  if(game.free)return assisted(local||game,p,s)
   if(T.placement(game,s,p)||p.y===5||!game.units.some(u=>u.x===p.x&&u.y===p.y&&u.side===s))return p
   return [{x:p.x,y:p.y+(s?-1:1)},{x:p.x-1,y:p.y},{x:p.x+1,y:p.y},{x:p.x,y:p.y+(s?1:-1)}].find(a=>T.placement(game,s,a))||p
  }
@@ -1176,7 +1217,7 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
  host.addEventListener('pointermove',e=>{
   if(!drag||drag.pointer!==e.pointerId)return
   if(!drag.active&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)return
-  if(!drag.active&&host.setPointerCapture&&host.hasPointerCapture?.(e.pointerId)===false){
+  if(!game.rush&&!drag.active&&host.setPointerCapture&&host.hasPointerCapture?.(e.pointerId)===false){
    try{host.setPointerCapture(e.pointerId)}catch{}
   }
   const starting=!drag.active;drag.active=true;selected=drag.id;targetMode='';if(starting&&game.rush){msg='';selectInPlace()}
@@ -1191,6 +1232,9 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   const d=drag;drag=null;if(!d.active)return;suppressClick=true;setTimeout(()=>{suppressClick=false},350)
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
+  if(game.rush&&e.clientX>=r.left-10&&e.clientX<=r.right+10&&e.clientY>=r.top&&e.clientY<=r.bottom+12){
+   selected=d.id;chooseCell(cv,{clientX:Math.max(r.left,Math.min(r.right-1,e.clientX)),clientY:Math.min(r.bottom-1,e.clientY)});return
+  }
   if(game.rush?(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom):(Math.abs(e.clientX-r.left-r.width/2)>=280*k||Math.abs(e.clientY-r.top-r.height/2)>=440*k)){selected=game.rush&&e.clientY>=r.bottom?d.id:0;paint();return}
   selected=d.id;chooseCell(cv,e)
  })

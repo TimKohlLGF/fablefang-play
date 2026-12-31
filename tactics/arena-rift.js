@@ -251,7 +251,7 @@ const AetherRift=(()=>{
    shard(q,x,y,s,x<0?-.22:.23,p)
   }
   const crystal=document.createElement('canvas');crystal.width=126;crystal.height=116;const g=crystal.getContext('2d');g.translate(63,73)
-  shard(g,-22,-2,.54,-.27,p);shard(g,22,1,.61,.32,p);shard(g,0,-10,1.06,0,p)
+  shard(g,-22,-2,.54,-.27,p);shard(g,22,1,.61,.32,p)
   return {island:cv,crystal,p}
  }
  function draw(q,region,t=0,motion=true,quality=2){
@@ -265,6 +265,28 @@ const AetherRift=(()=>{
   q.save();q.translate(x,y-20+bob);q.rotate(-.16);q.strokeStyle=magic+'9a';q.lineWidth=2;
   q.beginPath();q.ellipse(0,0,46,16,0,Math.PI*.9,Math.PI*1.9);q.stroke();q.restore();
   q.drawImage(crystal,x-63,y-85+bob)
+  // Rotating octagonal crystal. Project the crown and pavilion separately
+  // and sort the faces by depth before shading each facet.
+  const phi=motion?t*.76:.36,coreY=y-33+bob,faces=[]
+  const vertex=(i,r,h)=>{
+   const a=phi+i*TAU/8
+   return [x+r*Math.cos(a),coreY+h+r*Math.sin(a)*.37,r*Math.sin(a)]
+  }
+  for(let i=0;i<8;i++){
+   const l=vertex(i,20,-7),r=vertex(i+1,20,-7),a=vertex(i,15,12),b=vertex(i+1,15,12)
+   const normal=phi+(i+.5)*TAU/8
+   if(Math.sin(normal)<0)continue
+   const shine=Math.pow(Math.max(0,Math.sin(normal-.62)),14)
+   faces.push({z:l[2]+r[2],l,r,a,b,shine,hot:Math.cos(normal)<0})
+  }
+  glow(q,x,coreY,53,magic+'85')
+  for(const {l,r,a,b,shine,hot} of faces.sort((a,b)=>a.z-b.z)){
+   polygon(q,[[x,coreY-41],l,r],hot?light:magic,light,.8)
+   polygon(q,[l,r,b,a],gradient(q,l[0],l[1],b[0],b[1],[[0,hot?light:magic],[1,hot?magic:p[0]]]),magic,.65)
+   polygon(q,[a,b,[x,coreY+31]],hot?magic:p[0],light+'ab',.8)
+   if(shine>.02){q.save();q.globalAlpha=shine*.84;polygon(q,[l,r,b,a],'#fff');q.restore()}
+  }
+  glow(q,x,coreY-41,15,light+'c7')
   q.save();q.translate(x,y-20+bob);q.rotate(-.16);q.strokeStyle=light+'ac';q.lineWidth=1.25;q.beginPath();q.ellipse(0,0,46,16,0,-.08,Math.PI*.93);q.stroke();q.restore();
   // A low-cost dynamic soft halo, two tiny orbiters, and a glint on the tip.
   if(motion){

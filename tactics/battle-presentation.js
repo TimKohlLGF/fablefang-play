@@ -33,12 +33,13 @@ const BattleVisibility=(()=>{
  function place(x,y,size,placed,uid){
   // Separate overlapping silhouettes without changing world coordinates.
   const shift=uid%2?1:-1,points=[[0,0],[shift*18,0],[-shift*18,0],[shift*32,0],[-shift*32,0],[0,-19],[0,19],[shift*24,-16],[-shift*24,-16],[shift*24,16],[-shift*24,16],[shift*36,-25],[-shift*36,-25],[shift*36,25],[-shift*36,25]]
-  const r=Math.min(25,size*.23);let best=null
+  for(const radius of [54,78,101])for(let i=0;i<12;i++){const a=i*Math.PI/6;points.push([shift*radius*Math.cos(a),radius*.86*Math.sin(a)])}
+  const r=Math.min(41,size*.38);let best=null
   for(const [dx,dy] of points){
-   const p={x:clamp(x+dx,Math.max(28,size*.32),560-Math.max(28,size*.32)),y:clamp(y+dy,Math.max(51,size*.57),880-size*.42-9),r,uid}
+   const p={x:clamp(x+dx,Math.max(30,size*.43),560-Math.max(30,size*.43)),y:clamp(y+dy,49+size*.77,811-size*.35),r,uid}
    let overlap=0
-   for(const a of placed){const dist=Math.hypot(a.x-p.x,1.25*(a.y-p.y));overlap+=Math.max(0,r+a.r-dist)**2}
-   const cost=overlap*3+Math.hypot(p.x-x,p.y-y)*1.12
+   for(const a of placed){const dist=Math.hypot(a.x-p.x,1.01*(a.y-p.y));overlap+=Math.max(0,r+a.r-dist)**2}
+   const cost=overlap*5+Math.hypot(p.x-x,p.y-y)*1.12
    if(!best||cost<best.cost)best={...p,cost}
    if(cost===0)break
   }
@@ -62,7 +63,7 @@ const BattleHUD=(()=>{
    let found=null
    for(const [dx,dy] of [[0,0],[0,14],[0,-14],[0,28],[0,-28],[-24,0],[24,0],[-24,22],[24,22],[-24,-22],[24,-22],[0,42],[0,-42],[-41,0],[41,0],[-41,36],[41,36],[-41,-36],[41,-36]]){
     const p={...a,x:clamp(x+dx,w/2+5,560-w/2-5),y:clamp(home+dy,14,856-h/2),home,anchorX:x,w,h}
-    if(!out.some(b=>overlaps(p,b))){found=p;break}
+    if(!out.some(b=>overlaps(p,b))&&!items.some(b=>b.uid!==a.uid&&!b.tower&&Math.abs(p.x-b.x)<b.size*.27+w/2&&Math.abs(p.y+h/2-b.y+b.size*.33)<b.size*.28)){found=p;break}
    }
    if(!found&&!a.tower&&!a.hero){
     for(let ring=0;ring<=5&&!found;ring++)for(let k=0;k<8&&!found;k++){
@@ -97,3 +98,4 @@ const BattleHUD=(()=>{
  }
  return {layout,render}
 })()
+

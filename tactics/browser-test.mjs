@@ -122,6 +122,17 @@ try{
  await page.screenshot({path:'tactics-rush-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
  await page.emulateMedia({reducedMotion:'no-preference'});await page.goto(url+'/rush.html');await page.locator('.rush .board canvas').waitFor();assert.equal(await page.getByRole('button',{name:'Pass',exact:true}).count(),0);await page.waitForTimeout(1400);await page.screenshot({path:'tactics-bridge-'+process.argv[2]+'.png'});assert.deepEqual(failures,[])
+ // Actual touchscreen taps: reject enemy land, keep selection and
+ // deploy alongside the occupied keep without moving it or spending twice.
+ const testLion=page.locator('.rush .rack button').filter({hasText:'Aldric'}).first()
+ const testField=await board.boundingBox()
+ await testLion.tap()
+ await page.touchscreen.tap(testField.x+testField.width*.5,testField.y+testField.height*.25)
+ assert.equal(await testLion.getAttribute('aria-pressed'),'true')
+ await page.touchscreen.tap(testField.x+testField.width*.5,testField.y+testField.height*.95)
+ await page.waitForFunction(()=>document.querySelector('#ffTacticsHost').shadowRoot.querySelector('.rush .rack button[aria-pressed=true]')===null,null,{timeout:6000})
+ assert(await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled())
+ await page.goto(url+'/rush.html');await page.locator('.rush .board canvas').waitFor()
  // A finger can remain down across a resource tick without losing its card or canvas.
  await page.evaluate(()=>{
   const cast=Tactics.castNow
@@ -136,6 +147,8 @@ try{
  const finger=await lion.boundingBox(),field=await board.boundingBox()
  await page.mouse.move(finger.x+finger.width/2,finger.y+finger.height/2);await page.mouse.down()
  await page.mouse.move(field.x+field.width*.438,field.y+field.height*.68,{steps:5})
+ await page.waitForFunction(()=>document.querySelector('#ffTacticsHost').shadowRoot.querySelector('.board canvas').dataset.drop==='valid',null,{timeout:5000})
+ await page.screenshot({path:'tactics-aim-'+process.argv[2]+'.png'})
  await page.waitForTimeout(2100);await page.mouse.up()
  await page.getByRole('button',{name:'Hero power',exact:true}).isEnabled().then(ok=>assert(ok,'Held hero drag survived resource refresh'))
  const freeQA=await page.evaluate(()=>window.freeQA)
@@ -167,6 +180,9 @@ try{
    q.clearRect(0,0,216,216);q.save();q.translate(108,105)
    BattleRig.render(q,c.id,104,side,{tijd:.5,yaw:side?0:Math.PI,strike:.3,alive:true,actie:'verslagen',nu:{weg:1,rot:1.4}},true)
    q.restore();if(count()<200)bad.push([c.id,side,count()])
+   q.clearRect(0,0,216,216);q.save();q.translate(108,105)
+   PaintedArmy.draw(q,c.id,104,side,{tijd:.5,yaw:side?0:Math.PI,strike:.3,alive:true,nu:{weg:1}})
+   q.restore();if(count()<200)bad.push([c.id,side,count(),'painted'])
   }
   const crowded=Array.from({length:36},(_,uid)=>({uid,x:280,y:440,size:100,tint:uid%2?'#e8846f':'#70c7da',hp:5,max:7,priority:1}))
   const hud=BattleHUD.layout(crowded),offsets=[],positions=Array.from({length:4},(_,uid)=>BattleVisibility.place(280,440,108,offsets,uid))
