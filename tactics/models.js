@@ -19,7 +19,7 @@ const BattleRig=(()=>{
  const flying=new Set(['moth','falcon','owl','dragon']),beasts=new Set(['ram','tusk','wolf','tiger','lynx','hare'])
  const {sin,cos,PI}=Math,cache=new Map()
  const circles={}
- for(const n of [4,6,8,10,12])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
+ for(const n of [4,5,6,8,10,12])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
  function shade(color,n){
   const key=color*32+n
   if(!cache.has(key))cache.set(key,'rgb('+[16,8,0].map(b=>Math.min(255,Math.round(((color>>b)&255)*n/16))).join(',')+')')
