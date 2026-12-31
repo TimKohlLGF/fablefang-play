@@ -279,6 +279,7 @@ try{
  // Render a deliberately crowded battle view with fighters from BOTH
  // factions. This is a fixed rendering fixture, not altered match rules.
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto(url);await page.getByRole('button',{name:'World map',exact:true}).waitFor()
+ await page.getByRole('button',{name:'Back',exact:true}).click()
  const crowd=await page.evaluate(async()=>{
   await TacticsArt.ready
   const g=Tactics.make(Tactics.decks[0],Tactics.decks[1],0,123);Tactics.openRush(g)
