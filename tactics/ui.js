@@ -75,7 +75,7 @@ section.battle.rush:not(.stopped) nav button{position:absolute;z-index:6;min-hei
 section.battle.rush:not(.stopped) nav button:first-child{bottom:calc(var(--dock) + 9px);left:7px}
 section.battle.rush:not(.stopped) nav button:first-child:disabled{display:none}
 section.battle.rush:not(.stopped) nav button:nth-child(2){bottom:calc(var(--dock) + 9px);right:7px;max-width:70px}
-section.battle.rush:not(.stopped) nav button:nth-child(2):disabled{visibility:hidden}
+section.battle.rush:not(.stopped) nav button:nth-child(2):disabled{opacity:.48;pointer-events:none}
 section.battle.rush:not(.stopped) nav button:nth-child(3){right:5px;top:var(--top);width:40px;font-size:0;background:#112235e8}
 section.battle.rush:not(.stopped) nav button:nth-child(3):after{content:"Ⅱ";font-size:19px;color:#ffe0a2}
 section.battle.rush:not(.stopped) .rack{position:absolute;inset:auto 0 0;margin:0;height:var(--dock);display:grid;grid-template-columns:.69fr repeat(4,minmax(0,1fr));gap:5px;align-items:center;padding:5px 7px calc(var(--safe) + 26px);background:linear-gradient(#3f5268f5,#1e3045 15%,#101927 97%);border-top:2px solid #dbb574;box-shadow:0 -4px 12px #080f2070;z-index:4}
