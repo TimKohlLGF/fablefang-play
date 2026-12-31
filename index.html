@@ -1224,7 +1224,7 @@ function draftPick(i){
 }
 function empowered(id){return !sprint&&!sandbox&&!drafting&&deployed[id]%2===1}
 function pose(imgCtx,id,n,x,y,w){
- if(n<0||!atlas){imgCtx.drawImage(heroArt(id),x,y,w,w);return}
+ if(!atlas)return; n=n<0?1:n // Transparent battlefield sprite, never a card portrait
  let cell=atlas.width/8
  imgCtx.drawImage(atlas,(id%2*4+n)*cell,Math.floor(id/2)*cell,cell,cell,x,y,w,w)
 }
@@ -1337,7 +1337,7 @@ function magic(dt){
  if(!units.includes(u))continue
  let dmg=[Math.max(40,110-20*j),75,38][m.type]
  u.h-=dmg;u.hit=.25;if(m.type===2)u.ice=3.5
- fx.push({x:u.x,y:ys[u.l],to:u.x,dmg,t:.42,col:'#fff'})
+ fx.push({x:u.x,y:window.ffClassicField?.y(u)??ys[u.l],to:u.x,dmg,t:.42,col:'#fff'})
  }
  }
  }
@@ -1751,6 +1751,7 @@ function hud(){powers();
  let s=stats[deck[selected]],leader=hold[0]?0:1
  $('#hint').textContent=aim?(notice&&elapsed<expiry?notice:'Kies een vijandelijk pad') : frozen?'Tijd stil · plaats je helden':stage>=0&&!(notice&&elapsed<expiry)?stage>=18?lostGoal(stage):(stage%3===0?'Verover een kristal, breek daarna het kasteel':stage%3===1?'Pak alle drie, breek daarna het kasteel':'Versla '+bosses[level]+' op pad 2'):!sprint&&owners.every(o=>o===0)?'Alle kristallen van jou · breek de toren':!sprint&&owners.every(o=>o===1)?'Rood heeft alle kristallen · je toren is open':notice&&elapsed<expiry?notice:sprint?(!active?'Kies een pad · bezet er twee om te scoren':owners.filter(o=>o===0).length===3?'Alle paden · +20 pt/s':owners.filter(o=>o===0).length===2?'Twee paden · +10 pt/s':'Verover twee kristallen') :!active&&mode!=='normal'&&!sandbox?games.find(g=>g[0]===mode)?.[3]:!active?'Tik op een pad om '+s[0]+' in te zetten':s[0]+(empowered(deck[selected])?' ★ +35% leven':'')+'  ·  '+['Sterk tegen schutters','Sterk tegen wachters','Sterk tegen snelle helden'][s[6]]+'  ·  Kies een pad'
  if(drill)guideDrill()
+ else if(window.ffClassicField?.active())window.ffClassicField.hint()
  if(expedition>=0){$('#place').textContent='Geheim';$('#points').textContent=bossName(expedition)}
  if(clanRun){
   $('#points').textContent='Baas · '+Math.max(0,Math.ceil(bossUnit.h))+' ♥'
@@ -2031,7 +2032,7 @@ function bossWave(){
 }
 
 function pulseAt(v,amount,color,heal=false){
- fx.push({x:v.x,y:ys[v.l],to:v.x,dmg:amount,t:.42,col:color,heal})
+ fx.push({x:v.x,y:window.ffClassicField?.y(v)??ys[v.l],to:v.x,dmg:amount,t:.42,col:color,heal})
 }
 function tickPowers(v,dt){
  v.root=Math.max(0,(v.root||0)-dt);v.slow=Math.max(0,(v.slow||0)-dt)
@@ -2044,8 +2045,8 @@ function tickPowers(v,dt){
 function specialHit(u,v,foes,d){
  const id=u.id,n=u.duels=(u.duels||0)+1,c=arsenal[id].color,dir=u.side?-1:1
  if(!u.side&&n<=3)callout(id,arsenal[id].name)
- const friends=units.filter(a=>a.side===u.side&&a.h>0&&a!==u),here=friends.filter(a=>a.l===u.l)
- const close=r=>foes.filter(a=>Math.abs(a.x-v.x)<=r)
+ const friends=units.filter(a=>a.side===u.side&&a.h>0&&a!==u),here=friends.filter(a=>window.ffClassicField?.active()?window.ffClassicField.distance(a,u)<190:a.l===u.l)
+ const close=r=>foes.filter(a=>window.ffClassicField?.active()?window.ffClassicField.distance(a,v)<=r:Math.abs(a.x-v.x)<=r)
  const harm=(a,k)=>{if(!a)return;if(a===v)d+=k;else{a.h-=k;a.hit=.18;pulseAt(a,k,c)}}
  const heal=(a,k)=>{if(!a)return;let h=Math.min(a.max-a.h,k);if(h>0){a.h+=h;pulseAt(a,Math.ceil(h),'#54ffae',true)}}
  const shield=(a,k)=>{if(a)a.ward=Math.max(a.ward||0,k)}
@@ -2058,11 +2059,11 @@ function specialHit(u,v,foes,d){
   else shield(u,8)
   if(!u.voiced){u.voiced=1;notice='Tweede stem';expiry=elapsed+1.1}
  }
- const push=(a,x)=>{if(!a.boss)a.x=Math.max(220,Math.min(1316,a.x+dir*x))}
+ const push=(a,x)=>{if(!a.boss){if(window.ffClassicField?.active())window.ffClassicField.push(a,u,x);else a.x=Math.max(220,Math.min(1316,a.x+dir*x))}}
  const weak=arr=>arr.filter(a=>a.h<a.max).sort((a,b)=>a.h/a.max-b.h/b.max)[0]
  switch(id){
  case 0:if(n===1)u.cd-=.38;break
- case 1:if(Math.abs(u.x-v.x)>170)d+=6;break
+ case 1:if((window.ffClassicField?.active()?window.ffClassicField.distance(u,v):Math.abs(u.x-v.x))>170)d+=6;break
  case 2:if(n%3===0)push(v,22);break
  case 10:if(n===1)d+=Math.min(9,here.length*3);break
  case 17:if(u.blocks===2&&!u.riposte){u.riposte=true;d+=9}break
@@ -2143,6 +2144,7 @@ function update(dt){magic(dt);
  bot-=dt;if(bot<=0)bot=window.ffLan?6:ai()
  for(let u of units){
  u.prev=u.x;u.age+=dt;tickPowers(u,dt);if(u.h<=0)continue
+ if(window.ffClassicField?.active()){window.ffClassicField.step(u,dt);continue}
  let s=stats[u.id],dir=u.side?-1:1,enemy=1-u.side
  u.ice-=dt;if(u.ice>0){u.walk=false;u.vx=0;continue}u.cd-=dt;u.hit-=dt
  let foes=units.filter(v=>v.h>0&&v.side!==u.side&&u.l===v.l).sort((a,b)=>Math.abs(a.x-u.x)-Math.abs(b.x-u.x))
@@ -2172,9 +2174,9 @@ function update(dt){magic(dt);
  }
  }
  for(let u of units)if(u.h<=0&&u.id===11&&!u.reborn){u.reborn=true;u.h=u.max/2;u.ice=0;casts.push({type:1,targets:[u],hit:true,l:u.l,t:.7,seed:1})}
- for(let u of units)if(u.h<=0)burst(u.x,ys[u.l]-30,stats[u.id][7]);units=units.filter(u=>u.h>0);fx=fx.filter(f=>(f.t-=dt)>0)
+ for(let u of units)if(u.h<=0)burst(u.x,(window.ffClassicField?.y(u)??ys[u.l])-30,stats[u.id][7]);units=units.filter(u=>u.h>0);fx=fx.filter(f=>(f.t-=dt)>0)
  ys.forEach((_,l)=>{
- let near=units.filter(u=>u.l===l&&Math.abs(u.x-768)<78)
+ let near=units.filter(u=>u.h>0&&(window.ffClassicField?.active()?Math.hypot(u.x-768,window.ffClassicField.y(u)-ys[l])<88:u.l===l&&Math.abs(u.x-768)<78))
  if(near.length&&near.every(u=>u.side===near[0].side)&&owners[l]!==near[0].side){
  owners[l]=near[0].side;burst(768,ys[l],colors[owners[l]]);if(!owners[l]){duelLog[2]++;if(festivalMode===0)mana[0]=Math.min(10,mana[0]+2);buzz('hit');if(!sandbox)window.MetaPlus?.recordCrystal()}
  }
@@ -2252,7 +2254,7 @@ document.querySelectorAll('.route').forEach((el,i)=>el.onclick=()=>{
  cv.onpointerdown({clientY:r.top+r.height*(.5+(ys[i]-482)/vh)})
 })
 $('#pause').onclick=()=>popup('Pauze','De arena wacht op je.')
-$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). De weekuitdaging Keuzeduel zet beide teams op level 1, zonder die ster. Je bent blauw. Sleep een kaart op een pad of tik op de kaart en daarna op het pad. Na een minuut vult je mana twee keer zo snel aan. Loopt je kasteel in de laatste 20 seconden achter, dan komt daar extra mana bij. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. In het verhaal geldt hetzelfde: de kristallen van dat hoofdstuk openen de toren, een baas versla je op het middenpad. Heldenkaarten lopen tot level 15. Je begint klein. Nieuwe helden komen erbij als je level stijgt, en die groeien daarna ook tot 15. Tot level 5 is elke stap groter, daarna klein. Vanaf level 10 doet de tweede treffer een kleine tweede stem: sprinter vertraagt, schutter doet 4 extra, wachter zet een schild van 8. Geen evolutie en geen kampioen. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden. Die klasse weegt zwaarder dan level.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.<br><br><strong>Eén ladder</strong><br>Zoek tegenstander, Kasteelduel en de weekuitdaging zijn de ladder: die geven trofeeën. Oefenen en de sprint niet. Het verhaal geeft sterren en XP, geen trofeeën, en blijft het Nederlandse verhaal van Voss. 2v2 deelt het blauwe kasteel. Een clan deelt donaties en oorlogssterren.')
+$('#help').onclick=()=>sprint?rulesText():popup('Zo speel je','Elke tweede inzet van dezelfde held in Kasteelduel geeft 35% extra leven (★). De weekuitdaging Keuzeduel zet beide teams op level 1, zonder die ster. Je bent blauw. Sleep een kaart naar een vrije plek op je eigen helft, of tik eerst op de kaart en dan op die plek. Helden zoeken zelf hun doelen. Na een minuut vult je mana twee keer zo snel aan. Loopt je kasteel in de laatste 20 seconden achter, dan komt daar extra mana bij. Je held loopt en vecht zelf. De paarse bol toont je mana. Elke gespeelde kaart schuift achter in de rij.<br><br><strong>Drie op een rij</strong><br>Loop langs een kristal om het te veroveren. Het blijft van jou tot rood het overneemt. Pas als alle drie van jou zijn, kun je het rode kasteel slopen. Alleen de kristallen vasthouden wint niet. In het verhaal geldt hetzelfde: de kristallen van dat hoofdstuk openen de toren, een baas versla je op het middenpad. Heldenkaarten lopen tot level 15. Je begint klein. Nieuwe helden komen erbij als je level stijgt, en die groeien daarna ook tot 15. Tot level 5 is elke stap groter, daarna klein. Vanaf level 10 doet de tweede treffer een kleine tweede stem: sprinter vertraagt, schutter doet 4 extra, wachter zet een schild van 8. Geen evolutie en geen kampioen. Na 90 seconden wint het sterkste kasteel.<br><br><strong>Steen, papier, schaar</strong><br>Snelle helden verslaan schutters, schutters verslaan wachters en wachters verslaan snelle helden. Die klasse weegt zwaarder dan level.<br><br><strong>Kracht</strong><br>Kies bij 100% een kaart, druk op de spreuk en tik op een pad met vijanden. Snelle helden ontketenen bliksem, schutters een meteoor en wachters een ijsgolf. De spreuk kost geen mana.<br><br><strong>Eén ladder</strong><br>Zoek tegenstander, Kasteelduel en de weekuitdaging zijn de ladder: die geven trofeeën. Oefenen en de sprint niet. Het verhaal geeft sterren en XP, geen trofeeën, en blijft het Nederlandse verhaal van Voss. 2v2 deelt het blauwe kasteel. Een clan deelt donaties en oorlogssterren.')
 $('#map').onclick=()=>{if(stage>=0)popup(stages[stage],objective(stage)+xpLine());else journey()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!frozen&&!dlg.open)$('#pause').click()})
 async function start(){
@@ -3673,6 +3675,7 @@ update=function(dt){
    u.risen=u.star=true;u.power*=1.25;const extra=Math.round(u.max*.3);u.max+=extra;u.h+=extra
    burst(u.x,ys[u.l],'#ffda57');sfx.rise();if(!u.side)say(stats[u.id][0]+' stijgt op!')
   }
+  if(window.ffClassicField?.active())continue
   const dir=u.side?-1:1
   const t=towers.filter(t=>t.h>0&&t.l===u.l&&t.side!==u.side&&dir*((u.prev??u.x)-t.x)<0).sort((a,b)=>dir*(a.x-b.x))[0]
   if(!t)continue
@@ -3696,10 +3699,10 @@ update=function(dt){
  }
  for(const t of towers){
   if(t.kind!=='tower'||t.h<=0||(t.cd-=dt)>0)continue
-  const v=units.find(u=>u.h>0&&u.side!==t.side&&u.l===t.l&&Math.abs(u.x-t.x)<230)
+  const v=units.find(u=>u.h>0&&u.side!==t.side&&(window.ffClassicField?.active()?window.ffClassicField.distance(u,t)<230:u.l===t.l&&Math.abs(u.x-t.x)<230))
   if(!v)continue
   t.cd=1.3;v.h-=9;v.hit=.2;sfx.shot()
-  fx.push({x:t.x,y:ys[t.l],to:v.x,dmg:9,t:.42,col:colors[t.side]})
+  fx.push({x:t.x,y:window.ffClassicField?.y(t)??ys[t.l],to:v.x,toY:window.ffClassicField?.y(v)??ys[v.l],dmg:9,t:.42,col:colors[t.side]})
  }
 }
 const _draw=draw
@@ -4080,32 +4083,33 @@ draw=function(t){
  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
  const k=cv.width/900;H=cv.height/k;vh=900;ratio=1
  const ky=H/1290
- c.setTransform(0,-ky*k,K*k,0,(450-482*K)*k,1440*ky*k);c.drawImage(bg[level],0,0,1536,1024);if(window.ffLivingMap)window.ffLivingMap(c,level,(typeof stage==='number'&&stage>=0?stage%3:1),t||0)
+ if(window.ffClassicField?.active()){c.setTransform(k,0,0,k,0,0);window.ffClassicField.background(c,level,900,H,t||0)}else{c.setTransform(0,-ky*k,K*k,0,(450-482*K)*k,1440*ky*k);c.drawImage(bg[level],0,0,1536,1024);if(window.ffLivingMap)window.ffLivingMap(c,level,(typeof stage==='number'&&stage>=0?stage%3:1),t||0)}
  c.setTransform(k,0,0,k,0,0)
  if(stage>=18){
  c.fillStyle=['#11245244','#48205044','#90113744','#14126a44','#9e275844','#21045f55'][level];c.fillRect(0,0,900,H)
  for(let j=0;j<3;j++)if(stage%3===2?j===1:stage%3===0?j===level%3:!(level%2)||j!==1)hourDial(c,X(ys[j]),Y(768),82,motion?elapsed:0,level,stage)
  }
- if(highlight>=0){const l=laneAt(dragX);c.fillStyle=mana[0]>=stats[deck[selected]][1]?'#27f5ff55':'#ff2a4350';c.fillRect(X(ys[l])-100,0,200,H)}
+ if(window.ffClassicField?.active())window.ffClassicField.preview(c);else if(highlight>=0){const l=laneAt(dragX);c.fillStyle=mana[0]>=stats[deck[selected]][1]?'#27f5ff55':'#ff2a4350';c.fillRect(X(ys[l])-100,0,200,H)}
  for(let i=0;i<2;i++){const y=Y(i?1330:262);c.drawImage(art[16+i],345,y-105,210,210);bar(450,i?y+112:y-118,230,28,hp[i]/(drill&&i?66:festivalMode===2?180:300),colors[i]);label(hp[i]+'',450,i?y+113:y-117,30)}
  ys.forEach((wy,l)=>{c.drawImage(art[[19,20,18][owners[l]]],X(wy)-55,Y(768)-70+Math.sin(t*3+l)*4,110,110);bar(X(wy),Y(768)+48,70,7,1,colors[owners[l]])})
  for(const tw of towers){
-  const x=X(ys[tw.l]),y=Y(tw.x),alive=tw.h>0;if(!alive&&tw.kind!=='tower')continue
+  const x=X(window.ffClassicField?.y(tw)??ys[tw.l]),y=Y(tw.x),alive=tw.h>0;if(!alive&&tw.kind!=='tower')continue
   c.fillStyle='#fff';c.textAlign='center';c.font='64px system-ui';c.fillText(tw.kind==='wall'?'🌿':tw.kind==='well'?'⛲':alive?'🏰':'🪨',x,y+20)
   if(alive)bar(x,y+38,80,9,tw.h/tw.max,colors[tw.side])
  }
  units.map((u,i)=>[u,i]).sort((a,b)=>b[0].x-a[0].x).forEach(([u,i])=>{
-  const x=X(ys[u.l])+(i%2?18:-18),y=Y((u.prev??u.x)*(1-mix)+u.x*mix),size=u.boss?210:140
+  const x=X(window.ffClassicField?.renderY(u)??ys[u.l])+(window.ffClassicField?.active()?0:i%2?18:-18),y=Y((u.prev??u.x)*(1-mix)+u.x*mix),size=u.boss?210:140
   const walk=motion&&u.walk&&u.ice<=0,hop=walk&&u.id<BASE?Math.abs(Math.sin(u.age*10))*9:0
   c.lineWidth=5;c.strokeStyle=u.ice>0?'#abffff':u.star?'#ffdc59':colors[u.side];c.beginPath();c.ellipse(x,y+30,48,14,0,0,7);c.stroke()
-  c.save();c.translate(x,y+36-hop-(motion?Math.max(0,.3-u.age)*600:0));if(u.side)c.scale(-1,1);if(u.hit>0)c.globalAlpha=.7
-  if(u.boss&&level<4){c.scale(-1,1);c.drawImage(art[25+level],-size/2,-size,size,size)}
+  c.save();c.translate(x,y+36-hop-(motion?Math.max(0,.3-u.age)*600:0));if(window.ffClassicField?.active()?u.face<0:u.side)c.scale(-1,1);if(u.hit>0)c.globalAlpha=.7
+  if(u.boss&&level<4){c.scale(-1,1);window.ffClassicField.boss(c,level,u,size,walk)}
   else if(u.boss)_pose(c,18+level-4,-1,-size/2,-size,size)
   else act(u,size,walk)
   c.restore();bar(x,y-size+40,80,9,u.h/u.max,colors[u.side])
  })
- for(const f of fx){const x=X(f.y),y=Y(f.to);c.strokeStyle=f.col;c.lineWidth=6;c.globalAlpha=Math.max(0,f.t*2);c.beginPath();c.moveTo(x,Y(f.x)-20);c.lineTo(x,y-20);c.stroke();c.globalAlpha=1;label((f.heal?'+':'−')+f.dmg,x,y-110+f.t*120,34,f.heal?'#7affb5':'#ffeb9c')}
+ for(const f of fx){const x=X(f.toY??f.y),y=Y(f.to);c.strokeStyle=f.col;c.lineWidth=6;c.globalAlpha=Math.max(0,f.t*2);c.beginPath();c.moveTo(X(f.y),Y(f.x)-20);c.lineTo(x,y-20);c.stroke();c.globalAlpha=1;label((f.heal?'+':'−')+f.dmg,x,y-110+f.t*120,34,f.heal?'#7affb5':'#ffeb9c')}
  for(const m of casts){
+  if(window.ffClassicField?.active()&&m.point){window.ffClassicField.spellEffect(c,m);continue}
   const x=X(ys[m.l]),q=Math.min(1,m.t/.69),col=['#cda2ff','#ff7321','#47e8ff'][m.type]
   c.globalAlpha=m.t<.69?.25:Math.max(0,.6-(m.t-.69)/2);c.fillStyle=col;c.fillRect(x-95,0,190,H);c.globalAlpha=1
   if(m.type===1&&q<1){c.beginPath();c.arc(x,Y(900)*q,45,0,7);c.fill()}
@@ -4159,11 +4163,11 @@ const _d2=draw
 draw=function(t){
  _d2(t);if(!motion)return
  const k=cv.width/900;c.save();c.setTransform(k,0,0,k,0,0)
- for(const f of fx){const p=Math.min(1,1-f.t/.42),x=X(f.y),y=Y(f.x)+(Y(f.to)-Y(f.x))*p-20-Math.sin(p*3.14)*40
+ for(const f of fx){const p=Math.min(1,1-f.t/.42),x=X(f.y+( (f.toY??f.y)-f.y)*p),y=Y(f.x)+(Y(f.to)-Y(f.x))*p-20-Math.sin(p*3.14)*40
   c.shadowColor=f.col;c.shadowBlur=22;c.fillStyle='#fff';c.beginPath();c.arc(x,y,11,0,7);c.fill()
   if(p>.7){c.strokeStyle=f.col;c.lineWidth=5;c.beginPath();c.arc(x,Y(f.to)-20,(p-.7)*200,0,7);c.stroke()}}
  c.shadowBlur=0
- for(const u of units)if(u.age<.8&&u.age>.3){const x=X(ys[u.l]),y=Y(u.x)+32,p=(u.age-.3)*2;c.fillStyle='rgba(235,215,170,'+(1-p)*.8+')';for(let j=0;j<10;j++){c.beginPath();c.arc(x+Math.cos(j*.63)*(30+p*70),y+Math.sin(j*.63)*(10+p*22),14*(1-p)+3,0,7);c.fill()}}
+ for(const u of units)if(u.age<.8&&u.age>.3){const x=X(window.ffClassicField?.renderY(u)??ys[u.l]),y=Y(u.x)+32,p=(u.age-.3)*2;c.fillStyle='rgba(235,215,170,'+(1-p)*.8+')';for(let j=0;j<10;j++){c.beginPath();c.arc(x+Math.cos(j*.63)*(30+p*70),y+Math.sin(j*.63)*(10+p*22),14*(1-p)+3,0,7);c.fill()}}
  c.restore()
 }
 const _p3=popup
@@ -4198,8 +4202,8 @@ update=function(dt){
 const _d3=draw
 draw=function(t){
  _d3(t);const k=cv.width/900;c.save();c.setTransform(k,0,0,k,0,0)
- for(const {u,t:age} of fallen){c.save();c.translate(X(ys[u.l]),Y(u.x)+36);if(u.side)c.scale(-1,1);c.globalAlpha=Math.min(1,(1.1-age)*3);frameDraw(u.id,DOWN[Math.min(7,Math.floor(age*10))],140);c.restore()
-  label('✨',X(ys[u.l]),Y(u.x)-40-age*60,36)}
+ for(const {u,t:age} of fallen){c.save();c.translate(X(window.ffClassicField?.renderY(u)??ys[u.l]),Y(u.x)+36);if(u.side)c.scale(-1,1);c.globalAlpha=Math.min(1,(1.1-age)*3);frameDraw(u.id,DOWN[Math.min(7,Math.floor(age*10))],140);c.restore()
+  label('✨',X(window.ffClassicField?.renderY(u)??ys[u.l]),Y(u.x)-40-age*60,36)}
  c.restore()
 }
 const _r4=reset
@@ -4718,13 +4722,12 @@ function perform(g,id,size,t,state,p,L,stones=1){
 
 const _pose=pose
 pose=function(g,id,n,x,y,w){
- if(id<BASE)return _pose(g,id,n,x,y,w)
+ if(id<BASE)return _pose(g,id,n<0?1:n,x,y,w)
+ n=n<0?1:n
  if(n>=0&&atlas.naturalWidth===1600){
  const cell=(id-BASE)*4+Math.min(id===46?15:3,Math.floor(n))
  return g.drawImage(atlas,cell%8*200,Math.floor(cell/8)*200,200,200,x,y,w,w)}
- const im=ffArt(id)
- if(im.naturalWidth)g.drawImage(im,x,y,w,w)
- else if(!im.complete||im.naturalWidth===0)g.drawImage(cache[id]||(cache[id]=creature(id,0)),x,y,w,w)
+ g.drawImage(cache[id]||(cache[id]=creature(id,0)),x,y,w,w) // Transparent fallback while the pose atlas loads
 }
 function starshine(g,x,y,w,t){
  g.save();g.translate(x,y)
@@ -4888,11 +4891,11 @@ update=function(dt){
  for(const f of fx)if(f.attacker&&!f.emitted){
   f.emitted=true
   const u=f.attacker
-  impacts.push({l:u.l,x:f.to,lv:lvOf(u),stones:runestones(u),t:0,id:u.id,from:u.x})
+  impacts.push({l:u.l,y:f.toY??f.y,x:f.to,lv:lvOf(u),stones:runestones(u),t:0,id:u.id,from:u.x})
  }
 }
 function impact(p){
- const x=X(ys[p.l]),y=Y(p.x)-10,q=motion?p.t/.45:.38
+ const x=X(p.y??ys[p.l]),y=Y(p.x)-10,q=motion?p.t/.45:.38
  drawStrike(c,x,y,p.id,p.lv,q,1,p.stones)
 }
 function drawStrike(c,x,y,id,L,q,scale,stones=1){
@@ -4928,7 +4931,7 @@ const _d5=draw
 draw=function(t){
  _d5(t);const k=cv.width/900;c.save();c.setTransform(k,0,0,k,0,0)
  units.forEach((u,i)=>{
-  const x=X(ys[u.l])+(i%2?18:-18),y=Y((u.prev??u.x)*(1-mix)+u.x*mix),dir=u.side?-1:1,T=tier(u.id)
+  const x=X(window.ffClassicField?.renderY(u)??ys[u.l])+(window.ffClassicField?.active()?0:i%2?18:-18),y=Y((u.prev??u.x)*(1-mix)+u.x*mix),dir=u.side?-1:1,T=tier(u.id)
   if(u.ward||u.root||u.slow||u.ticks?.length){
  c.save();c.strokeStyle=u.ward?'#8bfcff':u.root?'#7dec50':u.slow?'#baee41':arsenal[u.id].color;c.lineWidth=5
  c.beginPath();c.ellipse(x,y-26,65,u.ward?80:24,0,0,7);c.stroke()
@@ -4937,7 +4940,7 @@ draw=function(t){
   
  })
  impacts.forEach(impact)
- if(motion)for(const q of impacts)flourish(c,X(ys[q.l]),Y(q.x)-26,q.id,q.t/.45,.78+.023*q.lv,q.from<q.x?-Math.PI/2:Math.PI/2);c.restore()
+ if(motion)for(const q of impacts)flourish(c,X(q.y??ys[q.l]),Y(q.x)-26,q.id,q.t/.45,.78+.023*q.lv,q.from<q.x?-Math.PI/2:Math.PI/2);c.restore()
 }
 
 // ---------- Zeldzame helden in het heldenscherm ----------
@@ -5167,6 +5170,166 @@ window.ffTacticsSound=function(kind){
   case 'lose':sfx.lose();break;
  }
 };
+// Classic offline arena: continuous world coordinates. l is only a crystal-zone key
+// for campaign objectives, old tutorial and the legacy Cloudflare match protocol.
+(()=>{
+ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),enabled=()=>!drill&&!window.ffLivePlaying&&!window.ffLan
+ const y=u=>enabled()&&Number.isFinite(u.y)?u.y:ys[u.l]??482
+ const distance=(a,b)=>Math.hypot(a.x-b.x,y(a)-y(b))
+ const zone=wy=>ys.reduce((best,n,i)=>Math.abs(n-wy)<Math.abs(ys[best]-wy)?i:best,0)
+ const renderY=u=>enabled()?(u.prevY??y(u))*(1-mix)+y(u)*mix:y(u)
+ const bounds={minX:205,maxX:1330,minY:145,maxY:820}
+ const deployLimits={minX:235,maxX:725,minY:155,maxY:809}
+ let pending=null,mark=null,lastInput=null
+ const point=e=>{const r=cv.getBoundingClientRect();return {x:1440-(e.clientY-r.top)*1290/r.height,y:482+((e.clientX-r.left)*900/r.width-450)/K}}
+ const valid=p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=deployLimits.minX&&p.x<=deployLimits.maxX&&p.y>=deployLimits.minY&&p.y<=deployLimits.maxY
+ const center=l=>({x:768,y:ys[l],l})
+ const keep=side=>({x:side===1?1330:262,y:482,l:1,keep:true,side})
+ function push(a,source,amount){const dx=a.x-source.x,dy=y(a)-y(source),d=Math.hypot(dx,dy)||1;a.x=clamp(a.x+dx/d*amount,bounds.minX,bounds.maxX);a.y=clamp(y(a)+dy/d*amount,bounds.minY,bounds.maxY)}
+ function stepUnit(u,dt){
+  u.y=y(u);u.prevY=u.y;u.ice-=dt
+  if(u.ice>0){u.walk=false;u.vx=u.vy=0;return}
+  u.cd-=dt;u.hit-=dt
+  const s=stats[u.id],enemy=1-u.side,range=Math.max(67,s[5]),reach=range+140
+  const foes=units.filter(v=>v.h>0&&v.side===enemy).sort((a,b)=>distance(u,a)-distance(u,b))
+  const structures=towers.filter(t=>t.h>0&&t.side===enemy).sort((a,b)=>distance(u,a)-distance(u,b))
+  const crystals=ys.map((_,l)=>center(l)).filter(o=>owners[o.l]!==u.side).sort((a,b)=>distance(u,a)-distance(u,b))
+  let target=foes[0],structure=structures[0],objective
+  // Boss stages retain their original win condition rather than attacking an invulnerable keep.
+  if(!u.side&&stage>=0&&stage%3===2&&bossUnit?.h>0)objective=bossUnit
+  else if(towerOpen(u.side))objective=keep(enemy)
+  else objective=crystals[0]||keep(enemy)
+  let kind='point'
+  if(target&&distance(u,target)<=reach){objective=target;kind='unit'}
+  else if(structure&&distance(u,structure)<=Math.max(reach,195)){objective=structure;kind='structure'}
+  else if(objective===bossUnit)kind='unit'
+  else if(objective.keep)kind='keep'
+  let dx=objective.x-u.x,dy=y(objective)-u.y,dist=Math.hypot(dx,dy),stop=kind==='point'?38:kind==='keep'?Math.max(range,105):range
+  if(Math.abs(dy)>12)u.face=dy<0?-1:1
+  else if(u.face===undefined)u.face=u.side?-1:1
+  const moving=dist>stop+3&&!u.root
+  let vx=0,vy=0
+  if(moving){
+   const speed=s[4]*(festivalMode===1&&!u.side?1.25:1)*(u.slow?.6:1),brake=clamp((dist-stop)/25,.22,1)
+   vx=dx/Math.max(1,dist)*speed*brake;vy=dy/Math.max(1,dist)*speed*brake
+   // Soft crowd separation, with no lane snapping. Allies flow around one another.
+   for(const a of units){if(a===u||a.h<=0||a===objective)continue;const ax=u.x-a.x,ay=u.y-y(a),d=Math.hypot(ax,ay);if(d<68){const k=(68-d)/68*speed*.8;vx+=d>1?ax/d*k:0;vy+=d>1?ay/d*k:(u.id%2?1:-1)*k}}
+  }
+  const f=1-Math.exp(-dt*9);u.vx=(u.vx||0)+(vx-(u.vx||0))*f;u.vy=(u.vy||0)+(vy-(u.vy||0))*f
+  if(!moving&&Math.hypot(u.vx,u.vy)<8)u.vx=u.vy=0
+  u.walk=moving&&Math.hypot(u.vx,u.vy)>3
+  u.x=clamp(u.x+u.vx*dt,bounds.minX,bounds.maxX);u.y=clamp(u.y+u.vy*dt,bounds.minY,bounds.maxY);u.l=zone(u.y)
+  if(kind==='point'||dist>stop+10||u.cd>0)return
+  u.cd=1;u.hits++;u.struck=u.age
+  let dmg=Math.round(s[3]*u.power)
+  if(kind==='unit'){
+   const near=foes.filter(v=>distance(v,objective)<240)
+   dmg=specialHit(u,objective,[objective,...near.filter(v=>v!==objective)],Math.round(dmg*(beats(u.id,objective.id)?1.65:1)))
+   objective.h-=dmg;objective.hit=.19
+  }else if(kind==='structure'){
+   objective.h-=dmg
+   if(objective.kind==='wall'){u.h-=6;u.hit=.2}
+   if(objective.h<=0){burst(objective.x,y(objective),colors[u.side]);noise(.6,300,.8)
+    if(objective.kind==='tower'){crowns[u.side]++;sfx.crown();if(!u.side)charge=Math.min(100,charge+35);announce((u.side?'Rood':'Blauw')+' verovert een kroon')}
+   }
+  }else if(towerOpen(u.side)){
+   if(u.id===8&&u.hits%3===0)dmg*=2;lastSiege[enemy]=elapsed;dmg=Math.round(dmg*(mode==='siege'?1.4:.7));hp[enemy]=Math.max(0,hp[enemy]-dmg)
+  }else return
+  if(dmg>0){fx.push({attacker:u,id:u.id,x:u.x,y:u.y,to:objective.x,toY:y(objective),dmg,t:.42,col:s[7]});if(motion)window.ffShake=Math.min(1,(window.ffShake||0)+Math.min(10,dmg)/24)}
+ }
+ const originalSpawn=spawn
+ spawn=function(side,id,l){
+  originalSpawn(side,id,l)
+  const u=units.at(-1);if(!u||!enabled())return
+  const p=!side&&pending?pending:null
+  u.y=p?p.y:clamp(ys[l]+(side&&!u.boss?(randomBattle()-.5)*140:0),bounds.minY,bounds.maxY)
+  if(p)u.x=p.x
+  u.l=zone(u.y);u.prev=u.x;u.prevY=u.y;u.face=side?-1:1
+ }
+ function reject(message){notice=message;expiry=elapsed+1.6;hud()}
+ function deploy(p){
+  if(over||dlg.open||!art){lastInput.reason=over?'battle-over':dlg.open?'dialog-open':'art-not-ready';return false}
+  if(aim){
+   if(p.y<bounds.minY||p.y>bounds.maxY||p.x<bounds.minX||p.x>bounds.maxX)return false
+   const targets=units.filter(u=>u.side&&u.h>0&&distance(u,p)<=195).sort((a,b)=>distance(a,p)-distance(b,p))
+   if(!targets.length){reject('Kies een gebied met vijanden');return false}
+   const type=stats[deck[selected]][6];duelLog[1]++;if(!sandbox&&window.MetaPlus){const s=MetaPlus.ensurePlus().stats;s.spells=(s.spells|0)+1}
+   casts.push({type,l:zone(p.y),point:p,t:0,targets,seed:Math.random()*10});charge=sandbox?100:0;aim=false;notice='';sfx.spell(type);hud();return true
+  }
+  if(!valid(p)){lastInput.reason='territory';reject('Plaats op een vrije plek op jouw helft');return false}
+  const l=zone(p.y)
+  if(pick!==null){
+   const cost=SPELLS[pick][1];if(cool[pick]>0||mana[0]<cost){reject('Nog niet klaar');return false}
+   mana[0]-=cost;cool[pick]=14;active=true
+   if(pick===0){for(const u of units)if(!u.side&&distance(u,p)<190){u.h=Math.min(u.max,u.h+60);burst(u.x,y(u),'#7dffb0')}seq([659,784,988,1319],.09,.4,'sine',.3)}
+   else{build(0,l,pick===1?'wall':'well');const t=towers.at(-1);t.x=p.x;t.y=p.y}
+   pick=null;bar2();hud();return true
+  }
+  const id=deck[selected];if(!stats[id])return false
+  if(mana[0]<stats[id][1]){lastInput.reason='mana';reject('Nog even wachten op mana');return false}
+  if(units.filter(u=>!u.side).length>=30){reject('Je leger is vol');return false}
+  active=true;notice='';pending=p
+  try{spawn(0,id,l)}finally{pending=null}
+  comboCard(id);buzz('tap');burst(p.x,p.y,colors[0]);flyCard($('#hand').children[selected]);deck.push(deck.splice(selected,1)[0]);selected=0;hand();hud();return true
+ }
+ const oldPointer=cv.onpointerdown
+ cv.onpointerdown=e=>{
+  if(!enabled())return oldPointer(e)
+  if(e.isPrimary===false||!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return
+  mark=null;const p=point(e);lastInput={point:p,target:e.target?.id||e.target?.tagName||'card-drag',reason:'unhandled',selected:deck[selected],mana:mana[0]}
+  const ok=deploy(p);if(ok)lastInput.reason='placed';return ok
+ }
+ // Decorative arena overlays must not intercept taps. Capture at the arena,
+ // while leaving menus, emotes and the legacy/online input path untouched.
+ const arena=$('#arena')
+ arena.addEventListener('pointerdown',e=>{
+  if(!enabled()||!$('#home').hidden||e.target.closest?.('button,input,select,a,dialog'))return
+  const r=cv.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return
+  e.stopImmediatePropagation();cv.onpointerdown(e)
+ },true)
+ const oldTrack=trackCard
+ trackCard=function(b,i,id){
+  oldTrack(b,i,id);const move=b.onpointermove,up=b.onpointerup,cancel=b.onpointercancel
+  b.onpointermove=e=>{move(e);if(enabled()&&pointer?.drag){mark=point(e);$('#ghost').style.opacity='.0'}}
+  b.onpointerup=e=>{up(e);mark=null;$('#ghost').style.opacity=''}
+  b.onpointercancel=b.onlostpointercapture=()=>{cancel();mark=null;$('#ghost').style.opacity=''}
+ }
+ const CSS=document.createElement('style');CSS.textContent='body.ffClassicFree .route{display:none!important}body.ffClassicFree #ghost{opacity:0!important}body.ffClassicFree #arena canvas{pointer-events:auto!important;touch-action:none!important}body.ffClassicFree .vs,body.ffClassicFree .vs *,body.ffClassicFree .talk,body.ffClassicFree .talk *{pointer-events:none!important}';document.head.append(CSS)
+ function background(q,n,w,h,t){
+  document.body.classList.add('ffClassicFree')
+  if(!window.ffClassicTerrain?.(q,n,0,0,w,h)){
+   const g=q.createLinearGradient(0,0,w,h);g.addColorStop(0,['#616e32','#c8dce2','#804734','#285948','#bc9858','#423575'][n]);g.addColorStop(1,['#324b26','#7495a5','#422820','#153b38','#927137','#282751'][n]);q.fillStyle=g;q.fillRect(0,0,w,h)
+  }
+  const g=q.createLinearGradient(0,0,0,h);g.addColorStop(0,'#60202819');g.addColorStop(.5,'#0000');g.addColorStop(1,'#153e691e');q.fillStyle=g;q.fillRect(0,0,w,h)
+ }
+ function preview(q){
+  if(!mark||!pointer?.drag)return
+  const good=valid(mark)&&mana[0]>=stats[deck[selected]][1],xx=X(mark.y),yy=Y(mark.x)
+  q.save();q.fillStyle=good?'#35d9ff14':'#ff343426';q.fillRect(0,Y(deployLimits.maxX),900,H-Y(deployLimits.maxX));q.strokeStyle=good?'#8ce9ff':'#ff6458';q.lineWidth=4
+  q.beginPath();q.ellipse(xx,yy+22,48,18,0,0,Math.PI*2);q.stroke()
+  q.globalAlpha=good?.75:.40;const id=deck[selected];pose(q,id,1,xx-70,yy-105,140);q.restore()
+ }
+ function spellEffect(q,m){const p=m.point,xx=X(p.y),yy=Y(p.x),r=195*K,alpha=Math.max(0,1-m.t/1.85),col=['#cda2ff','#ff7321','#47e8ff'][m.type];q.save();q.globalAlpha=alpha*.3;q.fillStyle=col;q.beginPath();q.ellipse(xx,yy,r,r*.75,0,0,Math.PI*2);q.fill();q.globalAlpha=alpha;q.strokeStyle=col;q.lineWidth=5;q.stroke();q.restore()}
+ function hint(){
+  const el=$('#hint')
+  if(aim)el.textContent=notice&&elapsed<expiry?notice:'Kies het gebied voor je spreuk'
+  else if(!notice||elapsed>=expiry)el.textContent=stage>=0?el.textContent.replace(/op (?:het middelste pad|pad [123])/gi,'op het veld'):'Tik of sleep een kaart naar je eigen helft'
+ }
+ // Preserve the original boss illustration if it is transparent; otherwise use its own animated hero sprite.
+ const alphaBoss=new Map()
+ function boss(q,n,u,size,walk){
+  const img=art[25+n]
+  if(!alphaBoss.has(n)&&img?.naturalWidth){const v=document.createElement('canvas');v.width=v.height=48;const g=v.getContext('2d');g.drawImage(img,0,0,48,48);const a=g.getImageData(0,0,48,48).data;alphaBoss.set(n,[3,47*4+3,47*48*4+3,a.length-1].every(i=>a[i]<32))}
+  if(alphaBoss.get(n))q.drawImage(img,-size/2,-size,size,size);else act(u,size,walk)
+ }
+ const prevDraw=draw
+ draw=function(t){document.body.classList.toggle('ffClassicFree',enabled()&&$('#home').hidden);prevDraw(t)}
+ window.ffClassicField={active:enabled,y,renderY,distance,push,step:stepUnit,background,preview,spellEffect,hint,boss}
+ // Read-only diagnostics verify actual in-game objects and all 47 rendered poses.
+ window.ffClassicField.inspect=()=>({units:units.map(u=>({id:u.id,x:u.x,y:y(u),l:u.l,side:u.side,walk:u.walk,h:u.h,hits:u.hits,age:u.age})),mana:mana.slice(),owners:owners.slice(),active,enabled:enabled(),lastInput,selected:deck[selected],cost:stats[deck[selected]]?.[1],over,dialog:dlg.open,artReady:!!art})
+ window.ffClassicField.spriteCheck=()=>{const v=document.createElement('canvas');v.width=v.height=96;const q=v.getContext('2d'),out=[];for(let id=0;id<stats.length;id++)for(const frame of [-1,0,1,2,3]){q.clearRect(0,0,96,96);pose(q,id,frame,0,0,96);const a=q.getImageData(0,0,96,96).data;let transparent=0,opaque=0;for(let i=3;i<a.length;i+=4){if(a[i]<16)transparent++;if(a[i]>180)opaque++}out.push({id,frame,transparent,opaque,corners:[a[3],a[383],a[(95*96)*4+3],a.at(-1)]})}return out}
+})()
 // ff-live-render-end
 window.ffMuted=function(){ return mode2>1 }
 window.FF_TALES={STORY:STORY,CAST:CAST,MORE:MORE,TALE:TALE,bosses:bosses}
@@ -8435,8 +8598,9 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
    const words=el(story,'div')
    el(words,'small',storyFinished()?'Beide boeken voltooid':'Verhaal · Hoofdstuk '+(current()+1))
    el(words,'strong',storyFinished()?'Speel de finale opnieuw':stages[current()])
+   button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · vrij plaatsen · 3D-helden')
    const play=el(main,'div',null,'pair')
-   button(play,'Strijd',()=>render('fight'),'gold')
+   button(play,'Strijd',()=>render('fight'))
    button(play,'Wereldkaart',()=>window.showProgressMap())
    button(main,e.title,eventsPanel,'event',e.claimed?'Dagprijs ontvangen · Bekijk je clan':e.count>=e.goal?'Dagprijs ophalen':'Vandaag · '+e.count+' / '+e.goal)
    const nav=el(main,'nav')
@@ -8449,7 +8613,7 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
    button(main,'‹ Hoofdmenu',()=>render('start'),'back')
    if(page==='heroes'){group('Helden',[['Verzameling',press('collection')],['Online team',()=>window.ffOpenMode('heroes')],['Kaartendeck',()=>window.ffOpenMode('deck')],['Smederij',press('ffSmith')]])}else if(page==='fight'){
     button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 3D-helden')
-    group('Arena',[['Kasteelduel',press('classic')],['Tactische campagne',()=>window.ffOpenMode('map'),'48 missies'],['Kaartendeck',()=>window.ffOpenMode('deck')],['Arena trainen',()=>window.ffOpenMode('train')],['Eerste gevecht',()=>window.ffOpenMode('learn')],['Arenaregels',()=>window.ffOpenMode('rules')]])
+    group('Klassieke realtime arena',[['Kasteelduel',press('classic'),'Vrij plaatsen · kristallen']]);group('Tactiek · per ronde',[['Tactische campagne',()=>window.ffOpenMode('map'),'48 missies'],['Kaartendeck',()=>window.ffOpenMode('deck')],['Arena trainen',()=>window.ffOpenMode('train')],['Eerste gevecht',()=>window.ffOpenMode('learn')],['Arenaregels',()=>window.ffOpenMode('rules')]])
     group('Tegen spelers',[['Sterfang',()=>window.ffSter(),'Offline of online'],['Online spelen',()=>window.ffOpenMode('cloud'),'Duels en clans'],['Online team',()=>window.ffOpenMode('heroes'),'47 helden'],['Clanbaas',Meta.raid,'Samen of alleen']])
     group('Uitdagingen',[['Kristalsprint',press('rush')],['Weekuitdaging',press('draft')],['Oefenen',press('practiceDoor')],['Spelschool',schoolMenu]])
    }else{
@@ -10899,6 +11063,8 @@ const TacticsArt=(()=>{
  const bridge=(q,stone,x,y,w,h)=>crop(q,7,stone?3:2,2,2,x,y,w,h,.235,.01);
  return {ready,card,realm,ground,premium,sprite,bridge};
 })();
+// The classic game and River Rush now use the same six original open-field illustrations.
+window.ffClassicTerrain=(q,n,x,y,w,h)=>TacticsArt.premium(q,n,x,y,w,h);
 
 // A single small offscreen WebGL renderer is shared between all miniature poses.
 // Materials are lit in camera space. The 2D renderer remains available on
@@ -11064,7 +11230,7 @@ const BattleRig=(()=>{
  const flying=new Set(['moth','falcon','owl','dragon']),beasts=new Set(['ram','tusk','wolf','tiger','lynx','hare'])
  const {sin,cos,PI}=Math,cache=new Map()
  const circles={}
- for(const n of [4,6,8,10,12])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
+ for(const n of [4,5,6,8,10,12])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
  function shade(color,n){
   const key=color*32+n
   if(!cache.has(key))cache.set(key,'rgb('+[16,8,0].map(b=>Math.min(255,Math.round(((color>>b)&255)*n/16))).join(',')+')')
@@ -11249,7 +11415,16 @@ const BattleRig=(()=>{
   }
   for(const sign of [-1,1])part(sign*10*big,y+15,10,1.5,8,1.5,gold,1,1,sign*2)
 
-  if(fox) {part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)}
+  if(fox) {
+   part(0,y-3,-11,7,14,7,fur,1.35,-15,8*swing);part(8*swing,y+11,-26,9,10,8,0xffedc4,.08,-6)
+   // Forest scout: layered, folded scarf with a moving tail and leather equipment.
+   rounded(0,y+23,4,18,5,12,0x344c31,.88,0,10)
+   part(-5,y+18,15,12,4,3,0x486541,.72,0,-6,5)
+   part(-12,y+7,-7,7,23,2.5,0x354e33,.80,5+swing*13,0,8)
+   part(-12,y+6,-6,1.7,17,1.1,0x82905a,.74,5+swing*13,0,6)
+   part(7,y+6,10,6,9,4,0x73492e,.8,0,0,4)
+   part(7,y+8,15,2,2,1.2,gold,.75)
+  }
   for(const sign of [-1,1]){
    const z=3-sign*swing*10+(sign===1?hit*(move.weapon==='stab'?28:smash?22:14)+(curve?.forward||0)*4:kind==='archer'?-9*hit:smash?hit*11:0),x=sign*17*big+(sign===1?(curve?.twist||0)*4:0)
    const elbow=z*.38-5
@@ -11303,7 +11478,7 @@ const BattleRig=(()=>{
   }
   const head=y+22
   const spellcaster=kind==='mage'||kind==='sage'||kind==='sorceress'
-  rounded(0,head-2,3,18,24,16,kind==='hood'?coat:fur,.91,0,12)
+  rounded(0,head-2,3,17,23,16,kind==='hood'?coat:fur,.91,0,12)
   if(id===1){
    for(let i=0;i<9;i++){
     const a=PI*i/4,xx=16*cos(a),zz=8*sin(a)
@@ -11366,7 +11541,7 @@ const BattleRig=(()=>{
    orb(0,head+20,15,2.8,0xc799ff)
   }
   for(const s of [-1,1]){
-   rounded(s*6,head+8,17,id===66?6:4.3,id===66?8:6,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
+   rounded(s*6,head+8,17,id===66?6:3.7,id===66?8:5.2,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
    part(s*6,head+9.5,20,2.9,4,1.8,ink,.85)
    part(s*6,head+10,20,2.1,2.9,1.4,kind==='stone'||kind==='bear'?0x8ffaff:kind==='hood'?0xd8a8ff:0xc57936)
    part(s*6,head+11,21,1,1.2,.7,0xffffff)
@@ -11408,24 +11583,25 @@ const BattleRig=(()=>{
   if(!a){render(q,id,size,enemy,{tijd:0});return}
   if(!a.pose){
    a.pose=document.createElement('canvas')
-   a.pose.width=a.pose.height=192
-   a.shadow=document.createElement('canvas');a.shadow.width=a.shadow.height=192
+   // Supersample silhouettes for smoother edges on Retina screens.
+   a.pose.width=a.pose.height=288
+   a.shadow=document.createElement('canvas');a.shadow.width=a.shadow.height=288
   }
   const age=a.tijd-(a.poseTime??-1)
-  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.085:.042+(a.detail||0)
-  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
+  const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.095:.033+(a.detail||0)
+  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
    const ctx=a.pose.getContext('2d')
-   ctx.setTransform(1,0,0,1,96,103);ctx.clearRect(-96,-103,192,192)
+   ctx.setTransform(1.5,0,0,1.5,144,154.5);ctx.clearRect(-96,-103,192,192)
    render(ctx,id,size,enemy,a)
    const sh=a.shadow.getContext('2d')
-   sh.clearRect(0,0,192,192);sh.drawImage(a.pose,0,0)
-   sh.globalCompositeOperation='source-in';sh.fillStyle='#192833';sh.fillRect(0,0,192,192);sh.globalCompositeOperation='source-over'
+   sh.clearRect(0,0,288,288);sh.drawImage(a.pose,0,0)
+   sh.globalCompositeOperation='source-in';sh.fillStyle='#192833';sh.fillRect(0,0,288,288);sh.globalCompositeOperation='source-over'
    a.poseTime=a.tijd;a.poseAction=a.actie;a.poseYaw=a.yaw;a.poseStrike=a.strike;a.poseSize=size
   }
   q.save();q.globalAlpha*=.30
   q.translate(0,size*.29);q.transform(1,0,-.52,.40,0,0)
-  q.drawImage(a.shadow,-96,-103-size*.29);q.restore()
-  q.drawImage(a.pose,-96,-103)
+  q.drawImage(a.shadow,-96,-103-size*.29,192,192);q.restore()
+  q.drawImage(a.pose,-96,-103,192,192)
  }
  return {styles,render,draw}
 })()
@@ -12272,7 +12448,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const languages=['en-US','de-DE','fr-FR','zh-CN']
  const strings={
  title:['Fablefang: Realm Tactics','Fablefang: Reichstaktik','Fablefang : Tactique des royaumes','寓言之牙：王国战术'],
- offline:['Training','Training','Entraînement','训练'],online:['Online duel','Online-Duell','Duel en ligne','在线对决'],campaign:['World map','Weltkarte','Carte du monde','世界地图'],deck:['Build deck','Deck erstellen','Créer un deck','组建卡组'],rules:['Rules','Regeln','Règles','规则'],classic:['Classic game','Klassisches Spiel','Jeu classique','经典玩法'],beginner:['Beginner','Einsteiger','Débutant','新手'],back:['Back','Zurück','Retour','返回'],exit:['Exit','Verlassen','Quitter','退出'],sound:['Voice','Stimme','Voix','语音'],round:['Round','Runde','Manche','回合'],mana:['Aether','Äther','Éther','以太'],next:['Next','Nächste','Suivante','下一张'],commit:['Lock choices','Auswahl bestätigen','Valider les choix','锁定选择'],pass:['Pass','Passen','Passer','跳过'],clear:['Clear choices','Auswahl löschen','Effacer les choix','清除选择'],select:['Select a card, then tap the arena.','Karte wählen, dann Arena antippen.','Choisis une carte puis touche l’arène.','选择卡牌，再点击竞技场。'],waiting:['Waiting for opponent','Warte auf Gegner','En attente de l’adversaire','等待对手'],win:['Victory!','Sieg!','Victoire !','胜利！'],lose:['Defeat','Niederlage','Défaite','失败'],draw:['Draw','Unentschieden','Égalité','平局'],power:['Hero power','Heldenkraft','Pouvoir héroïque','英雄技能'],priority:['Target priority','Zielpriorität','Priorité de cible','目标优先'],fallback:['Fallback','Ausweichfeld','Case de secours','备用位置'],fallbackPrompt:['Tap an adjacent empty deployment tile.','Tippe ein benachbartes freies Feld an.','Touche une case de placement adjacente libre.','点击相邻的合法空位。'],sunward:['Sunward','Sonnenwacht','Garde solaire','日耀王国'],duskward:['Duskward','Dämmerwacht','Garde du crépuscule','暮影王国'],targetPrompt:['Tap your unit, then an enemy.','Tippe deine Einheit, dann einen Gegner an.','Touche ton unité puis un ennemi.','点击己方单位，再点击敌方单位。'],used:['Used','Verbraucht','Utilisé','已使用'],hp:['HP','LP','PV','生命'],damage:['DMG','SCH','DÉG','伤害'],range:['Range','Reichweite','Portée','射程'],speed:['Speed','Tempo','Vitesse','速度'],troop:['Troop','Truppe','Troupe','部队'],building:['Building','Gebäude','Bâtiment','建筑'],spell:['Spell','Zauber','Sort','法术'],hero:['Hero','Held','Héros','英雄'],air:['Air','Luft','Air','空中'],ground:['Ground','Boden','Sol','地面'],all:['Ground + air','Boden + Luft','Sol + air','地面及空中'],structures:['Structures','Bauwerke','Structures','建筑目标'],splash:['Area damage','Flächenschaden','Dégâts de zone','范围伤害'],life:['Rounds active','Aktive Runden','Manches actives','持续回合'],
+ offline:['Training','Training','Entraînement','训练'],online:['Online duel','Online-Duell','Duel en ligne','在线对决'],campaign:['World map','Weltkarte','Carte du monde','世界地图'],deck:['Build deck','Deck erstellen','Créer un deck','组建卡组'],rules:['Rules','Regeln','Règles','规则'],classic:['Classic game','Klassisches Spiel','Jeu classique','经典玩法'],beginner:['Beginner','Einsteiger','Débutant','新手'],back:['Back','Zurück','Retour','返回'],exit:['Exit','Verlassen','Quitter','退出'],sound:['Voice','Stimme','Voix','语音'],round:['Round','Runde','Manche','回合'],mana:['Aether','Äther','Éther','以太'],next:['Next','Nächste','Suivante','下一张'],commit:['Lock choices','Auswahl bestätigen','Valider les choix','锁定选择'],pass:['Pass','Passen','Passer','跳过'],clear:['Clear choices','Auswahl löschen','Effacer les choix','清除选择'],cancelPlacement:['Cancel','Abbrechen','Annuler','取消'],select:['Select a card, then tap the arena.','Karte wählen, dann Arena antippen.','Choisis une carte puis touche l’arène.','选择卡牌，再点击竞技场。'],waiting:['Waiting for opponent','Warte auf Gegner','En attente de l’adversaire','等待对手'],win:['Victory!','Sieg!','Victoire !','胜利！'],lose:['Defeat','Niederlage','Défaite','失败'],draw:['Draw','Unentschieden','Égalité','平局'],power:['Hero power','Heldenkraft','Pouvoir héroïque','英雄技能'],priority:['Target priority','Zielpriorität','Priorité de cible','目标优先'],fallback:['Fallback','Ausweichfeld','Case de secours','备用位置'],fallbackPrompt:['Tap an adjacent empty deployment tile.','Tippe ein benachbartes freies Feld an.','Touche une case de placement adjacente libre.','点击相邻的合法空位。'],sunward:['Sunward','Sonnenwacht','Garde solaire','日耀王国'],duskward:['Duskward','Dämmerwacht','Garde du crépuscule','暮影王国'],targetPrompt:['Tap your unit, then an enemy.','Tippe deine Einheit, dann einen Gegner an.','Touche ton unité puis un ennemi.','点击己方单位，再点击敌方单位。'],used:['Used','Verbraucht','Utilisé','已使用'],hp:['HP','LP','PV','生命'],damage:['DMG','SCH','DÉG','伤害'],range:['Range','Reichweite','Portée','射程'],speed:['Speed','Tempo','Vitesse','速度'],troop:['Troop','Truppe','Troupe','部队'],building:['Building','Gebäude','Bâtiment','建筑'],spell:['Spell','Zauber','Sort','法术'],hero:['Hero','Held','Héros','英雄'],air:['Air','Luft','Air','空中'],ground:['Ground','Boden','Sol','地面'],all:['Ground + air','Boden + Luft','Sol + air','地面及空中'],structures:['Structures','Bauwerke','Structures','建筑目标'],splash:['Area damage','Flächenschaden','Dégâts de zone','范围伤害'],life:['Rounds active','Aktive Runden','Manches actives','持续回合'],
  choose8:['Choose 8 unique cards, max. 1 hero.','Wähle 8 verschiedene Karten, max. 1 Held.','Choisis 8 cartes distinctes, max. 1 héros.','选择8张不同的卡牌，最多1名英雄。'],save:['Save deck','Deck speichern','Enregistrer le deck','保存卡组'],preset:['Preset','Vorlage','Modèle','预设'],lock:['Locked','Gesperrt','Verrouillé','未解锁'],chapter:['Chapter','Kapitel','Chapitre','章节'],vault:['Vault','Gewölbe','Crypte','秘境'],region:['Arena','Arena','Arène','竞技场'],rematch:['Play again','Erneut spielen','Rejouer','再玩一次'],find:['Find opponent','Gegner suchen','Trouver un adversaire','寻找对手'],room:['Private room','Privater Raum','Salon privé','私人房间'],join:['Join','Beitreten','Rejoindre','加入'],code:['Room code','Raumcode','Code du salon','房间代码'],login:['Sign in to play online','Für Online-Spiel anmelden','Connecte-toi pour jouer en ligne','登录后在线游玩'],connection:['Connection interrupted. Retry.','Verbindung unterbrochen. Erneut versuchen.','Connexion interrompue. Réessaie.','连接中断，请重试。'],resign:['Leave the duel? This counts as a loss.','Duell verlassen? Das zählt als Niederlage.','Quitter le duel ? Cela compte comme une défaite.','退出对决？这将算作失败。'],sudden:['Sudden death','Entscheidungsrunden','Mort subite','突然死亡'],planned:['Planned','Geplant','Prévu','已计划'],order:['Choice expired or already locked.','Auswahl abgelaufen oder bestätigt.','Choix expiré ou déjà validé.','选择已过期或已锁定。'],card:['Select an available card.','Wähle eine verfügbare Karte.','Choisis une carte disponible.','请选择可用卡牌。'],placement:['Choose an empty legal tile.','Wähle ein freies gültiges Feld.','Choisis une case libre autorisée.','请选择合法的空位。'],target:['Choose a valid target.','Wähle ein gültiges Ziel.','Choisis une cible valide.','请选择有效目标。'],powerError:['Hero power unavailable.','Heldenkraft nicht verfügbar.','Pouvoir indisponible.','英雄技能不可用。'],manaError:['Not enough aether.','Nicht genug Äther.','Pas assez d’éther.','以太不足。'],castleDown:['A tower has fallen!','Ein Turm ist gefallen!','Une tour est tombée !','一座塔倒塌了！'],locked:['Choices locked','Auswahl bestätigt','Choix validés','选择已锁定'],choosePower:['Choose the hero, then a destination if needed.','Wähle den Helden und ggf. ein Ziel.','Choisis le héros puis une destination si nécessaire.','选择英雄，必要时再选择目的地。'],
  damageSpell:['Damage','Schaden','Dégâts','伤害'],freeze:['No movement or attack for 1 round','1 Runde weder Bewegung noch Angriff','Ni mouvement ni attaque pendant 1 manche','1回合无法移动或攻击'],push:['Push enemies 2 tiles away','Gegner 2 Felder wegstoßen','Repousse les ennemis de 2 cases','将敌人推开2格'],buff:['Allied troops +2 damage, +1 speed','Eigene Truppen +2 Schaden, +1 Tempo','Troupes alliées +2 dégâts, +1 vitesse','友军伤害+2，速度+1'],heal:['Heal allied troops','Eigene Truppen heilen','Soigne les troupes alliées','治疗友方部队'],root:['No movement for 2 rounds','2 Runden keine Bewegung','Pas de mouvement pendant 2 manches','2回合无法移动'],copy:['Copy an allied non-hero with 1 HP','Kopiere einen eigenen Nichthelden mit 1 LP','Copie un allié non héros avec 1 PV','复制一个1生命值的非英雄友军'],rally:['Adjacent allies +2 damage','Angrenzende Verbündete +2 Schaden','Alliés adjacents +2 dégâts','相邻友军伤害+2'],blink:['Teleport up to 4 tiles','Bis zu 4 Felder teleportieren','Téléporte jusqu’à 4 cases','传送最多4格'],repel:['Push adjacent enemies back 2 tiles','Angrenzende Gegner 2 Felder zurückstoßen','Repousse les ennemis adjacents de 2 cases','击退相邻敌人2格'],palisade:['Free adjacent palisade; nearby buildings do not expire','Gratis angrenzende Palisade; benachbarte Gebäude verfallen nicht','Palissade adjacente gratuite ; les bâtiments adjacents ne s’expirent pas','免费相邻木栅栏；相邻建筑不衰减'],silence:['Nearby enemies cannot attack; takes half spell damage','Gegner in der Nähe greifen nicht an; halber Zauberschaden','Ennemis proches ne peuvent attaquer ; dégâts des sorts réduits de moitié','近处敌人无法攻击；受到法术伤害减半'],wander:['Cross rivers; jump to a random safe tile, no attack','Flüsse überqueren; Sprung auf sicheres Zufallsfeld, kein Angriff','Traverse les rivières ; saut vers une case sûre aléatoire, sans attaque','可渡河；随机跳至安全格，本回合不攻击'],
  rule1:['Choose 8 cards. Your hand has 4 and you see the next card. Start with 5 aether, gain 2 each round, then 3 from round 10. Maximum 10.','8 Karten wählen. 4 auf der Hand, nächste sichtbar. Start mit 5 Äther, +2 pro Runde, ab Runde 10 +3. Maximal 10.','Choisis 8 cartes. Main de 4, prochaine visible. Départ 5 éther, +2 par manche, +3 dès la 10e. Maximum 10.','选8张卡，手牌4张，下一张可见。初始5以太，每回合+2，第10回合起+3，上限10。'],
@@ -12937,7 +13113,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    }
    const hpt=hpTracks.get(u.uid),hpProgress=hpt?clamp((now-hpt.start)/(hpt.end-hpt.start)):1,hp=hpt?hpt.from+(hpt.to-hpt.from)*ease(hpProgress):u.hp
    const c=u.id?C[u.id]:{id:0,type:'tower',king:u.king,lane:u.lane}
-   const size=game.rush&&u.type==='troop'?(u.squad?62:c.hero?108:u.max>=19?122:u.max>=13?104:u.air?91:87):u.type==='tower'?(u.king?115:100):u.type==='building'?84:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
+   const size=game.rush&&u.type==='troop'?(u.squad?64:c.hero?116:u.max>=19?124:u.max>=13?108:u.air?93:90):u.type==='tower'?(u.king?115:100):u.type==='building'?84:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
    const bob=motion<1?Math.sin(motion*Math.PI*8)*2.5:0
    if(u.type==='tower')y=Math.max(game.free?71:58,Math.min(game.free?812:818,y))
    const aim=shot?aimPoint:path?.points.at(-1),facing=aim&&aim.x<p.x? -1:1;let actor=null
@@ -13359,7 +13535,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }
   const p=game.players[game.side],row=el('div');row.className='row';el('span',tr('mana')+' '+Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))+'/10',row);const meter=el('div','',row);meter.className='meter';const bar=el('i','',meter);bar.style.width=(Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))*10)+'%';if(!local&&game.until)el('small',Math.max(0,Math.ceil((game.until-Date.now())/1000))+'s',row)
   const rack=el('div');rack.className='rack';renderRack(rack)
-  const nav=el('nav');btn('clear',()=>{buffered=null;orders=[];power=null;priority={};selected=0;msg='';paint()},nav).disabled=game.submitted[game.side]||busy
+  const nav=el('nav');btn(game.rush?'cancelPlacement':'clear',()=>{buffered=null;orders=[];power=null;priority={};selected=0;targetMode=false;msg='';paint()},nav).disabled=game.submitted[game.side]||busy
   btn('power',heroAction,nav,power?'on':'').disabled=p.heroUsed||game.beginner||game.submitted[game.side]||busy
   if(game.rush){
    if(paused||replaying)for(const b of nav.children)b.disabled=true
