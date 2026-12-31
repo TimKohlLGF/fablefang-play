@@ -14,6 +14,8 @@ Fablefang: Realm Tactics laat de middeleeuwse fantasyrijken Sunward en Duskward 
 
 - Mosslings (3), Night moths (2), Silver hares (2) en Gale sprites (2) worden als groep geplaatst: één kaart, één betaling, verdeelde levenspunten en aanvalskracht. Bij weinig vrije ruimte kan de formatie kleiner uitvallen. Bracken guard, Dawn knight en Hollow armor hebben respectievelijk 2, 3 en 2 schildpunten die eerst schade absorberen. Zware treffers duwen lichtere grondeenheden terug. Crystal slinger, Star engine en Siege crane richten bij het lanceren op een vaste inslaglocatie: doelwitten kunnen bewegen en zo ontsnappen. De inslagcirkel is zichtbaar.
  
+- Cinder, Rift wyvern en Ember kiln brengen troepen één extra vertraagd brandpunt toe. Dit effect stapelt niet en wordt door bevriezing gedoofd. Volt laat een bliksemschok overspringen naar één andere nabije vijandelijke troep (1 schade). Harbor pike onderbreekt de opgebouwde aanloop van geraakte troepen. Mobiele afstandsstrijders maken zijwaartse ontwijkende stappen tijdens het herladen; jagers versnellen op verzwakte doelen. De kaartinspecteur laat de echte bewegings- en aanvalspose zien zonder een wedstrijd te starten.
+
 ## 2. Volledig spelregelboek (tactische modi)
 
 ### Materiaal en voorbereiding

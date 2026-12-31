@@ -1,5 +1,12 @@
 // Complete interface strings for campaign, settings, feedback and online status.
 const TacticsExtraStrings={
+ previewCard:['View battle animation','Kampfanimation ansehen','Voir l’animation de combat','查看战斗动画'],
+ restPose:['Idle','Ruhe','Repos','待机'],
+ walkPose:['Move','Bewegen','Déplacement','移动'],
+ attackPose:['Attack','Angriff','Attaque','攻击'],
+ traitEmber:['Rush: delayed ember damage','Rush: verzögerter Glutschaden','Rush : brûlure différée','激流：延迟灼烧伤害'],
+ traitChain:['Rush: chain lightning','Rush: Kettenblitz','Rush : éclair en chaîne','激流：连锁闪电'],
+ traitBrace:['Rush: interrupts charging','Rush: unterbricht Ansturm','Rush : interrompt la charge','激流：打断冲锋'],
  squadCount:['Rush squad','Rush-Trupp','Escouade Rush','激流小队'],
  wardPoints:['Rush shield','Rush-Schild','Bouclier Rush','激流护盾'],
  traitArc:['Rush: aimed area impact','Rush: gezielter Flächentreffer','Rush : impact de zone ciblé','激流：瞄准范围打击'],

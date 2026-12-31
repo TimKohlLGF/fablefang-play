@@ -51,7 +51,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const close=()=>{closed=true;cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;onExit()}
  const langSelect=p=>{const s=el('select','',p);s.setAttribute('aria-label','Language / Sprache / Langue / 语言');['English','Deutsch','Français','简体中文'].forEach((n,i)=>s.add(new Option(n,i)));s.value=lang;s.onchange=()=>{lang=+s.value;host.lang=languages[lang];store('language',languages[lang]);window.ffTacticsLanguage=languages[lang];nativeMessage('tacticsLanguage',languages[lang]);stopVoice();rerender()};return s}
  const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):tr('title'),h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
- const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro();else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
+ const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='inspect')inspectCard(inspected);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro();else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
  function reset(which){if(which!=='battle'){clearInterval(timer);drag=null;replaying=false}if(screen==='story'&&which!=='story')stopVoice();document.title=tr('title');screen=which;section.className=which==='battle'?'battle':which==='deck'?'deck':'';cancelAnimationFrame(frame);section.replaceChildren();renderEpoch++}
  const colors=[['#496d40','#81a14f','#538e9c'],['#74929b','#dbede8','#4b7599'],['#875840','#b59464','#476c88'],['#31554c','#678f7d','#3f6b72'],['#8e7750','#baa16a','#61827a'],['#4d456b','#776fa4','#496680']]
 
@@ -91,7 +91,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  function describe(c){
   if(c.type==='spell')return (c.effect==='damage'?tr('damageSpell')+' '+c.value:tr(c.effect)+(c.effect==='heal'?' +'+c.value:''))+(c.ground?' · '+tr('groundOnly'):'')+' · '+({square2:'2×2',square3:'3×3',plus:'＋',single:'1',line4:'1×4'}[c.shape])
   const target={G:'ground',A:'all',T:'structures',L:'air'}[c.target]
-  return [tr('hp')+' '+c.hp,tr('damage')+' '+c.dmg,tr('range')+' '+c.range,tr('speed')+' '+c.speed,tr(target),c.air?tr('air'):'',c.splash?tr('splash'):'',c.life?tr('life')+' '+c.life:'',c.hero?tr(c.hero):'',(game?.free||screen==='deck')&&T.combatProfile(c.id)?tr('role'+T.combatProfile(c.id).stance):'',(game?.free||screen==='deck')&&[9,31,42,51,52].includes(c.id)?tr('trait'+c.id):'',(game?.free||screen==='deck')&&T.squadSize(c.id)>1?tr('squadCount')+' '+T.squadSize(c.id):'',(game?.free||screen==='deck')&&T.wardSize(c.id)?tr('wardPoints')+' '+T.wardSize(c.id):'',(game?.free||screen==='deck')&&[27,45,50].includes(c.id)?tr('traitArc'):''].filter(Boolean).join(' · ')
+  return [tr('hp')+' '+c.hp,tr('damage')+' '+c.dmg,tr('range')+' '+c.range,tr('speed')+' '+c.speed,tr(target),c.air?tr('air'):'',c.splash?tr('splash'):'',c.life?tr('life')+' '+c.life:'',c.hero?tr(c.hero):'',(game?.free||screen==='deck')&&T.combatProfile(c.id)?tr('role'+T.combatProfile(c.id).stance):'',(game?.free||screen==='deck')&&[9,31,42,51,52].includes(c.id)?tr('trait'+c.id):'',(game?.free||screen==='deck')&&T.squadSize(c.id)>1?tr('squadCount')+' '+T.squadSize(c.id):'',(game?.free||screen==='deck')&&T.wardSize(c.id)?tr('wardPoints')+' '+T.wardSize(c.id):'',(game?.free||screen==='deck')&&[27,45,50].includes(c.id)?tr('traitArc'):'',(game?.free||screen==='deck')&&[10,25,48].includes(c.id)?tr('traitEmber'):'',(game?.free||screen==='deck')&&c.id===12?tr('traitChain'):'',(game?.free||screen==='deck')&&c.id===28?tr('traitBrace'):''].filter(Boolean).join(' · ')
  }
  function tile(c,parent,fn,on=false,disabled=false){const b=btn(name(c.id),fn,parent,on?'on':'');b.textContent='';b.append(art(c));el('span',name(c.id),b).className='card-label';const n=el('b',String(c.cost),b);n.className='cost';b.disabled=disabled;b.title=name(c.id)+' · '+describe(c);return b}
  let lineup=[],focusHero=0,variant=0,nextClassic=''
@@ -165,9 +165,41 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  
   function loginAndClose(){closed=true;cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;login()}
  function rules(){reset('rules');controls();el('h1',tr('rules'));el('p',tr('instructions'));for(const k of ['rule1','rule2','rule3','rule4','rule5','rule6','rule7','rule8','rule9','rule10','rule11','beginnerRules'])el('p',tr(k));btn('back',menu)}
- let draft=[]
+ let draft=[],inspected=1
+ function inspectCard(id){
+  const c=C[id];if(!c)return
+  inspected=id;reset('inspect');section.className='inspect';controls();el('h1',name(id))
+  const stage=el('canvas');stage.width=480;stage.height=320;stage.style.cssText='display:block;width:100%;max-height:42vh;object-fit:contain;background:#142534;border:1px solid #d5b879;border-radius:14px'
+  stage.setAttribute('aria-label',name(id)+' · '+tr('previewCard'))
+  el('p',describe(c)).className='info'
+  const nav=el('nav'),actions=c.type==='troop'?['restPose','walkPose','attackPose']:['restPose','attackPose']
+  let mode='restPose',from=performance.now(),last=0
+  const switches=actions.map(k=>btn(k,()=>{mode=k;from=performance.now();switches.forEach((v,i)=>v.classList.toggle('on',actions[i]===mode));if(k==='attackPose'&&sound)cues.play(id,'attack');if(reduced())render(from+600)},nav))
+  switches[0].classList.add('on')
+  btn('back',()=>deckEditor(draft),section,'gold')
+  const actor={tijd:0,walk:0,stride:0,yaw:-.58,actie:'rust'},style=BattleStyle[id]
+  function render(now){
+   const t=(now-from)/1000,p=mode==='attackPose'?Math.min(1,t/1.05):1,q=stage.getContext('2d')
+   const bg=q.createRadialGradient(240,130,15,240,160,260);bg.addColorStop(0,style.color+'7c');bg.addColorStop(.58,'#263947');bg.addColorStop(1,'#0b1725');q.fillStyle=bg;q.fillRect(0,0,480,320)
+   q.save();q.fillStyle='#10202999';q.beginPath();q.ellipse(240,251,103,30,0,0,Math.PI*2);q.fill()
+   q.lineWidth=2;q.strokeStyle=style.color+'9c';q.beginPath();q.ellipse(240,251,94,26,0,0,Math.PI*2);q.stroke();q.restore()
+   actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=-.48+(mode==='walkPose'?Math.sin(t*1.12)*.64:Math.sin(t*.65)*.20)
+   actor.choreo=BattleMotion.pose(style.weapon,p,style.release);actor.strike=actor.choreo.force;actor.actie=mode==='walkPose'?'lopen':mode==='attackPose'?'aanval':'rust'
+   q.save();q.translate(240,198)
+   if(c.type==='troop')BattleRig.render(q,id,154,0,actor)
+   else if(c.type==='building'){ArenaStructure.draw(q,id,region,0,166);RealmFX.mount(q,id,t,p,-.3,style.color)}
+   else{TacticsArt.card(q,c,-65,-100,130,130,0)}
+   q.restore()
+   if(mode==='attackPose'&&p>style.release&&p<1){const f=clamp((p-style.release)/(.95-style.release)),a={x:240+(actor.muzzle?.x||0),y:198+(actor.muzzle?.y??-28)},b={x:365,y:212}
+    if(c.type==='spell'){BattleFX.burst(q,240,205,f,style,id,true)}else if(c.range===1){BattleFX.melee(q,{x:240,y:190},b,f,style)}else BattleFX.projectile(q,a,b,f,style,id,c.splash)
+   }
+  }
+  function animate(now){if(closed||!stage.isConnected)return;if(now-last>=33){render(now);last=now}if(!reduced())frame=requestAnimationFrame(animate)}
+  render(from);if(!reduced())frame=requestAnimationFrame(animate)
+ }
  function deckEditor(d){draft=d;reset('deck');controls();el('h1',tr('deck'));const count=el('p','');const nav=el('nav');T.decks.forEach((v,i)=>btn(tr('preset')+' '+(i+1),()=>deckEditor(v.slice()),nav))
  const detail=el('div','');detail.className='info';detail.setAttribute('role','status')
+ const preview=btn('previewCard',()=>inspectCard(inspected),section);preview.disabled=true
  const grid=el('div');grid.className='rack'
  const save=btn('save',()=>{saved=draft.slice();store('deck',JSON.stringify(saved));menu()},section,'gold')
  function refresh(){count.textContent=tr('choose8')+' '+draft.length+'/8';save.disabled=!T.validDeck(draft)}
@@ -179,7 +211,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    else if(c.hero&&draft.some(id=>C[id].hero))reason=tr('heroLimit')
    else draft.push(c.id)
    card.classList.toggle('on',draft.includes(c.id));card.setAttribute('aria-pressed',String(draft.includes(c.id)))
-   detail.textContent=(reason?reason+' — ':'')+name(c.id)+' · '+describe(c);refresh();card.scrollIntoView({block:'nearest'})
+   detail.textContent=(reason?reason+' — ':'')+name(c.id)+' · '+describe(c);inspected=c.id;preview.disabled=false;refresh();card.scrollIntoView({block:'nearest'})
   },draft.includes(c.id))
   card.setAttribute('aria-pressed',String(draft.includes(c.id)))
  }
@@ -258,7 +290,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   if(watch)local=JSON.parse(recording.initial)
   stats={cards:[0,0],strikes:[0,0],damage:[0,0]}
   orders=[];power=null;selected=0;msg='';drag=null;targetMode='';firstTarget=null
-  actors.clear();scene=null;pausedAt=0;game=null;lastEvents='';paused=false;deadline=performance.now()+2000;setGame(T.view(local,0))
+  actors.clear();scene=null;pausedAt=0;offset=0;previousFrame=0;game=null;lastEvents='';paused=false;deadline=performance.now()+2000;setGame(T.view(local,0))
   clearInterval(timer);timer=setInterval(tick,25)
   playRecorded()
  }
@@ -356,12 +388,13 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const duration=1120,clamp=t=>Math.max(0,Math.min(1,t)),ease=t=>t*t*(3-2*t)
  let terrain=null,terrainRegion=-1,terrainFree=null,paths=new Map(),shots=new Map(),fallen=[],oldUnits=new Map(),batches=[],hpTracks=new Map()
  TacticsArt.ready.then(()=>{terrain=null}).catch(()=>{})
- const arrivals=new Map()
+ const arrivals=new Map();let groundMarks=[]
+ function groundMark(m){groundMarks.push(m);if(groundMarks.length>100)groundMarks.shift()}
  function prepareMotion(previous,g){
   recordStats(previous,g)
   const span=g.rush?660:duration,now=timeNow(),reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const fresh=!previous||previous.match!==g.match||previous.side!==g.side||previous.region!==g.region
-  if(fresh){actors.clear();visible.clear();arrivals.clear()}
+  if(fresh){actors.clear();visible.clear();arrivals.clear();groundMarks=[]}
   if(g.rush&&!reduced&&!fresh){
    for(const [id,t] of arrivals)if(now-t>420)arrivals.delete(id)
    for(const u of g.units)if(!previous.units.some(v=>v.uid===u.uid))arrivals.set(u.uid,now)
@@ -391,11 +424,26 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     for(const batch of batches)for(const ev of batch.events)if(ev.key===e.key&&ev.type==='attack')ev.canceled=true
    }
    if(e.type==='release'){
-    if(e.aim){for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key){ev.lockedTo=e.aim;ev.lockedFrom={x:e.x,y:e.y};ev.arc=e.arc}}
+    if(g.free){
+     const center=pos(e,g.side),v=visible.get(e.uid),actor=actors.get(e.uid),m=actor?.muzzle
+     const source=v||{x:center.x*80+40,y:center.y*80+40}
+     for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key){
+      if(e.aim){ev.lockedTo=e.aim;ev.lockedFrom={x:e.x,y:e.y};ev.arc=e.arc}
+      ev.firedAt=now;ev.fromScreen={x:source.x+(ev.melee?0:m?.x||0),y:source.y+(ev.melee?0:m?.y??-23)}
+      ev.flightMs=Math.max(100,(ev.impactAt-ev.releaseAt)*100)
+     }
+    }
     if(!e.melee&&sound)cues.play(e.id,'release')
    }
    if(e.type==='guard'&&sound)cues.play(e.id,'release')
    if(e.type==='miss'&&sound)cues.play(e.id,'attack')
+   if(g.free&&['impact','miss'].includes(e.type)){
+    for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key)ev.resolvedAt=now
+    const style=Signature.style(e.styleId||e.id),heavy=['slam','hammer','stone','ram','fire'].includes(style.weapon)||e.splash||e.arc
+    if(!reduced&&heavy){const z=pos(e,g.side);groundMark({x:z.x*80+40,y:z.y*80+48,start:now,life:3400,radius:e.splash?55:33,seed:e.uid})}
+   }
+   if(e.type==='chain'&&sound)cues.play(12,'release')
+   if(e.type==='ember'&&sound)cues.play(48,'release')
    if(e.type==='impact'){
     if(sound)cues.play(e.styleId,'attack')
     nativeMessage('pulse','hit')
@@ -405,7 +453,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     if(sound&&reduced&&!g.free)cues.play(e.styleId,'attack')
    }else if(sound&&['power','spell','deploy'].includes(e.type))cues.play(e.id,e.type)
    if(e.type==='attack')shots.set(e.uid,{event:e,start:now,end:now+(reduced?0:e.visualMs||span)})
-   if(!reduced&&e.type==='destroy'&&oldUnits.has(e.uid))fallen.push({...oldUnits.get(e.uid),x:e.x,y:e.y,end:now+span*(g.free?.35:attacks?.86:.28)})
+   if(!reduced&&e.type==='destroy'&&oldUnits.has(e.uid))fallen.push({...oldUnits.get(e.uid),x:e.x,y:e.y,fallStart:now,end:now+span*(g.free?.82:attacks?.86:.28)})
   }
   if(!reduced){
    for(const [id,points] of incoming){
@@ -537,6 +585,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    }
    q.restore()
   }
+  if(game.free&&!reduced()){groundMarks=groundMarks.filter(m=>stamp<m.start+m.life);BattleFX.ground(q,groundMarks,stamp,game.region)}
   if(selected&&C[selected]?.type!=='spell'){
    if(game.free&&game.units.filter(u=>u.side!==s&&u.type==='tower'&&!u.king).length<2){
     q.fillStyle='#78ffbc23';q.fillRect(0,312,560,91)
@@ -588,9 +637,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    let x=p.x*S+40+(u.air?9:0),y=p.y*S+40-(u.air?10:0)
    if(shot&&attackPhase>.10&&attackPhase<1&&u.type==='troop'){
     const end=aimPoint,angle=Math.atan2(end.y-p.y,end.x-p.x),release=shot.event.releasePhase??style.release
-    const lunge=style.reach*(-.22*ease(clamp((attackPhase-.10)/Math.max(.05,release-.10)))+1.22*ease(clamp((attackPhase-release)/Math.max(.05,.78-release)))-ease(clamp((attackPhase-.78)/.22)))
+    const curve=BattleMotion.pose(style.weapon,attackPhase,release,shot.event.charge),lunge=style.reach*curve.forward
     x+=Math.cos(angle)*lunge;y+=Math.sin(angle)*lunge
-    if(shot.event.melee)y-=style.lift*Math.sin(Math.PI*clamp((attackPhase-.32)/.44))
+    if(shot.event.melee)y-=style.lift*curve.air
    }
    const hpt=hpTracks.get(u.uid),hpProgress=hpt?clamp((now-hpt.start)/(hpt.end-hpt.start)):1,hp=hpt?hpt.from+(hpt.to-hpt.from)*ease(hpProgress):u.hp
    const c=u.id?C[u.id]:{id:0,type:'tower',king:u.king,lane:u.lane}
@@ -613,7 +662,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
     actor.last={...p}
     const release=Math.min(.70,shot?.event.releasePhase??style.release)
-    actor.strike=-.46*ease(clamp((attackPhase-.08)/Math.max(.05,release-.08)))+1.46*ease(clamp((attackPhase-release)/Math.max(.05,.78-release)))-ease(clamp((attackPhase-.78)/.22))
+    actor.choreo=BattleMotion.pose(style.weapon,attackPhase,release,shot?.event.charge);actor.strike=actor.choreo.force
     actor.charge=shot?.event.charge?Math.sin(attackPhase*Math.PI):0
     actor.detail=units.length>20?.035:units.length>12?.015:0
     actor.update(dt)
@@ -631,7 +680,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
      const beat=Math.floor((actor.stride+Math.PI/2)/Math.PI)
      if(actor.beat!==beat&&actor.walk>.35){
       const offset=beat%2?7:-7
-      actor.print={x:x+offset*Math.cos(actor.yaw),y:y+size*.31,t:now}
+      actor.print={x:x+offset*Math.cos(actor.yaw),y:y+size*.31,t:now};if(game.free&&groundMarks.length<96)groundMark({x:actor.print.x,y:actor.print.y,start:now,life:1200,kind:'step'})
      }
      actor.beat=beat
      if(actor.print){
@@ -676,8 +725,10 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     }
    }
    if(game.rush&&u.end){
-    const fade=clamp((u.end-now)/125)
-    q.save();q.globalAlpha=fade;q.translate(x,y+20);q.scale(.6+.4*fade,fade);q.translate(-x,-y-20)
+    const fade=clamp((u.end-now)/(u.end-(u.fallStart??u.end-125))),fall=1-fade
+    q.save();q.globalAlpha=fade;q.translate(x,y+20)
+    if(u.type==='troop'){q.rotate((u.uid%2?1:-1)*fall*.94);q.scale(1,.68+.32*fade)}else{q.translate(0,fall*16);q.scale(1,.5+.5*fade)}
+    q.translate(-x,-y-20)
    }
    drawUnit(q,c,x,y,size,tint,u.side===s?0:1,bob,facing,actor)
    if(u.type==='tower'||u.type==='building'){
@@ -689,6 +740,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     q.restore()
    }
    if(game.rush&&u.end){q.restore();continue}
+   if(game.free&&u.emberAt){const f=reduced()?0:now*.006;q.save();for(let j=0;j<3;j++){const ex=x+(j-1)*11,ey=y-8-7*Math.sin(f+j);glow(q,ex,ey,16,'#ff9b3885');q.fillStyle='#ffcb6b';q.beginPath();q.ellipse(ex,ey,3.8,7.5,Math.sin(f+j)*.5,0,Math.PI*2);q.fill()}q.restore()}
    const barY=Math.min(856,y+size*.39),fraction=clamp(hp/u.max),bw=u.king?60:48
    q.fillStyle='#0c1520';q.beginPath();q.roundRect(x-bw/2-2,barY-2,bw+4,10,4);q.fill()
    const health=q.createLinearGradient(0,barY,0,barY+6);health.addColorStop(0,u.side===s?'#b9f4f4':'#ffb19a');health.addColorStop(1,tint);q.fillStyle=health;if(fraction>0){q.beginPath();q.roundRect(x-bw/2,barY,bw*fraction,6,2);q.fill()}
@@ -734,6 +786,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   q.save()
   for(const [i,e] of batch.events.entries()){
    if(e.type==='move'||e.canceled)continue
+   q.globalAlpha=1
    const t=e.visualMs?clamp((now-batch.start)/e.visualMs):batchTime
    if(t>=1)continue
    if(e.type==='attack'){
@@ -741,6 +794,15 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     if(!game.free&&t>=(e.melee?.725:release)&&!batch.heard.has(i)){
      batch.heard.add(i)
      if(sound)cues.play(e.styleId,'attack')
+    }
+    if(game.free){
+     if(e.resolvedAt||e.firedAt===undefined)continue
+     const f=clamp((now-e.firedAt)/e.flightMs),to=pos(e.lockedTo||e.to,s),v=e.lockedTo?null:visible.get(e.target),
+      end=e.lockedTo?{x:to.x*80+40,y:to.y*80+40}:v?{x:v.x,y:v.y-8}:{x:to.x*80+40,y:to.y*80+32},a=e.fromScreen
+     if(e.lockedTo){q.save();q.strokeStyle=style.color;q.globalAlpha=.6;q.lineWidth=2;q.setLineDash([6,5]);q.beginPath();q.ellipse(end.x,end.y,e.arc*80,e.arc*40,0,0,Math.PI*2);q.stroke();q.restore()}
+     if(e.melee){const v=visible.get(e.uid);BattleFX.melee(q,v||a,end,f,style)}
+     else BattleFX.projectile(q,a,end,f,style,e.uid,e.splash)
+     continue
     }
     if(t<release)continue
     if(e.lockedTo&&t<.78){const z=pos(e.lockedTo,s);q.save();q.strokeStyle=style.color;q.globalAlpha=.65;q.setLineDash([6,5]);q.lineWidth=2;q.beginPath();q.ellipse(z.x*80+40,z.y*80+40,e.arc*80,e.arc*40,0,0,Math.PI*2);q.stroke();q.restore()}
@@ -799,6 +861,12 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
      q.strokeStyle='#ffda91';q.lineWidth=2;q.beginPath();q.arc(x+dx,y+dy,12+29*p,0,Math.PI*2);q.stroke()
      q.fillStyle='#fff3c6';for(let j=0;j<7;j++){const a=j*Math.PI*2/7+i,r=8+34*p;q.beginPath();q.arc(x+dx+Math.cos(a)*r,y+dy+Math.sin(a)*r,2.4*(1-p)+.4,0,Math.PI*2);q.fill()}
     }
+   }else if(e.type==='chain'){
+    const a=pos(e.from,s),b=pos(e.to,s);q.save();q.globalAlpha=1-t;BattleFX.projectile(q,{x:a.x*80+40,y:a.y*80+30},{x:b.x*80+40,y:b.y*80+30},1,Signature.style(12),e.uid);q.restore()
+   }else if(e.type==='ember'||e.type==='ignite'||e.type==='quench'||e.type==='brace'){
+    const z=pos(e,s),x=z.x*80+40,y=z.y*80+40
+    const style=e.type==='quench'?Signature.style(52):e.type==='brace'?Signature.style(28):Signature.style(48)
+    BattleFX.burst(q,x,y,t,style,e.uid,false)
    }else if(e.type==='guard'||e.type==='miss'){
     const z=pos(e,s),x=z.x*80+40,y=z.y*80+40,ward=e.type==='guard',r=ward?30+12*t:(e.arc||.6)*80*(.3+.7*t)
     q.save();q.globalAlpha=1-t;q.lineWidth=ward?4:3;q.strokeStyle=ward?'#ffe1a0':'#b8aa9b';q.fillStyle=ward?'#ffe7a3':'#c3a382'
@@ -811,6 +879,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
     q.fillStyle='#ddffde';q.font='900 17px system-ui';q.textAlign='center';q.fillText('+1',x,y-24-t*23);q.restore()
    }else if(e.type==='impact'){
     const p=clamp(t/.75),at=pos(e,s),x=at.x*80+40,y=at.y*80+40,style=Signature.style(e.styleId),radius=e.splash?68:e.charge?52:34
+    if(game.free){BattleFX.burst(q,x,y,p,style,e.uid,e.splash||e.charge);continue}
     q.save();q.globalAlpha=1-p
     glow(q,x,y,radius*(.5+p*.65),style.color+'ce')
     q.strokeStyle=style.color;q.lineWidth=4*(1-p)+.5

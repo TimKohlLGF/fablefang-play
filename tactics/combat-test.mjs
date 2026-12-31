@@ -76,3 +76,29 @@ console.log('PASS: individual combat disciplines, delayed damage, interrupted wi
  const ev=run(g,10);assert(ev.some(e=>e.type==='recoil'&&e.uid===v.uid));assert(v.x>2.5)
 }
 console.log('PASS: squad formation, one payment, shields, aimed projectile dodge and heavy knockback')
+{
+ const {g,add}=create(),a=add(10,0,2,3,{root:99}),v=add(4,1,2,4.4,{root:99,dmg:0})
+ const hp=v.hp,ev=run(g,10)
+ assert(ev.some(e=>e.type==='ignite'&&e.uid===v.uid))
+ g.units=g.units.filter(u=>u.uid!==a.uid)
+ run(g,9);assert.equal(v.hp,hp-a.dmg-1)
+}
+{
+ const {g,add}=create(),a=add(10,0,2,3,{root:99}),v=add(4,1,2,4.4,{root:99,dmg:0})
+ run(g,10);g.units=g.units.filter(u=>u.uid!==a.uid);const hp=v.hp;v.freeze=1
+ assert(run(g,10).some(e=>e.type==='quench'));assert.equal(v.hp,hp)
+}
+{
+ const {g,add}=create(),a=add(12,0,2,3,{root:99}),v=add(4,1,2,4.1,{root:99,dmg:0}),b=add(4,1,2,5.1,{root:99,dmg:0})
+ const hp=b.hp,ev=run(g,10)
+ assert(ev.some(e=>e.type==='chain'&&e.target===b.uid));assert.equal(b.hp,hp-1)
+}
+{
+ const {g,add}=create(),a=add(28,0,2,3,{root:99}),v=add(21,1,2,4.2,{root:99,dmg:0,runDistance:1.6})
+ assert(run(g,10).some(e=>e.type==='brace'&&e.uid===v.uid));assert.equal(v.runDistance,0)
+}
+{
+ const {g,add}=create(),a=add(11,0,2,3,{hitAt:10}),v=add(4,1,2,4.4,{root:99,dmg:0})
+ T.pulse(g);assert(g.events.some(e=>e.type==='move'&&e.strafe&&e.uid===a.uid));assert.notEqual(a.x,2)
+}
+console.log('PASS: ember, freeze extinguishing, chain lightning, brace and skirmisher sidestep')

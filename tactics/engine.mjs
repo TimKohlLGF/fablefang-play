@@ -53,6 +53,7 @@ const water=p=>p.y>4.49&&p.y<5.51&&Math.abs(p.x-1)>.38&&Math.abs(p.x-5)>.38
 const squads={16:3,17:2,22:2,30:2}
 const wards={19:2,24:3,36:2}
 const siegeArcs={27:.55,45:.72,50:.76}
+const emberIds=new Set([10,25,48])
 const heavyImpact=new Set([1,4,7,9,14,18,21,24,29,33,39,65])
 function radius(u){return u.type==='tower'?(u.king?.48:.40):u.type==='building'?.35:u.squad?.15:u.air?.19:u.max>=19?.31:u.max>=13?.27:.22}
 function squadSize(id){return squads[id]||1}
@@ -354,6 +355,11 @@ function freeTargets(g,u){
 function freeCombat(g,now){
  g.strikes??=[]
  const hits=new Map(),remaining=[],knockbacks=[]
+ // Ember damage is delayed, cannot stack, and is extinguished by freeze.
+ for(const u of active(g)){
+  if(u.freeze&&u.emberAt){delete u.emberAt;event(g,'quench',{uid:u.uid,x:u.x,y:u.y,side:u.side})}
+  else if(u.emberAt&&u.emberAt<=now){delete u.emberAt;hits.set(u.uid,(hits.get(u.uid)||0)+1);event(g,'ember',{uid:u.uid,id:48,side:u.side,x:u.x,y:u.y,damage:1})}
+ }
  // Once the projectile leaves its weapon, the attacker may be destroyed
  // without removing the shot. An interrupted wind-up never deals damage.
  for(const a of g.strikes){
@@ -376,11 +382,17 @@ function freeCombat(g,now){
   if(!affected.length){event(g,'miss',{uid:a.uid,key:a.key,id:a.id,styleId:a.id,x:center.x,y:center.y,side:a.side,arc:a.arc});continue}
   for(const w of affected){
    hits.set(w.uid,(hits.get(w.uid)||0)+a.damage)
+   if(emberIds.has(a.id)&&troop(w)&&!w.freeze&&!w.emberAt){w.emberAt=now+9;event(g,'ignite',{uid:w.uid,id:a.id,side:w.side,x:w.x,y:w.y})}
+   if(a.id===28&&troop(w)&&(w.runDistance||0)>.75){w.runDistance=0;w.velocity=0;w.holdUntil=Math.max(w.holdUntil||0,now+2);event(g,'brace',{uid:w.uid,side:w.side,x:w.x,y:w.y})}
    if([9,31,52].includes(a.id)&&troop(w))w.slowUntil=Math.max(w.slowUntil||0,now+7)
    if(w.id===42&&a.melee&&u)hits.set(u.uid,(hits.get(u.uid)||0)+1)
    if(troop(w)&&!w.air&&u&&heavyImpact.has(a.id)&&w.max<=12&&(a.charge||u.max>=14)){
     knockbacks.push({uid:w.uid,origin:cell(u.x,u.y),n:a.charge?.4:.2})
    }
+  }
+  if(a.id===12){
+   const first=affected[0],secondary=foes.filter(w=>troop(w)&&!affected.includes(w)&&distance(w,first)<=1.18).sort((a,b)=>distance(first,a)-distance(first,b)||bySide(a.side,a,b))[0]
+   if(secondary){hits.set(secondary.uid,(hits.get(secondary.uid)||0)+1);event(g,'chain',{uid:a.uid,id:12,side:a.side,target:secondary.uid,from:cell(first.x,first.y),to:cell(secondary.x,secondary.y),x:secondary.x,y:secondary.y,damage:1})}
   }
   event(g,'impact',{uid:a.uid,target:affected[0].uid,side:a.side,id:a.id,styleId:a.id,key:a.key,x:center.x,y:center.y,damage:a.damage,charge:a.charge,splash:a.splash,arc:a.arc,targets:affected.map(w=>w.uid)})
  }
@@ -419,11 +431,13 @@ function freeMovement(g,orders,now){
   if(!ts.length)continue
   const inRange=ts.find(v=>freeReach(u,v)),t=inRange||ts[0]
   const gap=distance(u,t),retreat=!!(inRange&&profile.retreat&&gap<profile.retreat&&troop(t)&&!t.air===!u.air)
-  if(inRange&&!retreat){u.velocity=0;continue}
-  const from=cell(u.x,u.y),maxSpeed=Math.min(.30,(u.speed+u.speedBoost)/16*((u.slowUntil||0)>now?.65:1)),step=Math.min(maxSpeed,Math.max(maxSpeed*.34,(u.velocity||0)+maxSpeed*profile.agility*.48))
+  const strafe=!!(inRange&&!retreat&&profile.stance==='skirmisher'&&troop(t)&&gap>profile.retreat+.19&&gap<u.range-.06&&(u.hitAt||0)>now+1&&(u.y<4.22||u.y>5.78))
+  if(inRange&&!retreat&&!strafe){u.velocity=0;continue}
+  const from=cell(u.x,u.y),maxSpeed=Math.min(.30,(u.speed+u.speedBoost)/16*((u.slowUntil||0)>now?.65:1)*(profile.stance==='hunter'&&t.hp/t.max<.4?1.18:1)),step=Math.min(maxSpeed,Math.max(maxSpeed*.34,(u.velocity||0)+maxSpeed*profile.agility*.48))
   let goal=retreat?{x:u.x+(u.x-t.x)*2,y:u.y+(u.y-t.y)*2}:t,bridge=false
+  if(strafe){const nx=(t.x-u.x)/gap,ny=(t.y-u.y)/gap,dir=u.uid%2?1:-1;goal={x:u.x+ny*dir,y:u.y-nx*dir}}
   if(retreat&&(u.y>4.24&&u.y<5.76)){u.velocity=0;continue}
-  if(!retreat&&!u.air&&!u.cross){
+  if(!retreat&&!strafe&&!u.air&&!u.cross){
    const onBank=u.y<4.49?-1:u.y>5.51?1:0,targetBank=t.y<4.49?-1:t.y>5.51?1:0
    if(onBank!==targetBank||!onBank){
     bridge=true
@@ -454,7 +468,7 @@ function freeMovement(g,orders,now){
   if(best){
    u.x=best.x;u.y=best.y;u.heading=best.theta;u.velocity=step
    u.runDistance=Math.min(2.2,(u.runDistance||0)+distance(from,u))
-   event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y),stance:profile.stance,retreat})
+   event(g,'move',{uid:u.uid,from,to:cell(u.x,u.y),stance:profile.stance,retreat,strafe})
   }else{u.velocity=0;u.runDistance=0
   }
  }

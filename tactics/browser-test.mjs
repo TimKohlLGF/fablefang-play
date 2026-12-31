@@ -58,6 +58,12 @@ try{
  const pick=page.locator('.rack button.on').first(),saveDeck=page.locator('section.deck > button.gold')
  await pick.click();assert(await saveDeck.isDisabled());await page.locator('.rack button').first().click();assert(await saveDeck.isEnabled())
  await page.locator('.rack button').last().click();assert.match(await page.locator('.deck .info').innerText(),/Remove a card first/)
+ await page.getByRole('button',{name:'View battle animation',exact:true}).click()
+ const preview=page.locator('.inspect canvas');await preview.waitFor()
+ const idle=await preview.evaluate(c=>c.toDataURL());await page.getByRole('button',{name:'Attack',exact:true}).click()
+ assert.notEqual(await preview.evaluate(c=>c.toDataURL()),idle,'Card inspector depicts attack pose')
+ await page.screenshot({path:'tactics-inspector-'+process.argv[2]+'.png'})
+ await page.locator('section.inspect > button.gold').click()
  await page.locator('.rack button').first().scrollIntoViewIfNeeded();await page.screenshot({path:'tactics-deck-'+process.argv[2]+'.png'})
  await page.getByRole('button',{name:'Back',exact:true}).first().click()
  await page.getByRole('button',{name:'Back',exact:true}).click()
@@ -147,6 +153,24 @@ try{
  })
  assert.equal(premiumQA.forts,6);assert.equal(premiumQA.arenas,6);assert.equal(premiumQA.buildings,12)
  console.log('Premium arenas and shared lighting',premiumQA)
+ const motionQA=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=256;cv.height=180;const q=cv.getContext('2d')
+  const poses=new Set(),projectiles=new Set()
+  for(const [w] of Object.entries(BattleMotion.profiles)){
+   const a=BattleMotion.pose(w,.45,.5),b=BattleMotion.pose(w,.77,.5),c=BattleMotion.pose(w,1,.5)
+   if(!Object.values(a).filter(x=>typeof x==='number').every(Number.isFinite)||Math.abs(c.force)>1e-8||Math.abs(c.forward)>1e-8)throw Error('Invalid pose '+w)
+   poses.add(JSON.stringify([a,b]))
+  }
+  for(const w of ['arrow','spear','bolt','fire','orb','shard','stone']){
+   q.clearRect(0,0,256,180);BattleFX.projectile(q,{x:40,y:100},{x:220,y:95},.67,{weapon:w,lift:20,color:'#ffe6ad'},7)
+   if(!q.getImageData(0,0,256,180).data.some((v,i)=>i%4===3&&v>170))throw Error('Blank '+w)
+   projectiles.add(cv.toDataURL())
+  }
+  return {poses:poses.size,projectiles:projectiles.size}
+ })
+ assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7)
+ console.log('Distinct motion and projectile families',motionQA)
+
  const ability=page.getByRole('button',{name:'Hero power',exact:true})
  await ability.click()
  assert(await ability.isDisabled(),'Single press activates the hero power')
