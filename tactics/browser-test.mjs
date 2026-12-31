@@ -100,6 +100,11 @@ try{
  await page.getByRole('button',{name:'River rush',exact:true}).click()
  await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await page.locator('.rush .board canvas').waitFor()
+ const dockQA=await page.locator('.rush .rack').evaluate(r=>{
+  const cards=[...r.children].map(c=>c.getBoundingClientRect()),field=r.parentNode.querySelector('.board canvas').getBoundingClientRect(),meter=r.parentNode.querySelector('.meter').getBoundingClientRect()
+  return field.width>=innerWidth-1&&field.top<=1&&cards.length===5&&cards[4].left<cards[0].left&&meter.top>=cards[0].bottom-1&&meter.bottom<=innerHeight+1
+ })
+ assert(dockQA,'Edge-to-edge arena and left preview with energy below four cards')
  const source=page.locator('.rush .rack button:not(.poor):not(:disabled)').first()
  const origin=await source.boundingBox(),arena=await page.locator('.rush .board canvas').boundingBox()
  // A changing mana counter can also mean passive regeneration. Check the actual card rotation.
@@ -235,7 +240,7 @@ try{
    const bg=q.createRadialGradient(x+120,y+110,12,x+120,y+135,156);bg.addColorStop(0,'#52645e');bg.addColorStop(1,'#14212c');
    q.fillStyle=bg;q.beginPath();q.roundRect(x+6,y+6,228,278,12);q.fill();q.strokeStyle='#b89f72';q.lineWidth=1.5;q.stroke()
    q.save();q.translate(x+120,y+180);q.fillStyle='#081720a0';q.beginPath();q.ellipse(0,44,74,19,0,0,7);q.fill()
-   BattleRig.render(q,id,id===7?146:152,i%2,{tijd:1.04,yaw:-.31,strike:0,walk:0,alive:true});q.restore()
+   PaintedArmy.draw(q,id,id===7?146:152,i%2,{tijd:1.04,yaw:-.31,strike:0,walk:0,alive:true});q.restore()
    q.fillStyle='#ffe0a6';q.font='700 18px Georgia';q.textAlign='center';q.fillText(Tactics.roster[id].names[0],x+120,y+267)
   })
   return cv.toDataURL('image/png').split(',')[1]
@@ -342,7 +347,7 @@ try{
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
  await page.waitForFunction(()=>typeof window.ffTacticsMenu==='function',{timeout:20000})
  const home=page.locator('#home')
- await home.getByText('River Rush',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#loading').hidden);await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
+ await home.getByText('River Rush',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#loading').hidden);assert.equal(await page.locator('#ffLogoIntro').count(),0);assert(!await page.getByText('Level 0',{exact:true}).isVisible());await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
  await home.getByText('River Rush',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click();await page.locator('.rush .board canvas').waitFor()
   await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
   await home.getByText('Helden',{exact:true}).click()

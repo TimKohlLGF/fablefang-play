@@ -105,6 +105,9 @@ if(oldHome>=0)after=after.slice(0,oldHome)+after.slice(after.indexOf('  // ff-ru
 const anchorHome=after.lastIndexOf("  if(page==='start'){",after.indexOf('window.ffRefreshLanding=()=>render()'))
 if(anchorHome<0)throw Error('Missing landing renderer')
 after=after.slice(0,anchorHome)+rushHome+after.slice(anchorHome)
+// A reset at boot has stage -1. Only real campaign levels get a transition.
+after=after.replace('if(clanRun||drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level "', 'if(typeof stage!=="number"||stage<0||!fight||clanRun||drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level "')
+ .replace('if (!sawIntro()) setTimeout(premiumIntro, 200);','// River Rush opens directly on the landing screen.')
 if(process.argv.includes('--check')){
  if(before!==after)throw Error('Embedded client outdated. Run node server/embed.mjs')
 }else writeFileSync(root,after)

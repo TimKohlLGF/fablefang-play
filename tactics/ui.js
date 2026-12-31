@@ -62,6 +62,37 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  .battle.rush nav button:nth-child(2):enabled{background:linear-gradient(#ffdf94 0,#d69b50 52%,#a26733 100%);border-color:#ffe9b0;color:#282015}
  .battle.rush .meter i{background:linear-gradient(#f5deff 0,#c583f0 35%,#9a4bd0 75%,#642c8b 100%)}
  @media (prefers-reduced-motion:reduce){.battle.rush .rack button,.battle.rush .rack button canvas{animation:none!important;transition:none!important}}
+section.battle.rush:not(.stopped){position:fixed;inset:0;max-width:none;width:100%;height:100%;padding:0;display:block;overflow:hidden;background:#101926;--safe:max(5px,env(safe-area-inset-bottom));--top:max(5px,env(safe-area-inset-top));--hand:clamp(70px,min(24vw,12dvh),125px);--dock:calc(var(--hand) + var(--safe) + 32px)}
+section.battle.rush:not(.stopped) .board{position:absolute;inset:0;border:0;border-radius:0;box-shadow:none;background:#142131;overflow:hidden;height:100%;width:100%}
+section.battle.rush:not(.stopped) .board canvas{top:0;width:100%;height:calc(100% - var(--dock) + 5px);object-fit:fill}
+section.battle.rush:not(.stopped) header,section.battle.rush:not(.stopped) .status{position:absolute;top:var(--top);z-index:3;pointer-events:none;background:#0a1828df;border:1px solid #dcb271aa;min-height:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px #0005;border-radius:10px}
+section.battle.rush:not(.stopped) header{right:50px;width:auto;padding:3px 7px}
+section.battle.rush:not(.stopped) header span{font-size:12px;white-space:nowrap;letter-spacing:0}
+section.battle.rush:not(.stopped) .status{left:6px;gap:7px;padding:3px 7px;font-size:11px}
+section.battle.rush:not(.stopped) .status em{display:none}
+section.battle.rush:not(.stopped) nav{display:contents}
+section.battle.rush:not(.stopped) nav button{position:absolute;z-index:6;min-height:39px;border-radius:12px;padding:3px 6px;font-size:10px}
+section.battle.rush:not(.stopped) nav button:first-child{bottom:calc(var(--dock) + 9px);left:7px}
+section.battle.rush:not(.stopped) nav button:first-child:disabled{display:none}
+section.battle.rush:not(.stopped) nav button:nth-child(2){bottom:calc(var(--dock) + 9px);right:7px;max-width:70px}
+section.battle.rush:not(.stopped) nav button:nth-child(2):disabled{visibility:hidden}
+section.battle.rush:not(.stopped) nav button:nth-child(3){right:5px;top:var(--top);width:40px;font-size:0;background:#112235e8}
+section.battle.rush:not(.stopped) nav button:nth-child(3):after{content:"Ⅱ";font-size:19px;color:#ffe0a2}
+section.battle.rush:not(.stopped) .rack{position:absolute;inset:auto 0 0;margin:0;height:var(--dock);display:grid;grid-template-columns:.69fr repeat(4,minmax(0,1fr));gap:5px;align-items:center;padding:5px 7px calc(var(--safe) + 26px);background:linear-gradient(#3f5268f5,#1e3045 15%,#101927 97%);border-top:2px solid #dbb574;box-shadow:0 -4px 12px #080f2070;z-index:4}
+section.battle.rush:not(.stopped) .rack button{width:100%;height:var(--hand);min-height:0;padding:0;display:block;position:relative;overflow:visible;border-radius:10px;background:#101927}
+section.battle.rush:not(.stopped) .rack button canvas{width:100%;max-width:none;height:100%;display:block;object-fit:contain!important;object-position:center 20%;border-radius:8px}
+section.battle.rush:not(.stopped) .rack .card-label{position:absolute;bottom:0;left:0;right:0;line-height:15px;background:#0a101ecc;color:#fff4d6;font-size:10px;border-radius:0 0 7px 7px;padding:0 2px}
+section.battle.rush:not(.stopped) .rack .cost{top:-5px;left:-4px;min-width:23px;height:23px;display:grid;place-items:center;line-height:1;font-size:13px;border:1px solid #fff0ff}
+section.battle.rush:not(.stopped) .rack button:last-child{order:-1;height:calc(var(--hand)*.62);margin-top:14px;opacity:.92;border:1px solid #8593a3}
+section.battle.rush:not(.stopped) .rack button:last-child small{position:absolute;bottom:calc(100% + 5px);left:0;width:100%;font-size:10px;color:#fff1ce}
+section.battle.rush:not(.stopped) .rack button:last-child .card-label{font-size:0;background:none}
+section.battle.rush:not(.stopped) .rack button:last-child .cost{top:auto;bottom:-6px;left:calc(50% - 10px);min-width:19px;height:19px;font-size:11px}
+section.battle.rush:not(.stopped) .row{position:absolute;z-index:5;left:7px;right:7px;bottom:var(--safe);height:22px;display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;pointer-events:none}
+section.battle.rush:not(.stopped) .row small{display:none}
+section.battle.rush:not(.stopped) .meter{height:13px;flex:1}
+section.battle.rush:not(.stopped) .info{position:absolute;bottom:calc(var(--dock) + 6px);left:20%;width:60%;height:auto;max-height:42px;font-size:11px;text-align:center;background:#101b2de8;border-radius:8px;pointer-events:none;white-space:normal;z-index:3}
+section.battle.rush:not(.stopped) .info.idle-hint{display:none}
+@media(max-width:365px){section.battle.rush:not(.stopped) header span,section.battle.rush:not(.stopped) .status{font-size:9px}}
  `;root.append(polish)
  host.lang=languages[lang];document.body.append(host)
  try{if(typeof dlg!=='undefined'&&dlg.open)dlg.close()}catch{}
@@ -213,7 +244,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=-.48+(mode==='walkPose'?Math.sin(t*1.12)*.64:Math.sin(t*.65)*.20)
    actor.choreo=BattleMotion.pose(style.weapon,p,style.release);actor.strike=actor.choreo.force;actor.actie=mode==='walkPose'?'lopen':mode==='attackPose'?'aanval':'rust'
    q.save();q.translate(240,198)
-   if(c.type==='troop')BattleRig.render(q,id,154,0,actor)
+   if(c.type==='troop')PaintedArmy.draw(q,id,209,0,actor)
    else if(c.type==='building'){ArenaStructure.draw(q,id,region,0,166);RealmFX.mount(q,id,t,p,-.3,style.color)}
    else{TacticsArt.card(q,c,-65,-100,130,130,0)}
    q.restore()
@@ -603,7 +634,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }
   if(c.type==='building'&&game.free){ArenaStructure.draw(q,c.id,game.region,side,size);q.restore();return}
   if(BattleRig.styles[c.id]){
-   BattleRig.draw(q,c.id,size,side,actor);q.restore();return
+   if(!PaintedArmy.draw(q,c.id,size,side,actor||{}))BattleRig.draw(q,c.id,size,side,actor);q.restore();return
   }
   if(c.type==='building'&&!actor&&Live.keys[c.id]){
    if(!portraits.has(c.id))portraits.set(c.id,Live.figure(c.id,0,0,size))
@@ -1076,7 +1107,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   function chooseCell(cv,e){
   if((game.rush&&(paused||replaying))||game.state!=='playing'||game.submitted[game.side]||busy)return
   const r=cv.getBoundingClientRect(),scale=Math.min(r.width/560,r.height/880),ox=(r.width-560*scale)/2,oy=(r.height-880*scale)/2
-  const xx=(e.clientX-r.left-ox)/scale,yy=(e.clientY-r.top-oy)/scale
+  const xx=game.rush?(e.clientX-r.left)*560/r.width:(e.clientX-r.left-ox)/scale,yy=game.rush?(e.clientY-r.top)*880/r.height:(e.clientY-r.top-oy)/scale
   if(xx<0||xx>=560||yy<0||yy>=880)return
   const {x:px,y:py}=arenaPoint(xx,yy)
   buffered=null
@@ -1140,7 +1171,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   const starting=!drag.active;drag.active=true;selected=drag.id;targetMode='';if(starting&&game.rush){msg='';selectInPlace()}
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
-  const x=(e.clientX-r.left-r.width/2)/k+280,y=(e.clientY-r.top-r.height/2)/k+440
+  const x=game.rush?(e.clientX-r.left)*560/r.width:(e.clientX-r.left-r.width/2)/k+280,y=game.rush?(e.clientY-r.top)*880/r.height:(e.clientY-r.top-r.height/2)/k+440
   drag.preview={x,y};if(reduced())drawBoard(cv)
  })
  host.addEventListener('pointerup',e=>{
@@ -1149,7 +1180,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   const d=drag;drag=null;if(!d.active)return;suppressClick=true;setTimeout(()=>{suppressClick=false},350)
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
-  if(Math.abs(e.clientX-r.left-r.width/2)>=280*k||Math.abs(e.clientY-r.top-r.height/2)>=440*k){selected=game.rush&&e.clientY>=r.bottom?d.id:0;paint();return}
+  if(game.rush?(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom):(Math.abs(e.clientX-r.left-r.width/2)>=280*k||Math.abs(e.clientY-r.top-r.height/2)>=440*k)){selected=game.rush&&e.clientY>=r.bottom?d.id:0;paint();return}
   selected=d.id;chooseCell(cv,e)
  })
  host.addEventListener('pointercancel',()=>{const active=drag?.active;drag=null;if(active){selected=0;paint()}})
@@ -1182,7 +1213,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(paused||replaying)for(const b of nav.children)b.disabled=true
    else{nav.firstElementChild.disabled=!selected&&!targetMode&&!msg;nav.children[1].disabled=p.heroUsed||!game.units.some(u=>u.side===game.side&&C[u.id]?.hero)}
    if(!msg&&!selected){info.textContent=tr(replaying?'replayRush':'dragHint');info.classList.add('idle-hint')}
-   if(!paused)btn('pauseGame',pauseRush,nav)
+   if(!paused)btn('pauseGame',pauseRush,nav).setAttribute('aria-label',tr('pauseGame'))
    if(paused){const cover=el('div','',board);cover.className='rest';btn('resumeGame',pauseRush,cover,'gold')}
    return
   }

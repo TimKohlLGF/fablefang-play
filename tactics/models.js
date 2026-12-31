@@ -517,58 +517,60 @@ const BattleStyle=(()=>{
  return rows.map(([weapon,stride,reach,lift,release,color])=>({weapon,stride,reach,lift,release,color:'#'+color}))
 })()
 
+// Original painted cutouts shared by the hand, inspector, and both armies.
+const PaintedArmy=(()=>{
+ const cache=new Map()
+ function get(id){
+  if(cache.has(id))return cache.get(id)
+  const c=Tactics.roster[id],cv=document.createElement('canvas');cv.width=cv.height=224
+  const q=cv.getContext('2d')
+  if(!TacticsArt.sprite(q,c,0,0,224,224,0))return null
+  cache.set(id,cv);return cv
+ }
+ function draw(q,id,size,enemy,a={}){
+  const img=get(id);if(!img)return false
+  const t=a.tijd||0,step=a.stride||0,walk=a.walk||0,hit=a.strike||0
+  const air=Tactics.roster[id].air,dir=Math.sin(a.yaw||0)
+  if(Math.abs(dir)>.26)a.look=dir<0?-1:1
+  const facing=a.look||(enemy?-1:1),r=size*.5
+  const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
+  const h=size*.29-lift-(a.choreo?.air||0)*6
+  q.save()
+  q.translate(facing*(hit*4-(a.reeling||0)*4),h)
+  q.scale(facing,1)
+  q.rotate(.036*walk*Math.sin(step)+hit*.14-(a.reeling||0)*.10)
+  if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
+  q.imageSmoothingQuality='high'
+  q.shadowColor='#080c18ad';q.shadowBlur=4;q.shadowOffsetY=3
+  q.drawImage(img,-r,-size,size,size)
+  q.restore()
+  a.muzzle={x:facing*size*.24,y:h-size*.54}
+  return true
+ }
+ return {get,draw}
+})()
 const BattlePortrait=(()=>{
  const portraits=new Map()
- function paint(cv,c){
-  const q=cv.getContext('2d'),hue=BattleStyle[c.id].color
-  const w=cv.width,h=cv.height
-  q.clearRect(0,0,w,h)
-  const light=q.createRadialGradient(w*.50,h*.38,w*.06,w*.50,h*.50,w*.79)
-  light.addColorStop(0,hue+'b8');light.addColorStop(.5,hue+'45');light.addColorStop(1,'#101827')
-  q.fillStyle='#111828';q.fillRect(0,0,w,h);q.fillStyle=light;q.fillRect(0,0,w,h)
-  q.save()
-  // Photograph the exact combat mesh, including its weapon, in a consistent pose.
-  // Frame its visible pixels so ears, horns and wings fit on the same card.
-  const plate=document.createElement('canvas');plate.width=plate.height=320
-  const ctx=plate.getContext('2d',{willReadFrequently:true})
-  ctx.translate(160,194)
-  function expose(cpu){
-   ctx.clearRect(-160,-194,320,320)
-   BattleRig.render(ctx,c.id,124,0,{tijd:.4,yaw:-.32,strike:.07,alive:true},cpu)
-   const pixels=ctx.getImageData(0,0,320,320).data
-   let x0=320,y0=320,x1=0,y1=0
-   for(let y=0;y<320;y++)for(let x=0;x<320;x++)if(pixels[(y*320+x)*4+3]>64){
-    x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1)
-   }
-   if(x1<=x0||y1<=y0)return false
-   const sw=x1-x0+1,sh=y1-y0+1,k=Math.min(w*.96/sw,h*.92/sh)
-   q.imageSmoothingQuality='high'
-   q.shadowColor='#080c22bc';q.shadowBlur=6;q.shadowOffsetY=4
-   q.drawImage(plate,x0,y0,sw,sh,(w-sw*k)/2,(h-sh*k)/2,sw*k,sh*k)
-   return true
-  }
-  if(!expose(false))expose(true)
-  q.restore()
-  // Subtle bevel and ground vignette keep the image legible in a small hand.
-  const bevel=q.createLinearGradient(0,0,w,h);bevel.addColorStop(0,'#fff6c1ab');bevel.addColorStop(.38,hue+'60');bevel.addColorStop(1,'#111a2b')
-  q.strokeStyle=bevel;q.lineWidth=w*.018;q.strokeRect(1,1,w-2,h-2)
-  const fade=q.createLinearGradient(0,h*.72,0,h);fade.addColorStop(0,'transparent');fade.addColorStop(1,'#1118276a');q.fillStyle=fade;q.fillRect(0,h*.72,w,h*.28)
-  if(cv.dataset)cv.dataset.rig=String(c.id)
- }
  return id=>{
   if(portraits.has(id))return portraits.get(id)
-  const c=Tactics.roster[id],cv=document.createElement('canvas');cv.width=cv.height=128
-  if(!c||!BattleRig.styles[c.id])return cv
-  paint(cv,c);portraits.set(c.id,cv)
-  return cv
+  const cv=document.createElement('canvas');cv.width=cv.height=128
+  const q=cv.getContext('2d'),img=PaintedArmy.get(id)
+  if(!img)return cv
+  const hue=BattleStyle[id].color
+  const light=q.createRadialGradient(65,49,5,64,62,88)
+  light.addColorStop(0,hue);light.addColorStop(.55,hue+'77');light.addColorStop(1,'#0c101b')
+  q.fillStyle='#132237';q.fillRect(0,0,128,128);q.fillStyle=light;q.fillRect(0,0,128,128)
+  q.imageSmoothingQuality='high';q.shadowColor='#060a14cc';q.shadowOffsetY=4;q.shadowBlur=6
+  q.drawImage(img,2,1,124,124)
+  portraits.set(id,cv);return cv
  }
 })()
 if(typeof window!=='undefined'){
- window.ffRushFace=(canvas,id)=>canvas.getContext('2d').drawImage(BattlePortrait(id),0,0)
+ window.ffRushFace=(canvas,id)=>TacticsArt.ready.then(()=>canvas.getContext('2d').drawImage(BattlePortrait(id),0,0)).catch(()=>{})
  const images=new Map()
  window.ffSharedPortrait=label=>{
   const c=Tactics.roster.find(c=>c&&BattleRig.styles[c.id]&&c.names[0]===label)
-  if(!c)return
+  if(!c||!PaintedArmy.get(c.id))return
   if(!images.has(label)){
    const canvas=BattlePortrait(c.id)
    canvas.src=canvas.toDataURL();images.set(label,canvas)
