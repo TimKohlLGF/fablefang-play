@@ -132,7 +132,7 @@ const AetherRift=(()=>{
   const [deep,stone,trim,magic,light,metal]=palettes[region]||palettes[0];
   for(const [enemy,yy] of [[true,1],[false,-1]]){
    const team=enemy?'#d67453':'#66c9df',y0=enemy?40:840;
-   for(const [x,y,r] of [[280,y0,47],[120,y0+160*yy,34],[440,y0+160*yy,34]]){
+   for(const [x,y,r] of [[280,enemy?71:812,63],[120,y0+160*yy,49],[440,y0+160*yy,49]]){
     q.save();q.translate(x,y+13);q.scale(1,.52);glow(q,2,9,r*1.35,'#08171b63');
     const outer=Array.from({length:10},(_,i)=>[Math.cos((i+.5)*TAU/10)*r,Math.sin((i+.5)*TAU/10)*r]);
     polygon(q,outer,gradient(q,-r,-r,r,r,[[0,trim+'a8'],[.33,stone+'d6'],[1,deep+'d8']]),deep+'b1',1.8);
@@ -149,6 +149,16 @@ const AetherRift=(()=>{
  }
  function crossings(q,region){const p=palettes[region]||palettes[0];bridge(q,120,p);bridge(q,440,p)}
  function current(q,region,t,motion=true,quality=2){
+  const hue=(palettes[region]||palettes[0])[3]
+  q.save();q.globalCompositeOperation='screen'
+  for(const x of [37,211,349,523]){
+   q.save();q.translate(x,440);q.scale(1,.46)
+   glow(q,0,0,80,hue+'cb');q.restore()
+  }
+  for(const x of [86,154,406,474])for(const y of [394,486]){
+   glow(q,x,y,23,hue+'ac');ellipse(q,x,y,2,3,'#fff6cb')
+  }
+  q.restore()
   if(!motion)return;const p=palettes[region]||palettes[0],magic=p[3],light=p[4];q.save();q.beginPath();for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,413,w,55);q.clip();
   // Drifting energy streaks and motes in the abyss, never across walkways.
   const count=[9,16,24][quality]??24;
@@ -216,3 +226,4 @@ const AetherRift=(()=>{
  }
  return {banks,crossings,current,court,draw}
 })()
+

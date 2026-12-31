@@ -535,6 +535,9 @@ const PaintedArmy=(()=>{
   const facing=a.look||(enemy?-1:1),r=size*.5
   const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
   const h=size*.29-lift-(a.choreo?.air||0)*6
+  const angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
+  const mesh=RushRelief.view(img,id,angle,facing)
+  RushRelief.cast(q,img,-r,h-size,size,size,size*.29)
   q.save()
   q.translate(facing*(hit*4-(a.reeling||0)*4),h)
   q.scale(facing,1)
@@ -542,7 +545,7 @@ const PaintedArmy=(()=>{
   if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
   q.imageSmoothingQuality='high'
   q.shadowColor='#080c18ad';q.shadowBlur=4;q.shadowOffsetY=3
-  q.drawImage(img,-r,-size,size,size)
+  q.drawImage(mesh,-r,-size,size,size)
   q.restore()
   a.muzzle={x:facing*size*.24,y:h-size*.54}
   return true
@@ -578,3 +581,66 @@ if(typeof window!=='undefined'){
   return images.get(label)
  }
 }
+
+// A front-facing bas-relief for each painted fighter. Orthographic yaw
+// preserves scanlines, so even devices without WebGL can light the mesh.
+const RushRelief=(()=>{
+ const N=160,frames=new Map(),fields=new WeakMap()
+ function surface(img){
+  if(fields.has(img))return fields.get(img)
+  const cv=document.createElement('canvas');cv.width=cv.height=N
+  const q=cv.getContext('2d',{willReadFrequently:true});q.drawImage(img,0,0,N,N)
+  const pixels=q.getImageData(0,0,N,N).data,z=new Float32Array(N*N)
+  // Two chamfer sweeps measure distance to the nearest silhouette edge.
+  for(let i=N+1;i<z.length-N-1;i++)if(i%N&&i%N<N-1&&pixels[i*4+3]>54)
+   z[i]=Math.min(z[i-1]+1,z[i-N]+1,z[i-N-1]+1.414,z[i-N+1]+1.414)
+  for(let i=z.length-N-2;i>N;i--)z[i]=Math.min(z[i],z[i+1]+1,z[i+N]+1,z[i+N+1]+1.414,z[i+N-1]+1.414)
+  for(let i=0;i<z.length;i++){
+   const k=i*4
+   z[i]=19*(1-Math.exp(-z[i]/15))*(.86+(pixels[k]+pixels[k+1]*2+pixels[k+2])*.00032)
+  }
+  const field={z,pixels};fields.set(img,field);return field
+ }
+ function view(img,id,angle,sign){
+  const key=id+':'+angle+':'+sign
+  if(frames.has(key))return frames.get(key)
+  const {pixels:p,z}=surface(img),cv=document.createElement('canvas')
+  cv.width=cv.height=N
+  const q=cv.getContext('2d'),out=q.createImageData(N,N),d=out.data
+  const sn=Math.sin(angle*.105),cs=Math.cos(angle*.105)
+  for(let y=1;y<N-1;y++){
+   let prev=0
+   for(let x=1;x<N-1;x++){
+    const i=y*N+x,k=i*4,X=(x-80)*cs+80+sn*z[i],last=prev;prev=X
+    if(!p[k+3])continue
+    let a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48
+    const l=1/Math.sqrt(1+a*a+b*b),nx=(a*cs+sn)*l*sign,ny=b*l,nz=(cs-a*sn)*l
+    const keyLight=Math.max(0,.66*nz-.57*nx-.5*ny)
+    const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),36)*(.045*p[k]+3)
+    const edge=Math.max(0,1-nz)**2*125
+    const gain=.69+.52*keyLight+.06*(1-y/N)
+    for(let u=Math.max(0,Math.round(last));u<Math.min(N,Math.round(X));u++){
+     const j=(y*N+u)*4
+     d[j]=p[k]*(gain+.03)+glint+edge*.49
+     d[j+1]=p[k+1]*gain+glint+edge*.81
+     d[j+2]=p[k+2]*(gain-.03)+glint+edge+7
+     d[j+3]=p[k+3]
+    }
+   }
+  }
+  q.putImageData(out,0,0)
+  if(frames.size>=112)frames.delete(frames.keys().next().value)
+  frames.set(key,cv);return cv
+ }
+ const masks=new WeakMap()
+ function cast(q,img,x,y,w,h,foot){
+  let m=masks.get(img)
+  if(!m){
+   m=document.createElement('canvas');m.width=img.width;m.height=img.height
+   const c=m.getContext('2d');c.drawImage(img,0,0);c.globalCompositeOperation='source-in';c.fillStyle='#10142e';c.fillRect(0,0,m.width,m.height);masks.set(img,m)
+  }
+  q.save();q.translate(0,foot);q.transform(1,0,-.52,-.32,0,0);q.globalAlpha*=.33
+  q.drawImage(m,x,y-foot,w,h);q.restore()
+ }
+ return {view,cast}
+})()

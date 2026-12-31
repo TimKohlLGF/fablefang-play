@@ -3,7 +3,7 @@
 const ArenaFort=(()=>{
  const cache=new Map()
  const palettes=[
-  [0x838a7e,0xc0ad8e,0x414c48,0xb98942,0x70834b],
+  [0x9295a2,0xffe6bd,0x32304a,0xe29b31,0x70834b],
   [0x7d9bb5,0xd9eff1,0x4b617c,0xaed8fc,0x6da6c1],
   [0xa76e59,0xffcb98,0x593b3b,0xf5a041,0xc45c31],
   [0x829c8c,0xd4eabf,0x3e555c,0x78d5a5,0x599b85],
@@ -11,9 +11,9 @@ const ArenaFort=(()=>{
   [0x8271a7,0xded1f5,0x4f4167,0xd2a5f8,0x9068c7]
  ]
  function render(q,id,region,enemy,size){
-  const [stone,rim,deep,gold,gem]=palettes[region],team=enemy?0x9a4433:0x315e80,bright=enemy?0xf9a66e:0x85e5ee
+  const [stone,rim,deep,gold,gem]=palettes[region],team=enemy?0xc63625:0x145cb2,bright=enemy?0xf9a66e:0x85e5ee
   const faces=[],rad=Math.PI/4
-  const project=(x,h,z)=>[x,z*.49-h*.872,z*.872+h*.49,x,h,z]
+  const project=(x,h,z)=>[x*.988-z*.154,(z*.988+x*.154)*.52-h*.854,(z*.988+x*.154)*.854+h*.52,x,h,z]
   function face(p,col){
    const [a,b,c]=p,x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],u=c[0]-a[0],v=c[1]-a[1],w=c[2]-a[2]
    const n=[y*w-z*v,z*u-x*w,x*v-y*u],mag=Math.hypot(...n)||1
@@ -197,7 +197,24 @@ const ArenaFort=(()=>{
    cache.set(key,cv)
    if(cache.size>42)cache.delete(cache.keys().next().value)
   }
-  q.drawImage(cache.get(key),-108,-105)
+  const tower=cache.get(key)
+  q.save()
+  const r=size*(id===0?.55:.45)
+  q.translate(0,size*.29);q.scale(1,.49)
+  for(const [dy,width,color] of [[11,1.04,'#1b2432'],[6,1.02,'#59493e'],[2,1,'#e6bb76'],[0,.96,'#39394a']]){
+   q.beginPath()
+   for(let j=0;j<12;j++){
+    const a=(j+.5)*Math.PI/6
+    q.lineTo(Math.cos(a)*r*width,dy+Math.sin(a)*r*width)
+   }
+   q.closePath();q.fillStyle=color;q.fill()
+  }
+  q.lineWidth=3;q.strokeStyle=enemy?'#f57249':'#51ceff'
+  q.beginPath();q.arc(0,0,r*.86,0,Math.PI*2);q.stroke()
+  q.restore()
+  RushRelief.cast(q,tower,-108,-105,216,216,size*.29)
+  q.drawImage(tower,-108,-105)
  }
  return {draw,render}
 })()
+

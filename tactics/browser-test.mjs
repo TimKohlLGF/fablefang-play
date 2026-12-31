@@ -347,7 +347,7 @@ try{
  await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
  await page.waitForFunction(()=>typeof window.ffTacticsMenu==='function',{timeout:20000})
  const home=page.locator('#home')
- await home.getByText('River Rush',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#loading').hidden);assert.equal(await page.locator('#ffLogoIntro').count(),0);assert(!await page.getByText('Level 0',{exact:true}).isVisible());await page.waitForFunction(()=>[...document.querySelectorAll('#home canvas')].filter(c=>c.width===128&&c.getContext('2d')?.getImageData(64,64,1,1).data[3]>0).length>=5,{},{timeout:8000});await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
+ await home.getByText('River Rush',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#loading').hidden);assert.equal(await page.locator('#ffLogoIntro').count(),0);assert(!await page.getByText('Level 0',{exact:true}).isVisible());await page.waitForFunction(()=>[...document.querySelector('#home').shadowRoot.querySelectorAll('canvas')].filter(c=>c.width===128&&c.getContext('2d')?.getImageData(64,64,1,1).data[3]>0).length>=5,{},{timeout:8000});await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
  await home.getByText('River Rush',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click();await page.locator('.rush .board canvas').waitFor()
   await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
   await home.getByText('Helden',{exact:true}).click()

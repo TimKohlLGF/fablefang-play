@@ -90,6 +90,13 @@ section.battle.rush:not(.stopped) .rack button:last-child .cost{top:auto;bottom:
 section.battle.rush:not(.stopped) .row{position:absolute;z-index:5;left:7px;right:7px;bottom:var(--safe);height:22px;display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;pointer-events:none}
 section.battle.rush:not(.stopped) .row small{display:none}
 section.battle.rush:not(.stopped) .meter{height:13px;flex:1}
+section.battle.rush:not(.stopped) .rack{background:linear-gradient(#f4d18e 0,#65432e 3px,#34283a 7px,#152139 24%,#090f20 96%);box-shadow:0 -5px 16px #120e1c8c,inset 0 7px 10px #100f21}
+section.battle.rush:not(.stopped) .rack button:not(:last-child){border:2px solid #d5ab73;box-shadow:0 3px 0 #673e27,0 5px 5px #03040d,inset 0 1px 3px #fff5bf;transition:transform .13s ease-out}
+section.battle.rush:not(.stopped) .rack button:enabled:after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:8px;box-shadow:inset 0 2px 2px #fff9db99,inset 0 -3px 6px #130a14a1;background:linear-gradient(127deg,#fff8e536,transparent 28%,transparent 73%,#f9d6891c)}
+section.battle.rush:not(.stopped) .rack button:disabled:not(:last-child){border-color:#77778a}
+section.battle.rush:not(.stopped) .rack button[aria-pressed=true]{border-color:#fff8bb;box-shadow:0 0 12px #ffc352,0 3px 0 #b77630;transform:translateY(-7px)}
+section.battle.rush:not(.stopped) .rack .cost{background:radial-gradient(circle at 34% 22%,#fff5ff,#cd68ff 21%,#8214bb 58%,#410268 83%);box-shadow:0 2px 2px #170e28;text-shadow:0 1px 3px #220129;color:white}
+section.battle.rush:not(.stopped) .meter{border:1px solid #deb5fb;box-shadow:0 2px 2px #000,inset 0 2px 4px #0008}
 section.battle.rush:not(.stopped) .info{position:absolute;bottom:calc(var(--dock) + 6px);left:20%;width:60%;height:auto;max-height:42px;font-size:11px;text-align:center;background:#101b2de8;border-radius:8px;pointer-events:none;white-space:normal;z-index:3}
 section.battle.rush:not(.stopped) .info.idle-hint{display:none}
 @media(max-width:365px){section.battle.rush:not(.stopped) header span,section.battle.rush:not(.stopped) .status{font-size:9px}}
@@ -598,6 +605,10 @@ section.battle.rush:not(.stopped) .info.idle-hint{display:none}
   }
   for(const x of [120,440]){const stone=game.region===1||game.region===2||game.region===5;q.save();q.shadowBlur=10;q.shadowColor='#081813ac';q.shadowOffsetY=3;if(!TacticsArt.bridge(q,stone,x-44,375,88,130)){q.fillStyle='#926c45';q.fillRect(x-33,388,66,104);for(let y=393;y<488;y+=11){q.fillStyle='#d5b17c';q.fillRect(x-29,y,58,7)}}q.restore()}
   }else{
+   if(!riverOnly){
+    const grade=q.createLinearGradient(0,0,500,750);grade.addColorStop(0,"#ffbe582b");grade.addColorStop(.5,"#fafecc03");grade.addColorStop(1,"#12295547");q.fillStyle=grade;q.fillRect(0,0,560,880)
+    for(const edge of [0,560]){const shade=q.createLinearGradient(edge,0,edge?431:129,0);shade.addColorStop(0,"#07182c8c");shade.addColorStop(1,"#16232300");q.fillStyle=shade;q.fillRect(edge?431:0,0,129,880)}
+   }
    if(!riverOnly)AetherRift.court(q,game.region);AetherRift.banks(q,game.region);AetherRift.crossings(q,game.region)
   }
   if(!game.free)RealmFX.paint(q,game.region)
