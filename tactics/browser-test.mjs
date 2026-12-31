@@ -155,6 +155,9 @@ try{
  assert(freeQA?.free&&freeQA.placed&&!freeQA.result&&!Number.isInteger(freeQA.card.x)&&!Number.isInteger(freeQA.card.y),JSON.stringify(freeQA))
  await page.waitForTimeout(300);await page.screenshot({path:'tactics-hero-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
+ const ability=page.getByRole('button',{name:'Hero power',exact:true})
+ await ability.click()
+ assert(await ability.isDisabled(),'Single press activates the hero power')
  const profiles=await page.evaluate(()=>Tactics.roster.slice(1).map(c=>JSON.stringify(BattleStyle[c.id])))
  assert.equal(new Set(profiles).size,67)
  const rigs=await page.evaluate(()=>{
@@ -286,9 +289,6 @@ try{
  assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7);assert.equal(motionQA.powers,6)
  console.log('Distinct motion and projectile families',motionQA)
 
- const ability=page.getByRole('button',{name:'Hero power',exact:true})
- await ability.click()
- assert(await ability.isDisabled(),'Single press activates the hero power')
  // Run the deployed hero match to completion, then replay its inputs.
  const fastForward=()=>page.evaluate(()=>{
   const t=performance.now.bind(performance)

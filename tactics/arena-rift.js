@@ -212,7 +212,30 @@ const AetherRift=(()=>{
   q.restore()
  }
  function current(q,region,t,motion=true,quality=2){
-  if(!motion)return;const p=palettes[region]||palettes[0],magic=p[3],light=p[4];q.save();q.beginPath();for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,413,w,55);q.clip();
+  if(!motion)return
+  // Woven team pennants above the outer parapets. Each strip shares its
+  // edge with the next, with a delayed wave towards the free end.
+  for(const s of [-1,1])for(const x of [38,522]){
+   const y=s===-1?201:686,team=s===-1?'#bd2928':'#1466b5'
+   q.save();q.translate(x,y)
+   q.fillStyle='#06132560';q.fillRect(-12,1,29,55)
+   const edge=i=>{
+    const f=i/12,phase=i*.42+(motion?t*2.7:0)+x
+    return [i*2.5-15,Math.sin(phase)*1.6,43+Math.sin(phase)*3+11*(1-Math.abs(2*f-1))]
+   }
+   for(let i=0;i<12;i++){
+    const [l,h,a]=edge(i),[r,k,b]=edge(i+1)
+    polygon(q,[[l,h],[r,k],[r,b],[l,a]],i===0||i===11?'#f8cb73':team,team,.4)
+    polygon(q,[[l,h],[r,k],[r,b],[l,a]],'rgba(8,12,31,'+(.22+.21*Math.sin(i*.42+(motion?t*2.7:0)+x))+')')
+    polygon(q,[[l,a-3],[r,b-3],[r,b],[l,a]],'#eec171')
+   }
+   polygon(q,[[0,9],[8,22],[0,34],[-8,22]],'#ffda83','#412325',1)
+   polygon(q,[[0,14],[4,22],[0,29],[-4,22]],team)
+   q.fillStyle='#472b1e';q.fillRect(-20,-5,40,7)
+   q.fillStyle='#fed47f';q.fillRect(-20,-5,40,3)
+   q.restore()
+  }
+  const p=palettes[region]||palettes[0],magic=p[3],light=p[4];q.save();q.beginPath();for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,413,w,55);q.clip();
   // Drifting energy streaks and motes in the abyss, never across walkways.
   const count=[9,16,24][quality]??24;
   for(let i=0;i<count;i++){

@@ -544,7 +544,9 @@ const PaintedArmy=(()=>{
   q.rotate(.036*walk*Math.sin(step)+hit*.14-(a.reeling||0)*.10)
   if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
   q.imageSmoothingQuality='high'
-  q.shadowColor='#080c18ad';q.shadowBlur=4;q.shadowOffsetY=3
+  // Backlit contour follows the actual silhouette even in a melee.
+  q.shadowColor=enemy?'#ff602b':'#38d8ff';q.shadowBlur=5;q.shadowOffsetY=-1.4
+  q.shadowOffsetX=enemy?1.6:-1.6
   q.drawImage(mesh,-r,-size,size,size)
   q.restore()
   a.muzzle={x:facing*size*.24,y:h-size*.54}

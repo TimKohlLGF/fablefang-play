@@ -33,12 +33,12 @@ const BattleVisibility=(()=>{
  function place(x,y,size,placed,uid){
   // Separate overlapping silhouettes without changing world coordinates.
   const shift=uid%2?1:-1,points=[[0,0],[shift*18,0],[-shift*18,0],[shift*32,0],[-shift*32,0],[0,-19],[0,19],[shift*24,-16],[-shift*24,-16],[shift*24,16],[-shift*24,16],[shift*36,-25],[-shift*36,-25],[shift*36,25],[-shift*36,25]]
-  for(const radius of [54,78,101])for(let i=0;i<12;i++){const a=i*Math.PI/6;points.push([shift*radius*Math.cos(a),radius*.86*Math.sin(a)])}
-  const r=Math.min(41,size*.38);let best=null
+  for(const radius of [54,78,101,119])for(let i=0;i<12;i++){const a=i*Math.PI/6;points.push([shift*radius*Math.cos(a),radius*.86*Math.sin(a)])}
+  const r=Math.min(48,size*.46);let best=null
   for(const [dx,dy] of points){
    const p={x:clamp(x+dx,Math.max(30,size*.43),560-Math.max(30,size*.43)),y:clamp(y+dy,49+size*.77,811-size*.35),r,uid}
    let overlap=0
-   for(const a of placed){const dist=Math.hypot(a.x-p.x,1.01*(a.y-p.y));overlap+=Math.max(0,r+a.r-dist)**2}
+   for(const a of placed){const dist=Math.hypot(a.x-p.x,0.80*(a.y-p.y));overlap+=Math.max(0,r+a.r-dist)**2}
    const cost=overlap*5+Math.hypot(p.x-x,p.y-y)*1.12
    if(!best||cost<best.cost)best={...p,cost}
    if(cost===0)break
