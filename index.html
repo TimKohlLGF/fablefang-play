@@ -6517,7 +6517,7 @@ window.showLevelTransition = showLevelTransition;
 var _origReset = typeof reset==="function" ? reset : null;
 if(_origReset){
   window.reset = function(){
-    if(clanRun||drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level " + ((typeof stage!=="undefined"?stage:0)+1);
+    if(typeof stage!=="number"||stage<0||!fight||clanRun||drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level " + ((typeof stage!=="undefined"?stage:0)+1);
     try{ if(typeof stages!=="undefined" && stages[stage]) title = stages[stage]; }catch(e){}
     showLevelTransition(title, "Bereid je voor…");
     ffSfx.levelUp();
@@ -6760,7 +6760,7 @@ function sawIntro(){
   } catch(e) {}
   return false;
 }
-if (!sawIntro()) setTimeout(premiumIntro, 200);
+// River Rush opens directly on the landing screen.
 
 /* ---- Haptic feedback ---- */
 function haptic(type){
@@ -8609,10 +8609,11 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
    squad.style.cssText='display:flex;justify-content:center;gap:6px;max-width:100%'
    for(const id of [1,2,6,9,18]){
     const face=el(squad,'canvas');face.width=face.height=128
-    face.style.cssText='width:16%;height:auto;aspect-ratio:1;border:1px solid #efc786;border-radius:14px;box-shadow:0 3px 8px #08162688'
+    face.style.cssText='visibility:hidden;width:16%;height:auto;aspect-ratio:1;border:1px solid #efc786;border-radius:14px;box-shadow:0 3px 8px #08162688'
     face.setAttribute('aria-hidden','true')
-    if(window.ffRushFace)window.ffRushFace(face,id)
-    else window.addEventListener('DOMContentLoaded',()=>window.ffRushFace?.(face,id),{once:true})
+    const paint=()=>window.ffRushFace?.(face,id)?.then(()=>{face.style.visibility='visible'})
+    if(window.ffRushFace)paint()
+    else window.addEventListener('DOMContentLoaded',paint,{once:true})
    }
    button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · vrij plaatsen')
    const nav=el(main,'nav')
@@ -11112,9 +11113,24 @@ const TacticsArt=(()=>{
  const deluxe=(q,n,x,y,w,h)=>n===0&&images[9]?.complete&&images[9].naturalWidth?(q.drawImage(images[9],x,y,w,h),true):premium(q,n,x,y,w,h);
  function sprite(q,c,x,y,w,h,side){
   if(c.id===0)return c.king?crop(q,6,15,4,4,x,y,w,h):crop(q,7,side,2,2,x+w*.14,y,w*.72,h,.16,.012);
-  if(c.id>=1&&c.id<=40)return crop(q,c.id<=20?4:5,(c.id-1)%20,5,4,x,y,w,h);
+  if(c.id>=31&&c.id<=40){
+   const img=images[5],col=(c.id-31)%5,cut=[328,330,322,324,327][col]
+   if(!img?.naturalWidth)return false
+   const dy=img.naturalHeight/440,cw=img.naturalWidth/5
+   const top=c.id<36?220:cut,end=c.id<36?cut:440
+   q.drawImage(img,col*cw+2,top*dy,cw-4,(end-top)*dy,x,y,w,h)
+   return true
+  }
+  if(c.id>=1&&c.id<=30)return crop(q,c.id<=20?4:5,(c.id-1)%20,5,4,x,y,w,h);
   if(c.id>=41&&c.id<=52)return crop(q,6,c.id-41,4,4,x,y,w,h);
-  if(c.id>=65&&c.id<=67)return crop(q,6,c.id-53,4,4,x,y,w,h);
+  // The last three fighters start above the regular grid on the original sheet.
+  if(c.id>=65&&c.id<=67){
+   const img=images[6],col=c.id-65,top=[322,329,318][col]
+   if(!img?.naturalWidth)return false
+   const dy=img.naturalHeight/440,cw=img.naturalWidth/4
+   q.drawImage(img,col*cw+2,top*dy,cw-4,(439-top)*dy,x,y,w,h)
+   return true
+  }
   return false
  }
  const bridge=(q,stone,x,y,w,h)=>crop(q,7,stone?3:2,2,2,x,y,w,h,.235,.01);
@@ -11122,7 +11138,6 @@ const TacticsArt=(()=>{
 })();
 // The classic game and River Rush now use the same six original open-field illustrations.
 window.ffClassicTerrain=(q,n,x,y,w,h)=>TacticsArt.premium(q,n,x,y,w,h);
-
 
 // A single small offscreen WebGL renderer is shared between all miniature poses.
 // Materials are lit in camera space. The 2D renderer remains available on
@@ -11798,58 +11813,63 @@ const BattleStyle=(()=>{
  return rows.map(([weapon,stride,reach,lift,release,color])=>({weapon,stride,reach,lift,release,color:'#'+color}))
 })()
 
+// Original painted cutouts shared by the hand, inspector, and both armies.
+const PaintedArmy=(()=>{
+ const cache=new Map()
+ function get(id){
+  if(cache.has(id))return cache.get(id)
+  const c=Tactics.roster[id],cv=document.createElement('canvas');cv.width=cv.height=224
+  const q=cv.getContext('2d')
+  if(!TacticsArt.sprite(q,c,0,0,224,224,0))return null
+  cache.set(id,cv);return cv
+ }
+ function draw(q,id,size,enemy,a={}){
+  const img=get(id);if(!img)return false
+  const t=a.tijd||0,step=a.stride||0,walk=a.walk||0,hit=a.strike||0
+  const air=Tactics.roster[id].air,dir=Math.sin(a.yaw||0)
+  if(Math.abs(dir)>.26)a.look=dir<0?-1:1
+  const facing=a.look||(enemy?-1:1),r=size*.5
+  const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
+  const h=size*.29-lift-(a.choreo?.air||0)*6
+  const angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
+  const mesh=RushRelief.view(img,id,angle,facing)
+  RushRelief.cast(q,img,-r,h-size,size,size,size*.29)
+  q.save()
+  q.translate(facing*(hit*4-(a.reeling||0)*4),h)
+  q.scale(facing,1)
+  q.rotate(.036*walk*Math.sin(step)+hit*.14-(a.reeling||0)*.10)
+  if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
+  q.imageSmoothingQuality='high'
+  q.shadowColor='#080c18ad';q.shadowBlur=4;q.shadowOffsetY=3
+  q.drawImage(mesh,-r,-size,size,size)
+  q.restore()
+  a.muzzle={x:facing*size*.24,y:h-size*.54}
+  return true
+ }
+ return {get,draw}
+})()
 const BattlePortrait=(()=>{
  const portraits=new Map()
- function paint(cv,c){
-  const q=cv.getContext('2d'),hue=BattleStyle[c.id].color
-  const w=cv.width,h=cv.height
-  q.clearRect(0,0,w,h)
-  const light=q.createRadialGradient(w*.50,h*.38,w*.06,w*.50,h*.50,w*.79)
-  light.addColorStop(0,hue+'b8');light.addColorStop(.5,hue+'45');light.addColorStop(1,'#101827')
-  q.fillStyle='#111828';q.fillRect(0,0,w,h);q.fillStyle=light;q.fillRect(0,0,w,h)
-  q.save()
-  // Photograph the exact combat mesh, including its weapon, in a consistent pose.
-  // Frame its visible pixels so ears, horns and wings fit on the same card.
-  const plate=document.createElement('canvas');plate.width=plate.height=320
-  const ctx=plate.getContext('2d',{willReadFrequently:true})
-  ctx.translate(160,194)
-  function expose(cpu){
-   ctx.clearRect(-160,-194,320,320)
-   BattleRig.render(ctx,c.id,124,0,{tijd:.4,yaw:-.32,strike:.07,alive:true},cpu)
-   const pixels=ctx.getImageData(0,0,320,320).data
-   let x0=320,y0=320,x1=0,y1=0
-   for(let y=0;y<320;y++)for(let x=0;x<320;x++)if(pixels[(y*320+x)*4+3]>64){
-    x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1)
-   }
-   if(x1<=x0||y1<=y0)return false
-   const sw=x1-x0+1,sh=y1-y0+1,k=Math.min(w*.96/sw,h*.92/sh)
-   q.imageSmoothingQuality='high'
-   q.shadowColor='#080c22bc';q.shadowBlur=6;q.shadowOffsetY=4
-   q.drawImage(plate,x0,y0,sw,sh,(w-sw*k)/2,(h-sh*k)/2,sw*k,sh*k)
-   return true
-  }
-  if(!expose(false))expose(true)
-  q.restore()
-  // Subtle bevel and ground vignette keep the image legible in a small hand.
-  const bevel=q.createLinearGradient(0,0,w,h);bevel.addColorStop(0,'#fff6c1ab');bevel.addColorStop(.38,hue+'60');bevel.addColorStop(1,'#111a2b')
-  q.strokeStyle=bevel;q.lineWidth=w*.018;q.strokeRect(1,1,w-2,h-2)
-  const fade=q.createLinearGradient(0,h*.72,0,h);fade.addColorStop(0,'transparent');fade.addColorStop(1,'#1118276a');q.fillStyle=fade;q.fillRect(0,h*.72,w,h*.28)
-  if(cv.dataset)cv.dataset.rig=String(c.id)
- }
  return id=>{
   if(portraits.has(id))return portraits.get(id)
-  const c=Tactics.roster[id],cv=document.createElement('canvas');cv.width=cv.height=128
-  if(!c||!BattleRig.styles[c.id])return cv
-  paint(cv,c);portraits.set(c.id,cv)
-  return cv
+  const cv=document.createElement('canvas');cv.width=cv.height=128
+  const q=cv.getContext('2d'),img=PaintedArmy.get(id)
+  if(!img)return cv
+  const hue=BattleStyle[id].color
+  const light=q.createRadialGradient(65,49,5,64,62,88)
+  light.addColorStop(0,hue);light.addColorStop(.55,hue+'77');light.addColorStop(1,'#0c101b')
+  q.fillStyle='#132237';q.fillRect(0,0,128,128);q.fillStyle=light;q.fillRect(0,0,128,128)
+  q.imageSmoothingQuality='high';q.shadowColor='#060a14cc';q.shadowOffsetY=4;q.shadowBlur=6
+  q.drawImage(img,2,1,124,124)
+  portraits.set(id,cv);return cv
  }
 })()
 if(typeof window!=='undefined'){
- window.ffRushFace=(canvas,id)=>canvas.getContext('2d').drawImage(BattlePortrait(id),0,0)
+ window.ffRushFace=(canvas,id)=>TacticsArt.ready.then(()=>canvas.getContext('2d').drawImage(BattlePortrait(id),0,0)).catch(()=>{})
  const images=new Map()
  window.ffSharedPortrait=label=>{
   const c=Tactics.roster.find(c=>c&&BattleRig.styles[c.id]&&c.names[0]===label)
-  if(!c)return
+  if(!c||!PaintedArmy.get(c.id))return
   if(!images.has(label)){
    const canvas=BattlePortrait(c.id)
    canvas.src=canvas.toDataURL();images.set(label,canvas)
@@ -11857,6 +11877,69 @@ if(typeof window!=='undefined'){
   return images.get(label)
  }
 }
+
+// A front-facing bas-relief for each painted fighter. Orthographic yaw
+// preserves scanlines, so even devices without WebGL can light the mesh.
+const RushRelief=(()=>{
+ const N=160,frames=new Map(),fields=new WeakMap()
+ function surface(img){
+  if(fields.has(img))return fields.get(img)
+  const cv=document.createElement('canvas');cv.width=cv.height=N
+  const q=cv.getContext('2d',{willReadFrequently:true});q.drawImage(img,0,0,N,N)
+  const pixels=q.getImageData(0,0,N,N).data,z=new Float32Array(N*N)
+  // Two chamfer sweeps measure distance to the nearest silhouette edge.
+  for(let i=N+1;i<z.length-N-1;i++)if(i%N&&i%N<N-1&&pixels[i*4+3]>54)
+   z[i]=Math.min(z[i-1]+1,z[i-N]+1,z[i-N-1]+1.414,z[i-N+1]+1.414)
+  for(let i=z.length-N-2;i>N;i--)z[i]=Math.min(z[i],z[i+1]+1,z[i+N]+1,z[i+N+1]+1.414,z[i+N-1]+1.414)
+  for(let i=0;i<z.length;i++){
+   const k=i*4
+   z[i]=19*(1-Math.exp(-z[i]/15))*(.86+(pixels[k]+pixels[k+1]*2+pixels[k+2])*.00032)
+  }
+  const field={z,pixels};fields.set(img,field);return field
+ }
+ function view(img,id,angle,sign){
+  const key=id+':'+angle+':'+sign
+  if(frames.has(key))return frames.get(key)
+  const {pixels:p,z}=surface(img),cv=document.createElement('canvas')
+  cv.width=cv.height=N
+  const q=cv.getContext('2d'),out=q.createImageData(N,N),d=out.data
+  const sn=Math.sin(angle*.105),cs=Math.cos(angle*.105)
+  for(let y=1;y<N-1;y++){
+   let prev=0
+   for(let x=1;x<N-1;x++){
+    const i=y*N+x,k=i*4,X=(x-80)*cs+80+sn*z[i],last=prev;prev=X
+    if(!p[k+3])continue
+    let a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48
+    const l=1/Math.sqrt(1+a*a+b*b),nx=(a*cs+sn)*l*sign,ny=b*l,nz=(cs-a*sn)*l
+    const keyLight=Math.max(0,.66*nz-.57*nx-.5*ny)
+    const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),36)*(.045*p[k]+3)
+    const edge=Math.max(0,1-nz)**2*125
+    const gain=.69+.52*keyLight+.06*(1-y/N)
+    for(let u=Math.max(0,Math.round(last));u<Math.min(N,Math.round(X));u++){
+     const j=(y*N+u)*4
+     d[j]=p[k]*(gain+.03)+glint+edge*.49
+     d[j+1]=p[k+1]*gain+glint+edge*.81
+     d[j+2]=p[k+2]*(gain-.03)+glint+edge+7
+     d[j+3]=p[k+3]
+    }
+   }
+  }
+  q.putImageData(out,0,0)
+  if(frames.size>=112)frames.delete(frames.keys().next().value)
+  frames.set(key,cv);return cv
+ }
+ const masks=new WeakMap()
+ function cast(q,img,x,y,w,h,foot){
+  let m=masks.get(img)
+  if(!m){
+   m=document.createElement('canvas');m.width=img.width;m.height=img.height
+   const c=m.getContext('2d');c.drawImage(img,0,0);c.globalCompositeOperation='source-in';c.fillStyle='#10142e';c.fillRect(0,0,m.width,m.height);masks.set(img,m)
+  }
+  q.save();q.translate(0,foot);q.transform(1,0,-.52,-.32,0,0);q.globalAlpha*=.33
+  q.drawImage(m,x,y-foot,w,h);q.restore()
+ }
+ return {view,cast}
+})()
 
 // ID order follows the immutable catalogue. The keep, ballista and prism are 0,68,69.
 const Signature=(()=>{
@@ -12244,7 +12327,7 @@ const BattleFX=(()=>{
 const ArenaFort=(()=>{
  const cache=new Map()
  const palettes=[
-  [0x838a7e,0xc0ad8e,0x414c48,0xb98942,0x70834b],
+  [0x9295a2,0xffe6bd,0x32304a,0xe29b31,0x70834b],
   [0x7d9bb5,0xd9eff1,0x4b617c,0xaed8fc,0x6da6c1],
   [0xa76e59,0xffcb98,0x593b3b,0xf5a041,0xc45c31],
   [0x829c8c,0xd4eabf,0x3e555c,0x78d5a5,0x599b85],
@@ -12252,9 +12335,9 @@ const ArenaFort=(()=>{
   [0x8271a7,0xded1f5,0x4f4167,0xd2a5f8,0x9068c7]
  ]
  function render(q,id,region,enemy,size){
-  const [stone,rim,deep,gold,gem]=palettes[region],team=enemy?0x9a4433:0x315e80,bright=enemy?0xf9a66e:0x85e5ee
+  const [stone,rim,deep,gold,gem]=palettes[region],team=enemy?0xc63625:0x145cb2,bright=enemy?0xf9a66e:0x85e5ee
   const faces=[],rad=Math.PI/4
-  const project=(x,h,z)=>[x,z*.49-h*.872,z*.872+h*.49,x,h,z]
+  const project=(x,h,z)=>[x*.988-z*.154,(z*.988+x*.154)*.52-h*.854,(z*.988+x*.154)*.854+h*.52,x,h,z]
   function face(p,col){
    const [a,b,c]=p,x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],u=c[0]-a[0],v=c[1]-a[1],w=c[2]-a[2]
    const n=[y*w-z*v,z*u-x*w,x*v-y*u],mag=Math.hypot(...n)||1
@@ -12438,10 +12521,27 @@ const ArenaFort=(()=>{
    cache.set(key,cv)
    if(cache.size>42)cache.delete(cache.keys().next().value)
   }
-  q.drawImage(cache.get(key),-108,-105)
+  const tower=cache.get(key)
+  q.save()
+  const r=size*(id===0?.55:.45)
+  q.translate(0,size*.29);q.scale(1,.49)
+  for(const [dy,width,color] of [[11,1.04,'#1b2432'],[6,1.02,'#59493e'],[2,1,'#e6bb76'],[0,.96,'#39394a']]){
+   q.beginPath()
+   for(let j=0;j<12;j++){
+    const a=(j+.5)*Math.PI/6
+    q.lineTo(Math.cos(a)*r*width,dy+Math.sin(a)*r*width)
+   }
+   q.closePath();q.fillStyle=color;q.fill()
+  }
+  q.lineWidth=3;q.strokeStyle=enemy?'#f57249':'#51ceff'
+  q.beginPath();q.arc(0,0,r*.86,0,Math.PI*2);q.stroke()
+  q.restore()
+  RushRelief.cast(q,tower,-108,-105,216,216,size*.29)
+  q.drawImage(tower,-108,-105)
  }
  return {draw,render}
 })()
+
 
 // The Aether Rift is Fablefang's own magical dividing landmark.
 // Only a visual landmark: the engine still owns all crossing/placement rules.
@@ -12456,6 +12556,57 @@ const AetherRift=(()=>{
   ['#332c50','#6d5988','#cbb9e0','#b68dff','#f4e3ff','#ce9cf4']
  ]
  const layers=new Map(),TAU=Math.PI*2
+ // Orthographic masonry with a common key light. Heights affect both
+ // the projected silhouette and the shadow on the ground below.
+ function terraces(q,region){
+  const p=palettes[region]||palettes[0], [dark,rock,sand,gem,ice,gold]=p
+  const rnd=rand(2177+region)
+  function block(x,y,w,d,h,opacity,edge=false){
+   const b=Math.min(5,w*.17),pts=[[-w+b,-d],[w-b,-d],[w,-d+b],[w,d-b],[w-b,d],[-w+b,d],[-w,d-b],[-w,-d+b]]
+   const top=pts.map(([a,c])=>[x+a,y+c-h]),foot=pts.map(([a,c])=>[x+a,y+c])
+   q.save();q.globalAlpha=opacity
+   polygon(q,foot.map(([a,c])=>[a+h*.58,c+h*.39]),'#11192888')
+   for(let j=2;j<=5;j++)polygon(q,[foot[j],foot[j+1],top[j+1],top[j]],[dark,'#1c2431',dark,rock][j-2])
+   polygon(q,top,gradient(q,x-w,y-d-h,x+w,y+d-h,[[0,edge?sand:'#e3c991'],[.46,edge?rock:'#bca578'],[1,edge?dark:'#7a7557']]),dark+'93',.8)
+   q.beginPath();q.moveTo(...top[6]);for(const j of [7,0,1])q.lineTo(...top[j])
+   q.strokeStyle='#fff5cbac';q.lineWidth=1.6;q.stroke()
+   q.restore()
+  }
+  for(const s of [-1,1]){
+   const y0=s===-1?0:880
+   for(let j=0;j<12;j++){
+    const y=y0-s*(17+j*33)
+    for(let i=0;i<11;i++){
+     const x=45+i*47+(j%2?0:23)
+     if(x>505)continue
+     const near=Math.min(Math.hypot((x-280)*.63,y-y0),Math.hypot(x-120,y-y0+s*190),Math.hypot(x-440,y-y0+s*190))
+     const fade=Math.max(0,1-near/168)
+     if(fade<.17&&rnd()<.63)continue
+     block(x,y,22.9,15.9,2+rnd()*2,.065+fade*.52+rnd()*.06)
+    }
+   }
+   for(const side of [-1,1]){
+    const x=280+side*243
+    for(let j=0;j<10;j++)block(x,y0-s*(19+j*38),9,18,8,.93,true)
+    for(const dy of [106,316]){
+     const y=y0-s*dy
+     block(x,y,19,12,10,1,true)
+     block(x,y-9,15,10,23,1,true)
+     block(x,y-30,18,12,6,1,true)
+     ellipse(q,x,y-37,13,7,dark,gold,2)
+     glow(q,x,y-49,38,gem+'94')
+     shard(q,x,y-47,.51,side*.13,p)
+     glow(q,x-2,y-58,10,ice+'d4')
+    }
+   }
+  }
+  for(const x of [120,440])for(const side of [-1,1]){
+   for(let j=2;j>=0;j--){
+    const y=440+side*(64+12*j)
+    block(x,y,36+4*j,6,5-j,.96-j*.24,true)
+   }
+  }
+ }
  function polygon(q,p,fill,stroke=null,width=1){
   q.beginPath();q.moveTo(...p[0]);for(const pt of p.slice(1))q.lineTo(...pt);q.closePath()
   q.fillStyle=fill;q.fill();if(stroke){q.strokeStyle=stroke;q.lineWidth=width;q.stroke()}
@@ -12574,10 +12725,11 @@ const AetherRift=(()=>{
  // The factions have small carved terraces under their existing buildings.
  // These are scenery only. They are drawn into the same cached board layer.
  function court(q,region){
+  terraces(q,region)
   const [deep,stone,trim,magic,light,metal]=palettes[region]||palettes[0];
   for(const [enemy,yy] of [[true,1],[false,-1]]){
    const team=enemy?'#d67453':'#66c9df',y0=enemy?40:840;
-   for(const [x,y,r] of [[280,y0,47],[120,y0+160*yy,34],[440,y0+160*yy,34]]){
+   for(const [x,y,r] of [[280,enemy?71:812,63],[120,y0+160*yy,49],[440,y0+160*yy,49]]){
     q.save();q.translate(x,y+13);q.scale(1,.52);glow(q,2,9,r*1.35,'#08171b63');
     const outer=Array.from({length:10},(_,i)=>[Math.cos((i+.5)*TAU/10)*r,Math.sin((i+.5)*TAU/10)*r]);
     polygon(q,outer,gradient(q,-r,-r,r,r,[[0,trim+'a8'],[.33,stone+'d6'],[1,deep+'d8']]),deep+'b1',1.8);
@@ -12592,7 +12744,18 @@ const AetherRift=(()=>{
    q.restore()
   }
  }
- function crossings(q,region){const p=palettes[region]||palettes[0];bridge(q,120,p);bridge(q,440,p)}
+ function crossings(q,region){const p=palettes[region]||palettes[0];bridge(q,120,p);bridge(q,440,p)
+  const hue=(palettes[region]||palettes[0])[3]
+  q.save();q.globalCompositeOperation='screen'
+  for(const x of [37,211,349,523]){
+   q.save();q.translate(x,440);q.scale(1,.46)
+   glow(q,0,0,80,hue+'cb');q.restore()
+  }
+  for(const x of [86,154,406,474])for(const y of [394,486]){
+   glow(q,x,y,23,hue+'ac');ellipse(q,x,y,2,3,'#fff6cb')
+  }
+  q.restore()
+ }
  function current(q,region,t,motion=true,quality=2){
   if(!motion)return;const p=palettes[region]||palettes[0],magic=p[3],light=p[4];q.save();q.beginPath();for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,413,w,55);q.clip();
   // Drifting energy streaks and motes in the abyss, never across walkways.
@@ -12661,6 +12824,7 @@ const AetherRift=(()=>{
  }
  return {banks,crossings,current,court,draw}
 })()
+
 
 // Original Fablefang card buildings. Real stone volumes and metal
 // battlements share the same lighting pass as the articulated characters.
@@ -13015,6 +13179,44 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  .battle.rush nav button:nth-child(2):enabled{background:linear-gradient(#ffdf94 0,#d69b50 52%,#a26733 100%);border-color:#ffe9b0;color:#282015}
  .battle.rush .meter i{background:linear-gradient(#f5deff 0,#c583f0 35%,#9a4bd0 75%,#642c8b 100%)}
  @media (prefers-reduced-motion:reduce){.battle.rush .rack button,.battle.rush .rack button canvas{animation:none!important;transition:none!important}}
+section.battle.rush:not(.stopped){position:fixed;inset:0;max-width:none;width:100%;height:100%;padding:0;display:block;overflow:hidden;background:#101926;--safe:max(5px,env(safe-area-inset-bottom));--top:max(5px,env(safe-area-inset-top));--hand:clamp(70px,min(24vw,12dvh),125px);--dock:calc(var(--hand) + var(--safe) + 32px)}
+section.battle.rush:not(.stopped) .board{position:absolute;inset:0;border:0;border-radius:0;box-shadow:none;background:#142131;overflow:hidden;height:100%;width:100%}
+section.battle.rush:not(.stopped) .board canvas{top:0;width:100%;height:calc(100% - var(--dock) + 5px);object-fit:fill}
+section.battle.rush:not(.stopped) header,section.battle.rush:not(.stopped) .status{position:absolute;top:var(--top);z-index:3;pointer-events:none;background:#0a1828df;border:1px solid #dcb271aa;min-height:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px #0005;border-radius:10px}
+section.battle.rush:not(.stopped) header{right:50px;width:auto;padding:3px 7px}
+section.battle.rush:not(.stopped) header span{font-size:12px;white-space:nowrap;letter-spacing:0}
+section.battle.rush:not(.stopped) .status{left:6px;gap:7px;padding:3px 7px;font-size:11px}
+section.battle.rush:not(.stopped) .status em{display:none}
+section.battle.rush:not(.stopped) nav{display:contents}
+section.battle.rush:not(.stopped) nav button{position:absolute;z-index:6;min-height:39px;border-radius:12px;padding:3px 6px;font-size:10px}
+section.battle.rush:not(.stopped) nav button:first-child{bottom:calc(var(--dock) + 9px);left:7px}
+section.battle.rush:not(.stopped) nav button:first-child:disabled{display:none}
+section.battle.rush:not(.stopped) nav button:nth-child(2){bottom:calc(var(--dock) + 9px);right:7px;max-width:70px}
+section.battle.rush:not(.stopped) nav button:nth-child(2):disabled{opacity:.48;pointer-events:none}
+section.battle.rush:not(.stopped) nav button:nth-child(3){right:5px;top:var(--top);width:40px;font-size:0;background:#112235e8}
+section.battle.rush:not(.stopped) nav button:nth-child(3):after{content:"Ⅱ";font-size:19px;color:#ffe0a2}
+section.battle.rush:not(.stopped) .rack{position:absolute;inset:auto 0 0;margin:0;height:var(--dock);display:grid;grid-template-columns:.69fr repeat(4,minmax(0,1fr));gap:5px;align-items:center;padding:5px 7px calc(var(--safe) + 26px);background:linear-gradient(#3f5268f5,#1e3045 15%,#101927 97%);border-top:2px solid #dbb574;box-shadow:0 -4px 12px #080f2070;z-index:4}
+section.battle.rush:not(.stopped) .rack button{width:100%;height:var(--hand);min-height:0;padding:0;display:block;position:relative;overflow:visible;border-radius:10px;background:#101927}
+section.battle.rush:not(.stopped) .rack button canvas{width:100%;max-width:none;height:100%;display:block;object-fit:contain!important;object-position:center 20%;border-radius:8px}
+section.battle.rush:not(.stopped) .rack .card-label{position:absolute;bottom:0;left:0;right:0;line-height:15px;background:#0a101ecc;color:#fff4d6;font-size:10px;border-radius:0 0 7px 7px;padding:0 2px}
+section.battle.rush:not(.stopped) .rack .cost{top:-5px;left:-4px;min-width:23px;height:23px;display:grid;place-items:center;line-height:1;font-size:13px;border:1px solid #fff0ff}
+section.battle.rush:not(.stopped) .rack button:last-child{order:-1;height:calc(var(--hand)*.62);margin-top:14px;opacity:.92;border:1px solid #8593a3}
+section.battle.rush:not(.stopped) .rack button:last-child small{position:absolute;bottom:calc(100% + 5px);left:0;width:100%;font-size:10px;color:#fff1ce}
+section.battle.rush:not(.stopped) .rack button:last-child .card-label{font-size:0;background:none}
+section.battle.rush:not(.stopped) .rack button:last-child .cost{top:auto;bottom:-6px;left:calc(50% - 10px);min-width:19px;height:19px;font-size:11px}
+section.battle.rush:not(.stopped) .row{position:absolute;z-index:5;left:7px;right:7px;bottom:var(--safe);height:22px;display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;pointer-events:none}
+section.battle.rush:not(.stopped) .row small{display:none}
+section.battle.rush:not(.stopped) .meter{height:13px;flex:1}
+section.battle.rush:not(.stopped) .rack{background:linear-gradient(#f4d18e 0,#65432e 3px,#34283a 7px,#152139 24%,#090f20 96%);box-shadow:0 -5px 16px #120e1c8c,inset 0 7px 10px #100f21}
+section.battle.rush:not(.stopped) .rack button:not(:last-child){border:2px solid #d5ab73;box-shadow:0 3px 0 #673e27,0 5px 5px #03040d,inset 0 1px 3px #fff5bf;transition:transform .13s ease-out}
+section.battle.rush:not(.stopped) .rack button:enabled:after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:8px;box-shadow:inset 0 2px 2px #fff9db99,inset 0 -3px 6px #130a14a1;background:linear-gradient(127deg,#fff8e536,transparent 28%,transparent 73%,#f9d6891c)}
+section.battle.rush:not(.stopped) .rack button:disabled:not(:last-child){border-color:#77778a}
+section.battle.rush:not(.stopped) .rack button[aria-pressed=true]{border-color:#fff8bb;box-shadow:0 0 12px #ffc352,0 3px 0 #b77630;transform:translateY(-7px)}
+section.battle.rush:not(.stopped) .rack .cost{background:radial-gradient(circle at 34% 22%,#fff5ff,#cd68ff 21%,#8214bb 58%,#410268 83%);box-shadow:0 2px 2px #170e28;text-shadow:0 1px 3px #220129;color:white}
+section.battle.rush:not(.stopped) .meter{border:1px solid #deb5fb;box-shadow:0 2px 2px #000,inset 0 2px 4px #0008}
+section.battle.rush:not(.stopped) .info{position:absolute;bottom:calc(var(--dock) + 6px);left:20%;width:60%;height:auto;max-height:42px;font-size:11px;text-align:center;background:#101b2de8;border-radius:8px;pointer-events:none;white-space:normal;z-index:3}
+section.battle.rush:not(.stopped) .info.idle-hint{display:none}
+@media(max-width:365px){section.battle.rush:not(.stopped) header span,section.battle.rush:not(.stopped) .status{font-size:9px}}
  `;root.append(polish)
  host.lang=languages[lang];document.body.append(host)
  try{if(typeof dlg!=='undefined'&&dlg.open)dlg.close()}catch{}
@@ -13166,7 +13368,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=-.48+(mode==='walkPose'?Math.sin(t*1.12)*.64:Math.sin(t*.65)*.20)
    actor.choreo=BattleMotion.pose(style.weapon,p,style.release);actor.strike=actor.choreo.force;actor.actie=mode==='walkPose'?'lopen':mode==='attackPose'?'aanval':'rust'
    q.save();q.translate(240,198)
-   if(c.type==='troop')BattleRig.render(q,id,154,0,actor)
+   if(c.type==='troop')PaintedArmy.draw(q,id,209,0,actor)
    else if(c.type==='building'){ArenaStructure.draw(q,id,region,0,166);RealmFX.mount(q,id,t,p,-.3,style.color)}
    else{TacticsArt.card(q,c,-65,-100,130,130,0)}
    q.restore()
@@ -13520,6 +13722,10 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }
   for(const x of [120,440]){const stone=game.region===1||game.region===2||game.region===5;q.save();q.shadowBlur=10;q.shadowColor='#081813ac';q.shadowOffsetY=3;if(!TacticsArt.bridge(q,stone,x-44,375,88,130)){q.fillStyle='#926c45';q.fillRect(x-33,388,66,104);for(let y=393;y<488;y+=11){q.fillStyle='#d5b17c';q.fillRect(x-29,y,58,7)}}q.restore()}
   }else{
+   if(!riverOnly){
+    const grade=q.createLinearGradient(0,0,500,750);grade.addColorStop(0,"#ffbe582b");grade.addColorStop(.5,"#fafecc03");grade.addColorStop(1,"#12295547");q.fillStyle=grade;q.fillRect(0,0,560,880)
+    for(const edge of [0,560]){const shade=q.createLinearGradient(edge,0,edge?431:129,0);shade.addColorStop(0,"#07182c8c");shade.addColorStop(1,"#16232300");q.fillStyle=shade;q.fillRect(edge?431:0,0,129,880)}
+   }
    if(!riverOnly)AetherRift.court(q,game.region);AetherRift.banks(q,game.region);AetherRift.crossings(q,game.region)
   }
   if(!game.free)RealmFX.paint(q,game.region)
@@ -13556,7 +13762,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   }
   if(c.type==='building'&&game.free){ArenaStructure.draw(q,c.id,game.region,side,size);q.restore();return}
   if(BattleRig.styles[c.id]){
-   BattleRig.draw(q,c.id,size,side,actor);q.restore();return
+   if(!PaintedArmy.draw(q,c.id,size,side,actor||{}))BattleRig.draw(q,c.id,size,side,actor);q.restore();return
   }
   if(c.type==='building'&&!actor&&Live.keys[c.id]){
    if(!portraits.has(c.id))portraits.set(c.id,Live.figure(c.id,0,0,size))
@@ -14029,7 +14235,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   function chooseCell(cv,e){
   if((game.rush&&(paused||replaying))||game.state!=='playing'||game.submitted[game.side]||busy)return
   const r=cv.getBoundingClientRect(),scale=Math.min(r.width/560,r.height/880),ox=(r.width-560*scale)/2,oy=(r.height-880*scale)/2
-  const xx=(e.clientX-r.left-ox)/scale,yy=(e.clientY-r.top-oy)/scale
+  const xx=game.rush?(e.clientX-r.left)*560/r.width:(e.clientX-r.left-ox)/scale,yy=game.rush?(e.clientY-r.top)*880/r.height:(e.clientY-r.top-oy)/scale
   if(xx<0||xx>=560||yy<0||yy>=880)return
   const {x:px,y:py}=arenaPoint(xx,yy)
   buffered=null
@@ -14093,7 +14299,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   const starting=!drag.active;drag.active=true;selected=drag.id;targetMode='';if(starting&&game.rush){msg='';selectInPlace()}
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
-  const x=(e.clientX-r.left-r.width/2)/k+280,y=(e.clientY-r.top-r.height/2)/k+440
+  const x=game.rush?(e.clientX-r.left)*560/r.width:(e.clientX-r.left-r.width/2)/k+280,y=game.rush?(e.clientY-r.top)*880/r.height:(e.clientY-r.top-r.height/2)/k+440
   drag.preview={x,y};if(reduced())drawBoard(cv)
  })
  host.addEventListener('pointerup',e=>{
@@ -14102,7 +14308,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
   const d=drag;drag=null;if(!d.active)return;suppressClick=true;setTimeout(()=>{suppressClick=false},350)
   const cv=section.querySelector('.board canvas');if(!cv)return
   const r=cv.getBoundingClientRect(),k=Math.min(r.width/560,r.height/880)
-  if(Math.abs(e.clientX-r.left-r.width/2)>=280*k||Math.abs(e.clientY-r.top-r.height/2)>=440*k){selected=game.rush&&e.clientY>=r.bottom?d.id:0;paint();return}
+  if(game.rush?(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom):(Math.abs(e.clientX-r.left-r.width/2)>=280*k||Math.abs(e.clientY-r.top-r.height/2)>=440*k)){selected=game.rush&&e.clientY>=r.bottom?d.id:0;paint();return}
   selected=d.id;chooseCell(cv,e)
  })
  host.addEventListener('pointercancel',()=>{const active=drag?.active;drag=null;if(active){selected=0;paint()}})
@@ -14135,7 +14341,7 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
    if(paused||replaying)for(const b of nav.children)b.disabled=true
    else{nav.firstElementChild.disabled=!selected&&!targetMode&&!msg;nav.children[1].disabled=p.heroUsed||!game.units.some(u=>u.side===game.side&&C[u.id]?.hero)}
    if(!msg&&!selected){info.textContent=tr(replaying?'replayRush':'dragHint');info.classList.add('idle-hint')}
-   if(!paused)btn('pauseGame',pauseRush,nav)
+   if(!paused)btn('pauseGame',pauseRush,nav).setAttribute('aria-label',tr('pauseGame'))
    if(paused){const cover=el('div','',board);cover.className='rest';btn('resumeGame',pauseRush,cover,'gold')}
    return
   }
