@@ -11303,7 +11303,66 @@ const BattleMotion=(()=>{
   const lift=air*Math.sin(Math.PI*clamp((t-release*.55)/Math.max(.1,contact-release*.55)))*(1-recover)
   return {force,forward:push*(charge?1.22:1),twist:twistAmount,roll:roll*force,air:lift,load:gather*(1-strike),recover,weight:weight*push,active:t>0&&t<1}
  }
- return {pose,profiles}
+ // A bounded Hermite segment follows the engine's exact destination.
+ // Carry the previous velocity along the new heading rather than restarting
+ // acceleration at every 100-ms simulation pulse. Never overshoot a bank,
+ // bridge or collision boundary.
+ function sample(track,now){
+  const t=clamp((now-track.start)/track.ms),t2=t*t,t3=t2*t
+  const f=(t3-2*t2+t)*track.enter+(-2*t3+3*t2)+(t3-t2)*track.exit
+  const df=(3*t2-4*t+1)*track.enter+(-6*t2+6*t)+(3*t2-2*t)*track.exit
+  const progress=clamp(f),dx=track.to.x-track.from.x,dy=track.to.y-track.from.y
+  return {x:track.from.x+dx*progress,y:track.from.y+dy*progress,vx:dx*df/track.ms,vy:dy*df/track.ms}
+ }
+ function segment(from,to,now,ms=100,previous=null,stop=false){
+  const duration=Math.max(16,ms),last=previous?sample(previous,now):null
+  const start=last&&Math.hypot(last.x-from.x,last.y-from.y)<.72?{x:last.x,y:last.y}:{x:from.x,y:from.y}
+  const dx=to.x-start.x,dy=to.y-start.y,len=dx*dx+dy*dy
+  const enter=last&&len>1e-8?Math.max(0,Math.min(1.65,(last.vx*dx+last.vy*dy)*duration/len)):stop?0:.64
+  // Monotonicity: these nonnegative endpoint slopes sum to less than 3.
+  return {from:start,to:{x:to.x,y:to.y},start:now,ms:duration,end:now+duration,enter,exit:stop?0:1}
+ }
+ function turn(current,target,dt,speed=14){
+  if(!Number.isFinite(current))return target
+  const d=target-current
+  return current+Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-Math.max(0,dt)*speed))
+ }
+ // Weapon anticipation follows the actual release and impact notifications,
+ // even if a slow device has to catch up a few simulation steps.
+ function attackFrame(shot,now){
+  if(!shot)return {phase:1,strength:0}
+  const e=shot.event,release=Math.max(.035,Math.min(.74,e.releasePhase??.55))
+  if(shot.canceledAt!==undefined){
+   const strength=1-smooth((now-shot.canceledAt)/155)
+   return {phase:strength>0?shot.cancelPhase:1,strength}
+  }
+  if(shot.impactStamp!==undefined){
+   const recovery=Math.max(120,(e.visualMs||660)*.22)
+   const phase=.78+.22*clamp((now-shot.impactStamp)/recovery)
+   return {phase,strength:phase<1?1:0}
+  }
+  if(shot.releaseStamp!==undefined){
+   const flight=Math.max(100,(e.impactAt-e.releaseAt)*100||100)
+   return {phase:release+(.78-release)*clamp((now-shot.releaseStamp)/flight),strength:1}
+  }
+  return {phase:Math.min(release,clamp((now-shot.start)/Math.max(1,e.visualMs||660))),strength:1}
+ }
+ function easedOffset(value,target,dt,rate=17){
+  return value+(target-value)*(1-Math.exp(-Math.max(0,dt)*rate))
+ }
+ function body(weapon,choreo,walk,stride,air,t,hit=0){
+  const gait=Math.sin(stride),plant=Math.cos(stride)**2
+  const load=choreo?.load||0,force=choreo?.force||0,twist=choreo?.twist||0,weight=choreo?.weight||0
+  // Visual-only body mechanics: planted feet, weight transfer, recoil,
+  // anticipation compression and elastic recovery. Continuous at any FPS.
+  return {lift:air?7+Math.sin(t*3)*4+Math.sin(t*5)*1.1:walk*(1-plant)*5,
+   lean:gait*walk*.034+twist*.115+force*.105-hit*.09,
+   squash:1+walk*.018*plant+load*.065-force*.038+hit*.027,
+   stretch:1-walk*.023*plant-load*.085+force*.055-hit*.035,
+   sway:gait*walk*.022+weight*.055,
+   shear:twist*.07+gait*walk*.028,wing:air?Math.sin(t*5.2)*.048:0}
+ }
+ return {pose,profiles,segment,sample,turn,attackFrame,easedOffset,body}
 })()
 
 // Articulated orthographic meshes. Coordinates are lateral, height, forward.
@@ -11838,43 +11897,65 @@ const PaintedArmy=(()=>{
  function draw(q,id,size,enemy,a={}){
   const img=get(id);if(!img)return false
   const t=a.tijd||0,step=a.stride||0,walk=a.walk||0,hit=a.strike||0
-  const air=Tactics.roster[id].air,dir=Math.sin(a.yaw||0)
+  const air=Tactics.roster[id].air,dir=Math.sin(a.yaw||0),style=BattleStyle[id],recoil=a.reeling||0
+  const oldLook=a.look||(enemy?-1:1),quality=a.quality??2
+  if(a.poseTime>t){a.poseTime=t-.2;a.reliefPrevious=null}
+  if(a.turnAt>t)a.turnAt=undefined
+  if(a.reliefBlendAt>t)a.reliefPrevious=null
   if(Math.abs(dir)>.26)a.look=dir<0?-1:1
   const facing=a.look||(enemy?-1:1),r=size*.5
-  const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
-  const h=size*.29-lift-(a.choreo?.air||0)*6
-  const quality=a.quality??2
+  if(oldLook&&oldLook!==facing){a.turnAt=t}
+  const turn=a.turnAt===undefined?1:Math.max(0,Math.min(1,(t-a.turnAt)/.12))
+  const compression=turn<1?.65+.35*(turn*turn*(3-2*turn)):.90+.10*Math.min(1,Math.abs(dir)*2)
+  const body=BattleMotion.body(style.weapon,a.choreo,walk,step,air,t+id*.16,recoil)
+  const h=size*.29-body.lift-.75*Math.sin(t*2.7+id)-(a.choreo?.air||0)*6
   let angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
-  // Keep the continuous bob, stride, recoil and rotation at display refresh.
-  // Expensive relief raster updates have their own bounded, adaptive cadence.
   const gait=air?Math.sin(5*t+id):walk*Math.sin(step)
-  let pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-(a.reeling||0))))
+  let pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-recoil)))
   if(quality<2){angle=2*Math.round(angle/2);angle=Math.max(-2,Math.min(2,angle));pose=quality===0?0:Math.sign(pose)}
   const key=id+':'+angle+':'+facing+':'+pose
-  const cached=RushRelief.cached(key)
-  const age=t-(a.poseTime??-1)
-  if(cached){
-   if(a.reliefKey!==key){a.relief=cached;a.reliefKey=key}
-   a.poseTime=t
-  }else if(a.poseBudget!==false&&(!a.relief||age>=(quality===2?.055:quality===1?.10:.20))){
-   a.relief=RushRelief.view(img,id,angle,facing,pose);a.reliefKey=key;a.poseTime=t
+  const cached=RushRelief.cached(key),age=t-(a.poseTime??-1)
+  function change(mesh,nextKey){
+   if(a.relief!==mesh&&a.relief&&quality>0&&oldLook===facing){a.reliefPrevious=a.relief;a.reliefBlendAt=t}
+   a.relief=mesh;a.reliefKey=nextKey;a.poseTime=t
   }
-  // An actor always has a shaded sprite, even before its first budgeted pose.
-  if(!a.relief){a.relief=RushRelief.view(img,id,0,1,0);a.reliefKey=id+':0:1:0';a.poseTime=t}
-  const mesh=a.relief
+  if(cached){if(a.reliefKey!==key)change(cached,key);else a.poseTime=t}
+  else if(a.poseBudget!==false&&(!a.relief||age>=(quality===2?.055:quality===1?.10:.20)))change(RushRelief.view(img,id,angle,facing,pose),key)
+  if(!a.relief)change(RushRelief.view(img,id,0,1,0),id+':0:1:0')
+  const mesh=a.relief,blend=a.reliefPrevious&&quality>0?Math.max(0,Math.min(1,(t-a.reliefBlendAt)/.095)):1
+  if(blend>=1||oldLook!==facing)a.reliefPrevious=null
   RushRelief.cast(q,img,-r,h-size,size,size,size*.29)
   q.save()
-  q.translate(facing*(hit*4-(a.reeling||0)*4),h)
-  q.scale(facing,1)
-  q.rotate(.036*walk*Math.sin(step)+hit*.14-(a.reeling||0)*.10)
+  const shift=size*body.sway+hit*4-recoil*4,rotation=body.lean+(a.choreo?.roll||0)*.05
+  q.translate(facing*shift,h)
+  q.scale(facing*compression,1)
+  q.rotate(rotation)
+  q.transform(body.squash,0,body.shear,body.stretch,0,0)
   if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
   q.imageSmoothingQuality=quality===2?'high':'medium'
-  // Backlit contour follows the actual silhouette even in a melee.
-  q.shadowColor=enemy?'#ff602b':'#38d8ff';q.shadowBlur=quality===2?5:quality===1?2:0;q.shadowOffsetY=quality? -1.4:0
-  q.shadowOffsetX=quality?(enemy?1.6:-1.6):0
-  q.drawImage(mesh,-r,-size,size,size)
+  // Continuous body mechanics remain active even when the relief texture
+  // is deliberately reused to protect the frame budget.
+  const baseAlpha=q.globalAlpha,animated=quality===2&&blend===1&&(walk>.26||air||Math.abs(hit)>.2)
+  q.shadowColor=(a.choreo?.load||0)>.55?style.color:enemy?'#ff602b':'#38d8ff'
+  q.shadowBlur=animated?0:quality===2?4:quality===1?2:0
+  q.shadowOffsetY=quality&&!animated?-1.4:0;q.shadowOffsetX=quality&&!animated?(enemy?1.6:-1.6):0
+  if(a.reliefPrevious&&blend<1){q.globalAlpha=baseAlpha*(1-blend);q.drawImage(a.reliefPrevious,-r,-size,size,size);q.globalAlpha=baseAlpha*blend}
+  if(animated){
+   // Four overlapping scan bands counter-rotate the shoulders and hips.
+   // Their offsets are tiny and continuous: the original silhouette stays
+   // recognizable, with weight visibly moving through the body.
+   const N=mesh.height
+   for(let band=0;band<4;band++){
+    const sy=Math.floor(band*N/4),end=Math.ceil((band+1)*N/4)+(band<3?1:0),v=(band+.5)/4
+    const sway=(walk*Math.sin(step+v*2.6)*(1-v)*.025+(a.choreo?.twist||0)*(.62-v)*.055+body.wing*Math.sin(v*Math.PI))*size
+    q.drawImage(mesh,0,sy,mesh.width,end-sy,-r+sway,-size+sy*size/N,size,(end-sy)*size/N)
+   }
+  }else q.drawImage(mesh,-r,-size,size,size)
   q.restore()
-  a.muzzle={x:facing*size*.24,y:h-size*.54}
+  // Weapon tip follows the same transform as the body instead of floating
+  // independently when a fighter leans, lands or recoils.
+  const px=size*.24,py=-size*.54,ux=body.squash*px+body.shear*py,uy=body.stretch*py
+  a.muzzle={x:facing*(shift+compression*(ux*Math.cos(rotation)-uy*Math.sin(rotation))),y:h+ux*Math.sin(rotation)+uy*Math.cos(rotation)}
   return true
  }
  return {get,draw}
@@ -11922,10 +12003,13 @@ const RushRelief=(()=>{
   const cv=document.createElement('canvas');cv.width=cv.height=N
   const q=cv.getContext('2d',{willReadFrequently:true});q.drawImage(img,0,0,N,N)
   const pixels=q.getImageData(0,0,N,N).data,z=new Float32Array(N*N)
-  // Two chamfer sweeps measure distance to the nearest silhouette edge.
-  for(let i=N+1;i<z.length-N-1;i++)if(i%N&&i%N<N-1&&pixels[i*4+3]>54)
-   z[i]=Math.min(z[i-1]+1,z[i-N]+1,z[i-N-1]+1.414,z[i-N+1]+1.414)
-  for(let i=z.length-N-2;i>N;i--)z[i]=Math.min(z[i],z[i+1]+1,z[i+N]+1,z[i+N+1]+1.414,z[i+N-1]+1.414)
+  // Initialize the opaque interior away from the boundary. The two
+  // chamfer sweeps now recover real relief across armor and clothing,
+  // rather than treating every opaque pixel as one pixel from the edge.
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){const i=y*N+x;if(pixels[i*4+3]>54)z[i]=N*2}
+  for(let i=N+1;i<z.length-N-1;i++)if(z[i]>0)
+   z[i]=Math.min(z[i],z[i-1]+1,z[i-N]+1,z[i-N-1]+1.414,z[i-N+1]+1.414)
+  for(let i=z.length-N-2;i>N;i--)if(z[i]>0)z[i]=Math.min(z[i],z[i+1]+1,z[i+N]+1,z[i+N+1]+1.414,z[i+N-1]+1.414)
   for(let i=0;i<z.length;i++){
    const k=i*4
    z[i]=19*(1-Math.exp(-z[i]/15))*(.86+(pixels[k]+pixels[k+1]*2+pixels[k+2])*.00032)
@@ -11935,7 +12019,7 @@ const RushRelief=(()=>{
    if(!pixels[i*4+3])continue
    const a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48,l=1/Math.sqrt(1+a*a+b*b)
    nx[i]=a*l;ny[i]=b*l;nz[i]=l;lum[i]=(pixels[i*4]+2*pixels[i*4+1]+pixels[i*4+2])*.25
-   ao[i]=.88+.12*Math.min(1,z[i]/8)
+   ao[i]=.90+.10*Math.min(1,z[i]/8)
   }
   const field={z,pixels,nx,ny,nz,lum,ao};fields.set(img,field);return field
  }
@@ -11965,7 +12049,7 @@ const RushRelief=(()=>{
     const luminance=lum[i]
     const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),28)*(.09*luminance+6)
     const edge=Math.max(0,1-nz)**2*105
-    const gain=(.59+.60*keyLight+.14*bounce+.05*(1-y/N))*ao[i]
+    const gain=(.65+.56*keyLight+.15*bounce+.05*(1-y/N))*ao[i]
     for(let u=Math.max(0,Math.round(last));u<Math.min(N,Math.round(X));u++){
      const j=(y*N+u)*4
      d[j]=p[k]*(gain+.045*keyLight)+glint*1.12+edge*.42
@@ -12215,41 +12299,52 @@ const BattleFX=(()=>{
  const clamp=x=>Math.min(1,Math.max(0,x))
  const palettes=[['#ffb861','#493521'],['#bdefff','#41647c'],['#ff9049','#4f282a'],['#a3ffb8','#173c34'],['#ffe2a1','#56462a'],['#f5b5ff','#442965']]
  function ellipse(q,x,y,rx,ry,col){q.fillStyle=col;q.beginPath();q.ellipse(x,y,rx,ry,0,0,Math.PI*2);q.fill()}
- function glow(q,x,y,r,color){const g=q.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');q.fillStyle=g;q.fillRect(x-r,y-r,r*2,r*2)}
+ const glowCache=new Map()
+ function glow(q,x,y,r,color){
+  // Reuse a tiny prefiltered bloom texture: cheaper than rebuilding a
+  // radial gradient for every spark in a crowded melee.
+  if(typeof document!=='undefined'){
+   let image=glowCache.get(color)
+   if(!image){image=document.createElement('canvas');image.width=image.height=80;const c=image.getContext('2d'),g=c.createRadialGradient(40,40,0,40,40,40);g.addColorStop(0,color);g.addColorStop(.24,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(0,0,80,80);if(glowCache.size>=64)glowCache.delete(glowCache.keys().next().value);glowCache.set(color,image)}
+   q.drawImage(image,x-r,y-r,2*r,2*r);return
+  }
+  const g=q.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');q.fillStyle=g;q.fillRect(x-r,y-r,r*2,r*2)
+ }
  function point(a,b,f,h){return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-4*h*f*(1-f)}}
- function projectile(q,a,b,f,style,seed=1,large=false){
+ function projectile(q,a,b,f,style,seed=1,large=false,quality=2){
   f=clamp(f);const w=style.weapon,h=style.lift||0,c=style.color,rad=large?1.32:1
   const p=point(a,b,f,h),angle=Math.atan2(b.y-a.y-4*h*(1-2*f),b.x-a.x)
-  q.save()
+  q.save();const baseAlpha=q.globalAlpha
   // Trails are tapered, using a fine white core and a colored outer glow.
   if(w!=='bolt'&&w!=='stone'){
-   const trailLength=w==='arrow'||w==='spear'?.14:.24
-   for(let j=0;j<12;j++){
-    const u=f-trailLength*j/12,v=f-trailLength*(j+1)/12;if(v<0)break
-    const a0=point(a,b,u,h),b0=point(a,b,v,h),alpha=(1-j/12)**1.5
-    q.globalAlpha=alpha*.5;q.strokeStyle=c;q.lineWidth=(w==='arrow'||w==='spear'?4:11)*alpha*rad+.5;q.lineCap='round'
+   const trailLength=w==='arrow'||w==='spear'?.19:.28,n=quality===0?5:quality===1?8:12
+   for(let j=0;j<n;j++){
+    const u=f-trailLength*j/n,v=Math.max(0,f-trailLength*(j+1)/n);if(u<=0)break
+    const a0=point(a,b,u,h),b0=point(a,b,v,h),alpha=(1-j/n)**1.45
+    q.globalAlpha=baseAlpha*alpha*.30;q.strokeStyle=c;q.lineWidth=(w==='arrow'||w==='spear'?6:14)*alpha*rad+.8;q.lineCap='round'
     q.beginPath();q.moveTo(a0.x,a0.y);q.lineTo(b0.x,b0.y);q.stroke()
-    q.globalAlpha=alpha*.8;q.strokeStyle='#fff9dc';q.lineWidth=1.5*alpha;q.stroke()
+    q.globalAlpha=baseAlpha*alpha*.83;q.strokeStyle=c;q.lineWidth=(w==='arrow'||w==='spear'?2.8:5.5)*alpha*rad+.3;q.stroke()
+    q.globalAlpha=baseAlpha*alpha*.8;q.strokeStyle='#fff9dc';q.lineWidth=1.25*alpha;q.stroke()
    }
-   q.globalAlpha=1
+   q.globalAlpha=baseAlpha
   }
   if(w==='bolt'){
    q.lineCap='round';q.lineJoin='round';q.beginPath();q.moveTo(a.x,a.y)
-   const n=10
-   for(let j=1;j<=n;j++){const v=f*j/n,k=Math.sin(seed*5+j*17+f*10)*(j===n?0:8),z=point(a,b,v,0);q.lineTo(z.x+k,z.y-k*.6)}
-   q.shadowBlur=12;q.shadowColor=c;q.strokeStyle=c;q.lineWidth=7;q.stroke();q.lineWidth=2;q.strokeStyle='#fff9dc';q.stroke()
+   const n=quality===0?6:10
+   for(let j=1;j<=n;j++){const v=f*j/n,k=Math.sin(seed*5+j*17+f*7)*(j===n?0:7)*Math.sin(j*Math.PI/n),z=point(a,b,v,0);q.lineTo(z.x+k,z.y-k*.6)}
+   q.shadowBlur=quality===2?8:0;q.shadowColor=c;q.strokeStyle=c;q.lineWidth=7;q.stroke();q.lineWidth=2;q.strokeStyle='#fff9dc';q.stroke()
    glow(q,p.x,p.y,25,c);q.restore();return
   }
   // Trajectory particles and a separate, very soft ground shadow.
   ellipse(q,p.x,p.y+22+4*h*f*(1-f),w==='stone'?12:6,3,'#10172260')
   if(['fire','orb','shard','stone'].includes(w)){
-   for(let j=8;j>=1;j--){const u=Math.max(0,f-j*.025),z=point(a,b,u,h);q.globalAlpha=(1-j/9)*.78
+   for(let j=quality===0?4:quality===1?6:8;j>=1;j--){const u=Math.max(0,f-j*.025),z=point(a,b,u,h);q.globalAlpha=baseAlpha*(1-j/9)*.78
     if(w==='fire'){const r=(11-j)*1.25*rad;glow(q,z.x,z.y,r*2,c+'b0');ellipse(q,z.x,z.y,r,r*.75,j%2?'#ff8b38':c)}
     else if(w==='stone'){ellipse(q,z.x,z.y,2+j*.25,1+j*.20,'#b3a38b')}
     else{ellipse(q,z.x+Math.sin(j*seed)*3,z.y+Math.cos(j*2.7)*3,5-j*.42,5-j*.42,j%2?c:'#fff8df')}
    }
   }
-  q.globalAlpha=1;q.translate(p.x,p.y);q.rotate(angle);q.scale(rad,rad)
+  q.globalAlpha=baseAlpha;q.translate(p.x,p.y);q.rotate(angle);q.scale(rad,rad)
   if(w==='arrow'||w==='spear'){
    const l=w==='spear'?31:21
    q.fillStyle='#755134';q.fillRect(-l,-1.7,l+13,3.4)
@@ -12270,19 +12365,50 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- function melee(q,a,b,f,style){
+ // Flash is localized at the weapon tip, never an arena-wide overlay.
+ function flash(q,a,b,t,style,quality=2){
+  const f=clamp(t);if(f>=1)return
+  const angle=Math.atan2(b.y-a.y,b.x-a.x),c=style.color,l=(1-f)*15
+  q.save();q.translate(a.x,a.y);q.rotate(angle);q.globalAlpha*=Math.sin(Math.PI*(.16+.84*f))*(1-f)
+  glow(q,0,0,18+f*7,c+'c8')
+  q.fillStyle='#fff9dd';q.beginPath();q.moveTo(2,-3);q.lineTo(9+l,0);q.lineTo(2,3);q.lineTo(-4,0);q.closePath();q.fill()
+  if(quality>0){q.strokeStyle=c;q.lineWidth=1.6;for(const sign of [-1,1]){q.beginPath();q.moveTo(0,sign*2);q.lineTo(4+l*.65,sign*(6+f*6));q.stroke()}}
+  q.restore()
+ }
+ function melee(q,a,b,f,style,quality=2){
   f=clamp(f);const range=Math.hypot(b.x-a.x,b.y-a.y),angle=Math.atan2(b.y-a.y,b.x-a.x),c=style.color,w=style.weapon
-  q.save();q.translate(a.x,a.y);q.rotate(angle);q.globalAlpha=Math.sin(f*Math.PI);q.lineCap='round'
+  q.save();q.translate(a.x,a.y);q.rotate(angle);q.globalAlpha*=Math.sin(f*Math.PI);q.lineCap='round'
   if(w==='hammer'||w==='slam'){
-   glow(q,range,0,38,c+'a0');q.strokeStyle=c;q.lineWidth=3.5*(1-f)+1
+   glow(q,range,0,34,c+'a0');q.strokeStyle=c;q.lineWidth=3.5*(1-f)+1
    q.beginPath();q.ellipse(range,2,7+34*f,4+20*f,0,0,Math.PI*2);q.stroke()
-   for(let j=0;j<5;j++){const v=j*2.4,r=7+30*f;ellipse(q,range+Math.cos(v)*r,Math.sin(v)*r*.65,3,2,'#d7c8ab')}
+   q.strokeStyle='#fff4c9';q.lineWidth=1.4;q.beginPath();q.ellipse(range,1,6+27*f,3+15*f,0,0,Math.PI*2);q.stroke()
+   for(let j=0;j<(quality===0?3:6);j++){const v=j*2.4,r=7+30*f;ellipse(q,range+Math.cos(v)*r,Math.sin(v)*r*.65-10*Math.sin(f*Math.PI),3,2,'#d7c8ab')}
   }else if(['ram','pounce','dive','stab','jab'].includes(w)){
-   for(let j=-1;j<=1;j++){q.strokeStyle=j?c:'#fff6dc';q.lineWidth=j?2:5;q.beginPath();q.moveTo(range*f-13,j*10);q.lineTo(range*f+20,j*4);q.stroke()}
+   const reach=range*f
+   q.fillStyle=c+'66';q.beginPath();q.moveTo(reach-26,-11);q.quadraticCurveTo(reach+14,-5,reach+23,0);q.quadraticCurveTo(reach+14,5,reach-26,11);q.closePath();q.fill()
+   for(let j=-1;j<=1;j++){q.strokeStyle=j?c:'#fff6dc';q.lineWidth=j?1.8:4;q.beginPath();q.moveTo(reach-18,j*10);q.lineTo(reach+19,j*4);q.stroke()}
   }else{
-   const r=Math.max(18,range-6),a0=-1.42+f*1.8
-   q.strokeStyle=c;q.lineWidth=10*(1-f)+1;q.beginPath();q.arc(0,0,r,a0-.58,a0+.58);q.stroke()
-   q.strokeStyle='#fff7d9';q.lineWidth=2.5;q.beginPath();q.arc(0,0,r+3,a0-.5,a0+.51);q.stroke()
+   const r=Math.max(18,range-6),a0=-1.52+f*2.15,tail=a0-.68,tip=a0+.48
+   // Layered tapered blade ribbon, a thin bright leading edge and sparks.
+   q.fillStyle=c+'78';q.beginPath();q.arc(0,0,r+8,tail,tip);q.arc(0,0,Math.max(4,r-7),tip,tail,true);q.closePath();q.fill()
+   q.strokeStyle=c;q.lineWidth=5*(1-f)+1.2;q.beginPath();q.arc(0,0,r+4,tail,tip);q.stroke()
+   q.strokeStyle='#fff7d9';q.lineWidth=1.9;q.beginPath();q.arc(0,0,r+7,a0-.36,tip);q.stroke()
+   if(quality>0)for(let j=0;j<3;j++){const a1=tail+j*.43,rr=r+8+f*8;ellipse(q,Math.cos(a1)*rr,Math.sin(a1)*rr,1.8,1.3,'#fff5ce')}
+  }
+  q.restore()
+ }
+ // The main burst remains behind the army. These brief contact sparks sit
+ // above it but under the health indicators so the hit reads immediately.
+ function contact(q,x,y,t,style,seed,large=false,quality=2){
+  const f=clamp(t);if(f>=1)return
+  const c=style.color,r=large?31:20
+  q.save();q.globalAlpha*=1-f
+  if(f<.36){const k=1-f/.36;glow(q,x,y,10+12*k,c+'a8');glow(q,x,y,7+5*k,'#fff4d0d9')}
+  const count=quality===0?3:quality===1?5:7
+  for(let j=0;j<count;j++){
+   const a=j*2.399+seed,dist=5+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.8-9*f
+   q.strokeStyle=j%3===0?'#fff5d5':c;q.lineWidth=1.8*(1-f)+.5
+   q.beginPath();q.moveTo(xx,yy);q.lineTo(xx-Math.cos(a)*(5+5*(1-f)),yy-Math.sin(a)*(5+5*(1-f)));q.stroke()
   }
   q.restore()
  }
@@ -12298,7 +12424,7 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- function burst(q,x,y,t,style,seed,large=false){
+ function burst(q,x,y,t,style,seed,large=false,quality=2){
   const c=style.color,w=style.weapon,r=large?66:34,heavy=['slam','hammer','stone','ram'].includes(w),flame=w==='fire',f=clamp(t)
   q.save();q.globalAlpha=1-f
   // A fast additive contact flash, followed by a low ground ring and arcs.
@@ -12309,14 +12435,14 @@ const BattleFX=(()=>{
   q.beginPath();q.ellipse(x,y+9,6+f*r*.84,3+f*r*.42,0,0,Math.PI*2);q.stroke();q.restore()
   if(heavy){
    q.strokeStyle='#cfb58f';q.lineWidth=4*(1-f)+.5;q.beginPath();q.ellipse(x,y+12,9+f*r,5+f*r*.55,0,0,Math.PI*2);q.stroke()
-   for(let j=0;j<(large?14:8);j++){const a=j*2.399+seed,dist=8+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-44*f*(1-f)
+   for(let j=0;j<(quality===0?5:quality===1?8:large?14:8);j++){const a=j*2.399+seed,dist=8+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-44*f*(1-f)
     ellipse(q,xx,y+Math.sin(a)*dist*.65,5,2,'#3032236a')
     q.save();q.translate(xx,yy);q.rotate(j+f*7)
     const dust=q.createLinearGradient(-3,-4,4,4);dust.addColorStop(0,'#e1c69b');dust.addColorStop(.52,'#a89170');dust.addColorStop(1,'#55483b')
     q.fillStyle=dust;q.beginPath();q.moveTo(-4,-2);q.lineTo(1,-4);q.lineTo(4,-1);q.lineTo(2,3);q.lineTo(-4,2);q.closePath();q.fill();q.restore()}
   }else{
    glow(q,x,y,r*(.5+f*.7),c+'de')
-   for(let j=0;j<(large?14:9);j++){const a=j*2.399+seed,dist=7+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-f*(flame?30:10)
+   for(let j=0;j<(quality===0?5:quality===1?8:large?14:9);j++){const a=j*2.399+seed,dist=7+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-f*(flame?30:10)
     if(flame)glow(q,xx,yy,7+8*f,'#ff852b98')
     q.fillStyle=j%3===0?'#fff5cf':c;q.beginPath();q.moveTo(xx,yy);q.lineTo(xx-Math.cos(a)*(9-5*f),yy-Math.sin(a)*(9-5*f));q.lineTo(xx+2,yy-3);q.closePath();q.fill()
    }
@@ -12369,7 +12495,7 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- return {projectile,melee,ground,burst,ruin,point,hero}
+ return {projectile,melee,ground,burst,ruin,point,hero,flash,contact}
 })()
 
 
@@ -13160,14 +13286,17 @@ const TowerTurrets=(()=>{
    cache.set(key,{cv,muzzle});if(cache.size>144)cache.delete(cache.keys().next().value)
   }
   const asset=cache.get(key),scale=size/100,baseY=id===0?-25:-16
-  q.save();q.translate(0,baseY);q.scale(scale,scale);q.drawImage(asset.cv,-58,-62)
+  const exact=turn/24*TAU,residual=Math.atan2(Math.sin(angle-exact),Math.cos(angle-exact))
+  const kick=phase>=release&&phase<release+.23?2.7*Math.sin(Math.PI*clamp((phase-release)/.23)):0
+  const rx=-Math.cos(angle)*kick,ry=-Math.sin(angle)*kick
+  q.save();q.translate(rx,baseY+ry);q.scale(scale,scale);q.rotate(residual);q.drawImage(asset.cv,-58,-62)
   const [x,y]=asset.muzzle
   if(id!==68){
-   const pulse=phase<1?clamp(phase/Math.max(release,.1)):.12+.08*Math.sin(t*3),r=10+12*pulse
+   const idle=.12+.08*Math.sin(t*3),pulse=phase>=1?idle:phase<release?clamp(phase/Math.max(release,.1)):idle+(1-idle)*(1-clamp((phase-release)/Math.max(.05,1-release))),r=10+12*pulse
    const g=q.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,id===69?'#b8ffffb5':'#ffe6a5ba');g.addColorStop(1,'transparent');q.fillStyle=g;q.fillRect(x-r,y-r,r*2,r*2)
   }
   q.restore()
-  return {x:x*scale,y:y*scale+baseY}
+  return {x:rx+(x*Math.cos(residual)-y*Math.sin(residual))*scale,y:baseY+ry+(x*Math.sin(residual)+y*Math.cos(residual))*scale}
  }
  return {draw,render,geometry}
 })()
@@ -13209,15 +13338,16 @@ const BattleVisibility=(()=>{
   for(const radius of [54,78,101,119])for(let i=0;i<12;i++){const a=i*Math.PI/6;points.push([shift*radius*Math.cos(a),radius*.86*Math.sin(a)])}
   return points
  })]
- function place(x,y,size,placed,uid){
+ function place(x,y,size,placed,uid,memory=null,dt=0){
   const r=Math.min(48,size*.46),minX=Math.max(30,size*.43),maxX=560-minX,minY=49+size*.77,maxY=811-size*.35
   let best=null,bestCost=Infinity
   // Only nearby silhouettes can overlap any candidate. The unchanged cost
   // function retains the same separation and true world-coordinate tether.
   const nearby=placed.filter(a=>Math.abs(a.x-clamp(x,minX,maxX))<220&&Math.abs(a.y-clamp(y,minY,maxY))<235)
-  for(const [dx,dy] of offsets[uid%2]){
+  const candidates=memory?[[memory.dx,memory.dy],...offsets[uid%2]]:offsets[uid%2]
+  for(const [dx,dy] of candidates){
    const px=clamp(x+dx,minX,maxX),py=clamp(y+dy,minY,maxY)
-   const shift=Math.hypot(px-x,py-y)*1.12
+   const shift=Math.hypot(px-x,py-y)*1.12+(memory?Math.hypot(px-x-memory.dx,py-y-memory.dy)*.16:0)
    if(shift>=bestCost)continue
    let overlap=0
    for(const a of nearby){
@@ -13227,6 +13357,15 @@ const BattleVisibility=(()=>{
    const cost=overlap*5+shift
    if(cost<bestCost){bestCost=cost;best={x:px,y:py,r,uid,cost}}
    if(cost===0)break
+  }
+  if(memory&&dt>0){
+   const targetX=best.x-x,targetY=best.y-y
+   // Ease the display offset, not the unit's actual battle coordinate.
+   // Where a crowd closes rapidly, accelerate rather than hiding a fighter.
+   const overlap=(px,py)=>nearby.reduce((sum,a)=>sum+Math.max(0,r+a.r-Math.hypot(a.x-px,.8*(a.y-py)))**2,0)
+   let mix=1-Math.exp(-dt*20),px=clamp(x+memory.dx+(targetX-memory.dx)*mix,minX,maxX),py=clamp(y+memory.dy+(targetY-memory.dy)*mix,minY,maxY)
+   if(overlap(px,py)>overlap(best.x,best.y)+r*r*.32){mix=Math.max(mix,.72);px=clamp(x+memory.dx+(targetX-memory.dx)*mix,minX,maxX);py=clamp(y+memory.dy+(targetY-memory.dy)*mix,minY,maxY)}
+   best={...best,x:px,y:py}
   }
   placed.push(best);return best
  }
@@ -13975,27 +14114,27 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  let ambient=null,ambientKey='',ambientStamp=0,ambientTerrain=null
  let deluxeRequested=false,terrain=null,terrainRegion=-1,terrainFree=null,paths=new Map(),shots=new Map(),fallen=[],oldUnits=new Map(),batches=[],hpTracks=new Map()
  TacticsArt.ready.then(()=>{terrain=null}).catch(()=>{})
- const arrivals=new Map();let groundMarks=[],dropFlash=null,renderBudget=BattleBudget.create()
+ const arrivals=new Map(),presentation=new Map();let groundMarks=[],dropFlash=null,renderBudget=BattleBudget.create()
  function groundMark(m){groundMarks.push(m);if(groundMarks.length>100)groundMarks.shift()}
  function prepareMotion(previous,g){
   recordStats(previous,g)
   const span=g.rush?660:duration,now=timeNow(),reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const fresh=!previous||previous.match!==g.match||previous.side!==g.side||previous.region!==g.region
-  if(fresh){actors.clear();visible.clear();arrivals.clear();groundMarks=[];dropFlash=null;renderBudget=BattleBudget.create()}
+  if(fresh){actors.clear();visible.clear();arrivals.clear();presentation.clear();groundMarks=[];dropFlash=null;renderBudget=BattleBudget.create()}
   if(g.rush&&!reduced&&!fresh){
    for(const [id,t] of arrivals)if(now-t>720)arrivals.delete(id)
    for(const u of g.units)if(!previous.units.some(v=>v.uid===u.uid))arrivals.set(u.uid,now)
   }
   if(fresh||reduced){paths=new Map();shots=new Map();fallen=[];batches=[];hpTracks=new Map()}
   else{
-   for(const [id,p] of paths)if(p.end<=now||!g.units.some(u=>u.uid===id))paths.delete(id)
-   for(const [id,p] of shots)if(p.end<=now)shots.delete(id)
+   for(const [id,p] of paths)if(p.end+(g.free?140:0)<=now||!g.units.some(u=>u.uid===id))paths.delete(id)
+   for(const [id,p] of shots)if(g.free?(p.canceledAt!==undefined?now>=p.canceledAt+155:p.impactStamp!==undefined?now>=p.impactStamp+Math.max(120,(p.event.visualMs||660)*.22):now>p.end+1600):p.end<=now)shots.delete(id)
    for(const [id,p] of hpTracks)if(p.end<=now)hpTracks.delete(id)
    fallen=fallen.filter(u=>u.end>now);batches=batches.filter(b=>b.end>now)
   }
   const incoming=new Map(),attacks=g.events.some(e=>e.type==='attack'),impact=g.events.some(e=>e.type==='impact')
   oldUnits=new Map((fresh?[]:previous.units).map(u=>[u.uid,u]))
-  if(!reduced&&g.events.some(e=>e.type!=='move'))batches.push({events:g.events,start:now,end:now+Math.max(span,...g.events.map(e=>e.visualMs||0)),span,attacks,impactPlayed:false,heard:new Set()})
+  if(!reduced&&g.events.some(e=>e.type!=='move')){const events=g.events.filter(e=>e.type!=='move');batches.push({events,start:now,end:now+Math.max(span,...events.map(e=>(e.visualMs||0)+(g.free&&e.type==='attack'?1600:0))),span,attacks,impactPlayed:false,heard:new Set()})}
   for(const e of g.events){
    if(e.type==='power'){const hero=g.units.find(u=>u.id===e.id&&u.side===e.side);if(hero){const actor=actors.get(hero.uid);actor?.speel('speciaal');if(actor){actor.specialUntil=now+600;if(g.free&&e.to&&(e.power==='blink'||e.power==='wander'))actor.last={...pos(e.to,g.side)}}}}
    if(e.type==='destroy')actors.get(e.uid)?.speel('verslagen')
@@ -14007,17 +14146,18 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     incoming.get(e.uid).push(pos(e.to,g.side))
    }
    if(e.type==='cancelStrike'){
-    const a=shots.get(e.uid);if(a?.event.key===e.key)shots.delete(e.uid)
+    const a=shots.get(e.uid);if(a?.event.key===e.key){if(g.free&&!reduced){a.cancelPhase=BattleMotion.attackFrame(a,now).phase;a.canceledAt=now}else shots.delete(e.uid)}
     for(const batch of batches)for(const ev of batch.events)if(ev.key===e.key&&ev.type==='attack')ev.canceled=true
    }
    if(e.type==='release'){
     if(g.free){
+     const activeShot=shots.get(e.uid);if(activeShot?.event.key===e.key)activeShot.releaseStamp=now
      const center=pos(e,g.side),v=visible.get(e.uid),actor=actors.get(e.uid),m=actor?.muzzle||v?.muzzle
      const source=v||{x:center.x*80+40,y:center.y*80+40}
      for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key){
       if(e.aim){ev.lockedTo=e.aim;ev.lockedFrom={x:e.x,y:e.y};ev.arc=e.arc}
       ev.firedAt=now;ev.fromScreen={x:source.x+(ev.melee?0:m?.x||0),y:source.y+(ev.melee?0:m?.y??-23)}
-      ev.flightMs=Math.max(100,(ev.impactAt-ev.releaseAt)*100)
+      ev.flightMs=Math.max(100,(ev.impactAt-ev.releaseAt)*100);batch.end=Math.max(batch.end,now+ev.flightMs+180)
      }
     }
     if(!e.melee&&sound)cues.play(e.id,'release')
@@ -14025,6 +14165,10 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(e.type==='guard'&&sound)cues.play(e.id,'release')
    if(e.type==='miss'&&sound)cues.play(e.id,'attack')
    if(g.free&&['impact','miss'].includes(e.type)){
+    const activeShot=shots.get(e.uid);if(activeShot?.event.key===e.key)activeShot.impactStamp=now
+    // Contact effects use the last visible body for a targeted hit and the
+    // true world position for an aimed area attack.
+    const hit=visible.get(e.target);if(hit&&!e.arc)e.contactScreen={x:hit.x,y:hit.y-9}
     for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key)ev.resolvedAt=now
     const style=Signature.style(e.styleId||e.id),heavy=['slam','hammer','stone','ram','fire'].includes(style.weapon)||e.splash||e.arc
     if(!reduced&&heavy){const z=pos(e,g.side);groundMark({x:z.x*80+40,y:z.y*80+48,start:now,life:3400,radius:e.splash?55:33,seed:e.uid})}
@@ -14044,13 +14188,19 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
   if(!reduced){
    for(const [id,points] of incoming){
-    // Retarget from the rendered position, keeping motion smooth across updates.
-    if(g.free&&actors.get(id)?.last)points[0]={...actors.get(id).last}
-    paths.set(id,{points,start:now,end:now+(g.rush?100*Math.max(1,(g.units.find(u=>u.uid===id)?.stepAt||g.pulse+1)-g.pulse):span*.56)})
+    const unit=g.units.find(u=>u.uid===id),ms=g.rush?100*Math.max(1,(unit?.stepAt||g.pulse+1)-g.pulse):span*.56
+    if(g.free){
+     const prior=paths.get(id),previous=prior?.ms&&now<=prior.end+55?prior:null
+     const recoil=g.events.some(e=>e.uid===id&&e.type==='recoil')
+     const track=BattleMotion.segment(points[0],points.at(-1),now,recoil?130:ms,previous,recoil)
+     track.points=points;paths.set(id,track)
+    }else paths.set(id,{points,start:now,end:now+ms})
    }
    for(const u of g.units){
-    const before=oldUnits.get(u.uid);if(!before||before.hp===u.hp)continue
-    hpTracks.set(u.uid,{from:before.hp,to:u.hp,start:now+span*(g.free?0:attacks?.76:.06),end:now+span*(g.free?.23:attacks?.95:.3)})
+    const before=oldUnits.get(u.uid);if(g.free&&before&&!incoming.has(u.uid)&&Math.hypot(u.x-before.x,u.y-before.y)>.001){paths.delete(u.uid);const actor=actors.get(u.uid);if(actor){actor.last=pos(u,g.side);actor.walk=0}presentation.delete(u.uid)}
+    if(!before||before.hp===u.hp)continue
+    const prior=hpTracks.get(u.uid),from=g.free&&prior?prior.from+(prior.to-prior.from)*ease(clamp((now-prior.start)/Math.max(1,prior.end-prior.start))):before.hp
+    hpTracks.set(u.uid,{from,to:u.hp,delta:u.hp-before.hp,start:now+span*(g.free?0:attacks?.76:.06),end:now+span*(g.free?.29:attacks?.95:.3)})
    }
   }
  }
@@ -14262,12 +14412,19 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   if(!reduced()&&visualQuality>0)RealmFX.air(q,game.region,stamp*.001,visualQuality)
   // Spell clouds and bright blasts are behind living fighters; no opaque
   // effect may hide their color, silhouette or health.
-  if(withEffects&&game.free)drawEffects(cv)
+  if(withEffects&&game.free)drawEffects(cv,'back',visualQuality)
   const previousVisible=new Map(visible);visible.clear();const now=timeNow(),units=game.units.concat(fallen.filter(u=>now<u.end))
-  if(actors.size>units.length)for(const id of actors.keys())if(!units.some(u=>u.uid===id))actors.delete(id)
-  for(const u of units.sort((a,b)=>game.free?(Number(!!b.end)-Number(!!a.end)||Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||pos(a,s).y-pos(b,s).y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
+  const ids=new Set(units.map(u=>u.uid)),positions=new Map()
+  for(const id of actors.keys())if(!ids.has(id))actors.delete(id)
+  for(const id of presentation.keys())if(!ids.has(id))presentation.delete(id)
+  for(const u of units){
+   const path=paths.get(u.uid),motion=path?clamp((now-path.start)/Math.max(1,path.end-path.start)):1
+   const point=path&&motion<1?(game.free&&path.ms?BattleMotion.sample(path,now):travel(path.points,motion)):pos(u,s)
+   positions.set(u.uid,{point,motion,path})
+  }
+  for(const u of units.sort((a,b)=>game.free?(Number(!!b.end)-Number(!!a.end)||Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||positions.get(a.uid).point.y-positions.get(b.uid).point.y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
    if(!u.end&&u.side!==s&&BattleVisibility.concealed(u,C[u.id],game.pulse||0))continue
-   const path=paths.get(u.uid),motion=path?clamp((timeNow()-path.start)/(path.end-path.start)):1,p=path&&motion<1?travel(path.points,motion):pos(u,s)
+   const {point:p,motion,path}=positions.get(u.uid)
    if(game.rush&&!reduced()&&u.type==='troop'){
     const a=actors.get(u.uid)
     if(!game.free&&a?.last&&Math.hypot(p.x-a.last.x,p.y-a.last.y)<1.6){
@@ -14281,22 +14438,24 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
    }
    const style=Signature.style(Signature.tower(u)),shot=shots.get(u.uid),mark=game.rush&&shot&&previousVisible.get(shot.event.target),
-    aimPoint=shot&&(mark?{x:(mark.x-40)/80,y:(mark.y-40)/80}:pos(shot.event.to,s)),attackPhase=shot?clamp((now-shot.start)/Math.max(1,shot.end-shot.start)):1,tint=u.side===s?'#70c7da':'#e8846f'
+    aimPoint=shot&&(mark?{x:(mark.x-40)/80,y:(mark.y-40)/80}:pos(shot.event.to,s)),attack=game.free&&!reduced()?BattleMotion.attackFrame(shot,now):{phase:shot&&!reduced()?clamp((now-shot.start)/Math.max(1,shot.end-shot.start)):1,strength:1},attackPhase=attack.phase,tint=u.side===s?'#70c7da':'#e8846f'
    let x=p.x*S+40+(u.air?9:0),y=p.y*S+40-(u.air?10:0)
    if(shot&&attackPhase>.10&&attackPhase<1&&u.type==='troop'){
     const end=aimPoint,angle=Math.atan2(end.y-p.y,end.x-p.x),release=shot.event.releasePhase??style.release
-    const curve=BattleMotion.pose(style.weapon,attackPhase,release,shot.event.charge),lunge=style.reach*curve.forward
+    const curve=BattleMotion.pose(style.weapon,attackPhase,release,shot.event.charge),lunge=style.reach*curve.forward*attack.strength
     x+=Math.cos(angle)*lunge;y+=Math.sin(angle)*lunge
-    if(shot.event.melee)y-=style.lift*curve.air
+    if(shot.event.melee)y-=style.lift*curve.air*attack.strength
    }
    const hpt=hpTracks.get(u.uid),hpProgress=hpt?clamp((now-hpt.start)/(hpt.end-hpt.start)):1,hp=hpt?hpt.from+(hpt.to-hpt.from)*ease(hpProgress):u.hp
    const c=u.id?C[u.id]:{id:0,type:'tower',king:u.king,lane:u.lane}
-   const scaleCrowd=game.free&&u.type==='troop'&&units.some(v=>v!==u&&!v.end&&v.type==='troop'&&Math.hypot(u.x-v.x,u.y-v.y)<1.07)?.85:1
+   let poseState=presentation.get(u.uid);if(!poseState){poseState={};presentation.set(u.uid,poseState)}
+   const compact=game.free&&u.type==='troop'&&units.some(v=>v!==u&&!v.end&&v.type==='troop'&&Math.hypot(u.x-v.x,u.y-v.y)<1.07)?.85:1
+   const scaleCrowd=game.free&&!reduced()?(poseState.scale=BattleMotion.easedOffset(poseState.scale??compact,compact,dt,12)):compact
    const size=game.rush&&u.type==='troop'?scaleCrowd*(u.squad?68:c.hero?120:u.max>=19?119:u.max>=13?110:u.air?97:96):u.type==='tower'?(u.king?115:100):u.type==='building'?84:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
    const bob=motion<1?Math.sin(motion*Math.PI*8)*2.5:0
    if(u.type==='tower')y=Math.max(game.free?71:58,Math.min(game.free?812:818,y))
    if(game.free&&u.type==='troop'&&!u.end){
-    const shift=BattleVisibility.place(x,y,size,placed,u.uid)
+    const shift=BattleVisibility.place(x,y,size,placed,u.uid,reduced()?null:poseState.offset,dt);poseState.offset={dx:shift.x-x,dy:shift.y-y}
     // Keep an unobtrusive ground tether to the true position only when
     // crowd separation visibly displaces a fighter.
     if(Math.hypot(shift.x-x,shift.y-y)>22){
@@ -14313,15 +14472,15 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     if(!['speciaal','geraakt','winnen'].includes(actor.actie)&&actor.actie!==action)actor.speel(action)
     const dx=p.x-(actor.last?.x??p.x),dy=p.y-(actor.last?.y??p.y),dist=Math.hypot(dx,dy)
     const target=shot&&attackPhase<1?aimPoint:null
-    const heading=target?Math.atan2(target.x-p.x,target.y-p.y):dist>.001?Math.atan2(dx,dy):actor.yaw
+    const heading=target?Math.atan2(target.x-p.x,target.y-p.y):dist>.001&&!(actor.recoilUntil>now)?Math.atan2(dx,dy):actor.yaw
     actor.yaw??=u.side===s?Math.PI-.3:.3
-    if(heading!==undefined){const turn=heading-actor.yaw;actor.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*13))}
-    actor.stride=(actor.stride||0)+Math.min(.2,dist)*style.stride
+    if(heading!==undefined)actor.yaw=BattleMotion.turn(actor.yaw,heading,dt,target?17:11)
+    actor.stride=(actor.stride||0)+Math.min(.35,dist)*style.stride
     actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
     actor.last={...p}
-    const release=Math.min(.70,shot?.event.releasePhase??style.release)
+    const release=shot?.event.releasePhase??style.release
     const special=game.free&&actor.specialUntil>now?1-(actor.specialUntil-now)/600:null
-    actor.choreo=BattleMotion.pose(style.weapon,special===null?attackPhase:clamp(special),release,shot?.event.charge);actor.strike=actor.choreo.force
+    actor.choreo=BattleMotion.pose(style.weapon,special===null?attackPhase:clamp(special),release,shot?.event.charge);if(special===null&&attack.strength<1)for(const key of ['force','forward','twist','roll','air','load','weight'])actor.choreo[key]*=attack.strength;actor.strike=actor.choreo.force
     actor.charge=shot?.event.charge?Math.sin(attackPhase*Math.PI):0
     actor.detail=units.length>20?.035:units.length>12?.015:0;actor.quality=visualQuality;actor.poseBudget=!game.free||renderBudget.allow(u.uid,actor)
     actor.alive=!u.end&&u.hp>0
@@ -14455,7 +14614,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    drawUnit(q,c,x,y,size,tint,u.side===s?0:1,bob,facing,actor)
    if(u.type==='tower'||u.type==='building'){
     const id=Signature.tower(u),target=attackPhase<1&&aimPoint
-    const bearing=target?Math.atan2(target.y-p.y,target.x-p.x):u.side===s?-Math.PI/2:Math.PI/2
+    const wanted=target?Math.atan2(target.y-p.y,target.x-p.x):u.side===s?-Math.PI/2:Math.PI/2,bearing=game.free&&!reduced()?(poseState.bearing=BattleMotion.turn(poseState.bearing??wanted,wanted,dt,9)):wanted
     q.save();q.translate(x,y)
     if(game.free&&u.type==='tower'){
      const muzzle=TowerTurrets.draw(q,id,bearing,reduced()?1:attackPhase,size,reduced()?0:now*.001,u.side===s?0:1,shot?.event.releasePhase??style.release)
@@ -14474,7 +14633,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(u.guard>0){q.fillStyle='#192637';q.fillRect(x-bw/2,barY-7,bw,4);q.fillStyle='#ffdf86';q.fillRect(x-bw/2,barY-7,bw*u.guard/u.guardMax,4)}
    q.font='bold 14px system-ui';q.textAlign='center';q.strokeStyle='#101923';q.lineWidth=3;q.strokeText(String(Math.round(hp)),x,barY+20);q.fillStyle='#fff7e2';q.fillText(String(Math.round(hp)),x,barY+20)
    }
-   if(hpt&&hpProgress>0&&hpProgress<1&&hpt.from!==hpt.to){q.save();q.globalAlpha=1-hpProgress;q.font='bold 20px system-ui';q.textAlign='center';q.strokeStyle='#111b23';q.lineWidth=3;const text=(hpt.to>hpt.from?'+':'−')+Math.abs(hpt.to-hpt.from);q.strokeText(text,x+23,y-25-hpProgress*20);q.fillStyle=hpt.to>hpt.from?'#a7ffd1':'#ffe6ad';q.fillText(text,x+23,y-25-hpProgress*20);q.restore()}
+   if(hpt&&hpProgress>0&&hpProgress<1&&hpt.from!==hpt.to){q.save();q.globalAlpha=1-hpProgress;q.font='bold 20px system-ui';q.textAlign='center';q.strokeStyle='#111b23';q.lineWidth=3;const text=(hpt.to>hpt.from?'+':'−')+Math.abs(hpt.delta??(hpt.to-hpt.from));q.strokeText(text,x+23,y-25-hpProgress*20);q.fillStyle=hpt.to>hpt.from?'#a7ffd1':'#ffe6ad';q.fillText(text,x+23,y-25-hpProgress*20);q.restore()}
    if(game.rush&&(u.boost||u.silence||u.root||u.freeze)){
     const key=u.freeze?'freeze':u.root?'root':u.silence?'silence':'boost',color={freeze:'#aaf4ff',root:'#aeff79',silence:'#f68deb',boost:'#ffe181'}[key]
     const total=(key==='root'||key==='freeze')?20*u[key]:20,remain=Math.max(0,(u.untilPulse?.[key]||0)-(game.pulse||0))
@@ -14486,6 +14645,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
   if(game.free){
+   if(withEffects)drawEffects(cv,'front',visualQuality)
    const hudRows=BattleHUD.render(q,hud)
    // A final team glyph remains legible above airborne and ground units.
    for(const a of renderedTroops){
@@ -14537,16 +14697,17 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
   if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality)}}
  }
- function drawEffects(cv){
+ function drawEffects(cv,layer='all',quality=2){
   const q=cv.getContext('2d'),s=game.side,now=timeNow()
   for(const batch of batches){if(now>=batch.end)continue;const batchTime=clamp((now-batch.start)/(batch.span||batch.end-batch.start))
   if(!game.free&&batchTime>=.77&&!batch.impactPlayed&&batch.attacks){batch.impactPlayed=true;nativeMessage('pulse','hit')}
   q.save()
   for(const [i,e] of batch.events.entries()){
    if(e.type==='move'||e.canceled)continue
+   if(game.free&&layer==='back'&&e.type==='attack'||game.free&&layer==='front'&&!['attack','impact'].includes(e.type))continue
    q.globalAlpha=1
    const t=e.visualMs?clamp((now-batch.start)/e.visualMs):batchTime
-   if(t>=1)continue
+   if(t>=1&&!(game.free&&e.type==='attack'&&e.firedAt!==undefined&&!e.resolvedAt))continue
    if(e.type==='attack'){
     const style=Signature.style(e.styleId||0),release=e.releasePhase??(game.rush?style.release:.56)
     if(!game.free&&t>=(e.melee?.725:release)&&!batch.heard.has(i)){
@@ -14555,11 +14716,13 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
     if(game.free){
      if(e.resolvedAt||e.firedAt===undefined)continue
-     const f=clamp((now-e.firedAt)/e.flightMs),to=pos(e.lockedTo||e.to,s),v=e.lockedTo?null:visible.get(e.target),
-      end=e.lockedTo?{x:to.x*80+40,y:to.y*80+40}:v?{x:v.x,y:v.y-8}:{x:to.x*80+40,y:to.y*80+32},a=e.fromScreen
-     if(e.lockedTo){q.save();q.strokeStyle=style.color;q.globalAlpha=.6;q.lineWidth=2;q.setLineDash([6,5]);q.beginPath();q.ellipse(end.x,end.y,e.arc*80,e.arc*40,0,0,Math.PI*2);q.stroke();q.restore()}
-     if(e.melee){const v=visible.get(e.uid);BattleFX.melee(q,v||a,end,f,style)}
-     else BattleFX.projectile(q,a,end,f,style,e.uid,e.splash)
+     const f=clamp((now-e.firedAt)/e.flightMs),to=pos(e.lockedTo||e.to,s),v=e.lockedTo?null:visible.get(e.target),a=e.fromScreen
+     const wanted=e.lockedTo?{x:to.x*80+40,y:to.y*80+40}:v?{x:v.x,y:v.y-8}:e.fxEnd||{x:to.x*80+40,y:to.y*80+32}
+     const delta=Math.min(.1,Math.max(0,(now-(e.fxStamp??now))/1000)),end=!e.fxEnd||e.lockedTo?wanted:{x:BattleMotion.easedOffset(e.fxEnd.x,wanted.x,delta,24),y:BattleMotion.easedOffset(e.fxEnd.y,wanted.y,delta,24)}
+     e.fxEnd=end;e.fxStamp=now
+     if(e.lockedTo){q.save();q.strokeStyle=style.color;q.globalAlpha=.49;q.lineWidth=1.6;q.setLineDash([6,5]);q.beginPath();q.ellipse(end.x,end.y,e.arc*80,e.arc*40,0,0,Math.PI*2);q.stroke();q.restore()}
+     if(e.melee){const v=visible.get(e.uid);BattleFX.melee(q,v||a,end,f,style,quality)}
+     else{BattleFX.projectile(q,a,end,f,style,e.uid,e.splash,quality);if(now-e.firedAt<135)BattleFX.flash(q,a,end,(now-e.firedAt)/135,style,quality)}
      continue
     }
     if(t<release)continue
@@ -14637,7 +14800,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     q.fillStyle='#ddffde';q.font='900 17px system-ui';q.textAlign='center';q.fillText('+1',x,y-24-t*23);q.restore()
    }else if(e.type==='impact'){
     const p=clamp(t/.75),at=pos(e,s),x=at.x*80+40,y=at.y*80+40,style=Signature.style(e.styleId),radius=e.splash?68:e.charge?52:34
-    if(game.free){BattleFX.burst(q,x,y,p,style,e.uid,e.splash||e.charge);continue}
+    if(game.free){if(layer==='front'){const contact=e.contactScreen||{x,y:y-8};BattleFX.contact(q,contact.x,contact.y,clamp((now-batch.start)/235),style,e.uid,e.splash||e.charge,quality)}else BattleFX.burst(q,x,y,p,style,e.uid,e.splash||e.charge,quality);continue}
     q.save();q.globalAlpha=1-p
     glow(q,x,y,radius*(.5+p*.65),style.color+'ce')
     q.strokeStyle=style.color;q.lineWidth=4*(1-p)+.5
