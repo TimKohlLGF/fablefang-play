@@ -89,3 +89,13 @@ Gebruik op macOS voor je eigen App Store-export:
     python3 Tools/signing.py --package /pad/game.ipa
 
 De controle gebruikt codesign en security, kijkt naar team, app-ID, vervaldatum en debugrechten van de hoofdapp. Bij afwijkende profielvormen en symlinks volgt handmatige controle in Xcode. TestFlight en validatie van het daadwerkelijke archief blijven noodzakelijk. Lokale proeven met tijdelijke testbestanden kunnen via Tools/test_upload.py en Tools/test_signing.py.
+
+## Opslagpunt 12 · apparaten en winkelschermen
+
+Via Tools/start.py kies je 7 om een eigen test-AAB te verwerken. Vereist een aangesloten, geautoriseerd Android-testtoestel met USB-foutopsporing, JDK, Android SDK Platform Tools op PATH, recente Build Tools, Pillow en BUNDLETOOL_JAR. De assistent controleert de pakketnaam en 16 KB ZIP-uitlijning van de gegenereerde APK's en vraagt lokaal om bevestiging voor installatie. Bundletool gebruikt hiervoor de lokale testsleutel. Een apparaat met een anders ondertekende versie kan de installatie weigeren. Verwijder dan niet zomaar je eigen versie met voortgang. De definitieve distributie test je via het interne Play-kanaal.
+
+Optie 8 bewaart per druk op Enter één Android-opname onder Saved/Screenshots/android. Gebruik een schoon testtoestel, zonder meldingen of persoonsgegevens. Bij onduidelijke vensterfocus stopt de opname. Gebruik dan de ingebouwde schermopname van het toestel. Voor iOS gebruik je eigen opnamen van een geïnstalleerde ontwikkel- of TestFlight-versie. Kopieer deze naar Saved/Screenshots/iphone en zo nodig Saved/Screenshots/ipad.
+
+Controleer via optie 9 één schermgroep per map. Alleen staande, volledige screenshots van de echte Unreal-client. De controle ondersteunt de grote iPhone-groepen en 13-inch iPad, plus Play-telefoons. Controleer in de winkelconsole opnieuw op schermgroep, relevantie, zichtbare privégegevens en aantallen. De tool wijzigt of verstuurt de afbeeldingen niet. Maak bij voorkeur beelden van een gevecht bij de brug, een heldenkracht, een gevecht in een andere regio, deckkeuze en het resultaat met sterren. Gebruik nooit de webdemo als bewijs voor de native app.
+
+Bronnen: https://developer.android.com/tools/adb · https://developer.android.com/tools/zipalign · https://developer.android.com/tools/bundletool · https://developer.android.com/studio/publish/app-signing · https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles
