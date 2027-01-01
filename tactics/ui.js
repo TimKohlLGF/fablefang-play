@@ -910,8 +910,8 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  }
  function drawBoard(cv,phase=clamp(1-(fxUntil-timeNow())/duration),withEffects=false){
   const q=cv.getContext('2d'),s=game.side,S=80,hud=[],placed=[],renderedTroops=[],post=[]
-  if(game.free&&!reduced())renderBudget.begin(performance.now(),actors,game.units.length)
-  const visualQuality=game.free&&!reduced()?renderBudget.level():2
+  if(!reduced())renderBudget.begin(performance.now(),actors,game.units.length)
+  const visualQuality=!reduced()?renderBudget.level():2
   if(!terrain||terrainRegion!==game.region||terrainFree!==!!game.free){
    terrain=document.createElement('canvas');terrain.width=560;terrain.height=880;terrainRegion=game.region;terrainFree=!!game.free;landscape(terrain);if(!game.free){overlay=document.createElement('canvas');overlay.width=560;overlay.height=880;landscape(overlay,true)}
   }
@@ -1232,7 +1232,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(!game.rush&&(u.freeze||u.root)){q.strokeStyle='#c7f5ff';q.lineWidth=3;q.beginPath();q.arc(x,y,30,0,Math.PI*2);q.stroke()}
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
-  RealmRig3D.end(q);cv.dataset.rig3d=RealmRig3D.status().gpu?'gpu':'cpu'
+  RealmRig3D.end(q);const renderer=RealmRig3D.status();cv.dataset.rig3d=renderer.gpu?'gpu':'cpu';cv.dataset.renderer=renderer.backend
   if(game.free&&withEffects)drawEffects(cv,'front',visualQuality)
   for(const paint of post)paint()
   if(game.free){
@@ -1285,7 +1285,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
    }
   }
-  if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality);cv.dataset.frameRate=String(renderBudget.snapshot().fps)}}
+  if(!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality);cv.dataset.frameRate=String(renderBudget.snapshot().fps)}}
  }
  function drawEffects(cv,layer='all',quality=2){
   const q=cv.getContext('2d'),s=game.side,now=timeNow()

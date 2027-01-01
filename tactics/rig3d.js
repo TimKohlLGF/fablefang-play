@@ -5,6 +5,37 @@ const RealmRig3D=(()=>{
  const mod=(a,b)=>((a%b)+b)%b,clamp=x=>Math.max(0,Math.min(1,x))
  const meshes=new Map(),buffers=new Map(),metrics={meshes:0,triangles:0,frames:0,draws:0,fallback:0},STRIDE=22
  let cv,gl,program,attrib,uni,failed=false,scene=null,lastError='',ready=false
+ let backend='cpu',lost=false
+ // Positions retain float precision. Signed normal, RGBA and four
+ // per-mesh scaled morphs fit in 32 additional bytes per vertex.
+ function pack(mesh){
+  const d=mesh.data,raw=new ArrayBuffer(mesh.vertices*44)
+  const pos=new Float32Array(raw),normal=new Int8Array(raw),rgba=new Uint8Array(raw),delta=new Int16Array(raw)
+  let span=1
+  for(let i=0;i<d.length;i+=STRIDE)for(let k=10;k<22;k++)span=Math.max(span,Math.abs(d[i+k]))
+  for(let v=0,i=0;v<mesh.vertices;v++,i+=STRIDE){
+   for(let j=0;j<3;j++){
+    pos[v*11+j]=d[i+j]
+    normal[v*44+12+j]=Math.round(127*Math.max(-1,Math.min(1,d[i+3+j])))
+   }
+   for(let j=0;j<4;j++)rgba[v*44+16+j]=Math.round(255*d[i+6+j])
+   for(let j=0;j<12;j++)delta[v*22+10+j]=Math.round(d[i+10+j]*32767/span)
+  }
+  return {raw,span}
+ }
+ function release(id){
+  const b=buffers.get(id)
+  if(!b)return
+  if(b.vao)gl.deleteVertexArray(b.vao)
+  gl.deleteBuffer(b.vbo);if(b.ibo)gl.deleteBuffer(b.ibo)
+  buffers.delete(id)
+ }
+ function layout(){
+  for(let k=0;k<attrib.length;k++){
+   gl.enableVertexAttribArray(attrib[k])
+   gl.vertexAttribPointer(attrib[k],k===2?4:3,[gl.FLOAT,gl.BYTE,gl.UNSIGNED_BYTE][k]??gl.SHORT,k!==0,44,[0,12,16,20,26,32,38][k])
+  }
+ }
  function pose(id,phase){
   const style=BattleStyle[id],kind=BattleRig.styles[id][2],flying=!!Tactics.roster[id].air
   const hz=kind==='moth'?11:id===40?4.7:7.3
@@ -43,7 +74,7 @@ const RealmRig3D=(()=>{
   }
   const mesh={data:indexed?data.slice(0,i):data,count,vertices:i/STRIDE,indices,muzzles:poses.map(p=>p.muzzle),id};metrics.meshes++;metrics.triangles+=count/3
   // At most eighteen active CPU/GPU meshes; revisit an evicted card lazily.
-  if(meshes.size>=18){const old=meshes.keys().next().value;meshes.delete(old);const b=buffers.get(old);if(b&&gl){gl.deleteBuffer(b.vbo);if(b.ibo)gl.deleteBuffer(b.ibo)}buffers.delete(old)}
+  if(meshes.size>=18){const old=meshes.keys().next().value;meshes.delete(old);release(old)}
   meshes.set(id,mesh);return mesh
  }
  function weights(id,a){
@@ -55,19 +86,30 @@ const RealmRig3D=(()=>{
  }
  function compile(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
  function init(){
-  if(ready&&!gl.isContextLost())return true
-  if(failed||typeof document==='undefined')return false
-  try{
-   cv=document.createElement('canvas');cv.width=560;cv.height=880
-   gl=cv.getContext('webgl',{alpha:true,antialias:true,depth:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'high-performance'})
-   if(!gl)throw Error('WebGL unavailable')
+  if(lost||failed||typeof document==='undefined')return false
+  if(ready)return !gl.isContextLost()
+  for(const api of gl?[backend]:['webgl2','webgl'])try{
+   if(!gl){
+    cv=document.createElement('canvas');cv.width=560;cv.height=880
+    gl=cv.getContext(api,{alpha:true,antialias:true,depth:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'high-performance'})
+    if(!gl)continue
+    backend=api
+    cv.addEventListener('webglcontextlost',e=>{
+     e.preventDefault();if(e.target!==cv)return
+     lost=true;ready=false;buffers.clear()
+    })
+    cv.addEventListener('webglcontextrestored',e=>{
+     if(e.target!==cv)return
+     lost=false;failed=false;ready=false;lastError=''
+    })
+   }
    const vs=compile(gl.VERTEX_SHADER,`
    attribute vec3 p,n,d1,d2,d3,d4;attribute vec4 c;
-   uniform vec4 weights;uniform vec2 facing;uniform vec2 viewport;uniform vec4 matrix;uniform vec2 origin;
+   uniform float span;uniform vec4 weights;uniform vec2 facing;uniform vec2 viewport;uniform vec4 matrix;uniform vec2 origin;
    uniform float size,depth,bob,enemy,opacity,lean;
    varying vec3 normal,albedo,localPos;varying float alpha,metal;
    void main(){
-    vec3 local=p+d1*weights.x+d2*weights.y+d3*weights.z+d4*weights.w;
+    vec3 local=p+span*(d1*weights.x+d2*weights.y+d3*weights.z+d4*weights.w);
     local.z+=max(0.,local.y-10.)*lean;
     local.y+=bob;
     float x=local.x*facing.x+local.z*facing.y,z=local.z*facing.x-local.x*facing.y;
@@ -107,11 +149,11 @@ const RealmRig3D=(()=>{
    }`)
    program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
-   attrib=['p','n','c','d1','d2','d3','d4'].map(n=>gl.getAttribLocation(program,n));uni=Object.fromEntries(['weights','facing','viewport','matrix','origin','size','depth','bob','enemy','opacity','lean','sculpted'].map(n=>[n,gl.getUniformLocation(program,n)]))
-   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;buffers.clear()})
-   cv.addEventListener('webglcontextrestored',()=>{failed=false;ready=false})
-   ready=true;return true
-  }catch(e){lastError=String(e);failed=true;return false}
+   attrib=['p','n','c','d1','d2','d3','d4'].map(n=>gl.getAttribLocation(program,n));uni=Object.fromEntries(['span','weights','facing','viewport','matrix','origin','size','depth','bob','enemy','opacity','lean','sculpted'].map(n=>[n,gl.getUniformLocation(program,n)]))
+   gl.deleteShader(vs);gl.deleteShader(fs)
+   ready=true;lastError='';return true
+  }catch(e){lastError=String(e);gl=null;backend='cpu';buffers.clear()}
+  failed=true;return false
  }
  function begin(q,quality=2){
   if(scene||!init())return false
@@ -150,13 +192,16 @@ const RealmRig3D=(()=>{
    for(let i=0;i<batch.items.length;i++){
     const a=batch.items[i],{mesh,m}=a;let b=buffers.get(a.id)
     if(!b){
-     if(buffers.size>=22){const old=buffers.keys().next().value,entry=buffers.get(old);gl.deleteBuffer(entry.vbo);if(entry.ibo)gl.deleteBuffer(entry.ibo);buffers.delete(old)}
-     b={vbo:gl.createBuffer(),ibo:mesh.indices?gl.createBuffer():null}
-     gl.bindBuffer(gl.ARRAY_BUFFER,b.vbo);gl.bufferData(gl.ARRAY_BUFFER,mesh.data,gl.STATIC_DRAW)
+     if(buffers.size>=18)release(buffers.keys().next().value)
+     const {raw,span}=pack(mesh)
+     b={vbo:gl.createBuffer(),ibo:mesh.indices?gl.createBuffer():null,vao:backend==='webgl2'?gl.createVertexArray():null,span}
+     if(b.vao)gl.bindVertexArray(b.vao)
+     gl.bindBuffer(gl.ARRAY_BUFFER,b.vbo);gl.bufferData(gl.ARRAY_BUFFER,raw,gl.STATIC_DRAW)
      if(b.ibo){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)}
-     buffers.set(a.id,b)
-    }else{gl.bindBuffer(gl.ARRAY_BUFFER,b.vbo);if(b.ibo)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.ibo)}
-    for(let k=0;k<attrib.length;k++){gl.enableVertexAttribArray(attrib[k]);gl.vertexAttribPointer(attrib[k],k===2?4:3,gl.FLOAT,false,STRIDE*4,k*12+(k>2?4:0))}
+     layout();buffers.set(a.id,b)
+    }else if(b.vao)gl.bindVertexArray(b.vao)
+    else{gl.bindBuffer(gl.ARRAY_BUFFER,b.vbo);if(b.ibo)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.ibo);layout()}
+    gl.uniform1f(uni.span,b.span)
     gl.uniform4fv(uni.weights,a.w);gl.uniform2f(uni.facing,Math.cos(a.yaw),Math.sin(a.yaw));gl.uniform4f(uni.matrix,m.a,m.b,m.c,m.d);gl.uniform2f(uni.origin,m.e,m.f)
     gl.uniform1f(uni.size,a.size);gl.uniform1f(uni.depth,.84-i*1.68/Math.max(1,batch.items.length));gl.uniform1f(uni.bob,a.bob);gl.uniform1f(uni.enemy,a.enemy);gl.uniform1f(uni.opacity,a.opacity);gl.uniform1f(uni.lean,a.lean);gl.uniform1f(uni.sculpted,HeroSculpt.has(a.id)?1:0)
     if(b.ibo)gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);else gl.drawArrays(gl.TRIANGLES,0,mesh.count);metrics.draws++
@@ -172,7 +217,7 @@ const RealmRig3D=(()=>{
   const run=()=>{const id=queue.shift();if(id&&!meshes.has(id)){try{model(id)}catch(e){lastError=String(e)}}if(queue.length)schedule()}
   const schedule=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:350});else setTimeout(run,65)};schedule()
  }
- return {draw,begin,end,model,weights,warm,available:init,status:()=>({...metrics,cache:meshes.size,gpu:ready&&!failed,lastError})}
+ return {draw,begin,end,model,pack,weights,warm,available:init,status:()=>({...metrics,backend:ready&&!failed?backend:'cpu',cache:meshes.size,gpu:ready&&!failed,lastError})}
 })()
 
 // Illustrated collector-card treatment. All 67 existing identities retain

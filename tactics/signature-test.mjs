@@ -77,6 +77,11 @@ const silhouettes=new Set()
 for(const c of roster.filter(c=>c?.type==='troop')){
  const mesh=RealRig.model(c.id),d=mesh.data
  assert(mesh.count>200&&d.length===mesh.vertices*22&&d.every(Number.isFinite),'Valid triangulated mesh '+c.id)
+ const {raw,span}=RealRig.pack(mesh),packed=new Int16Array(raw)
+ assert.equal(raw.byteLength,d.byteLength/2)
+ for(let v=0;v<mesh.vertices;v++)for(let k=10;k<22;k++){
+  assert(Math.abs(d[v*22+k]-packed[v*22+k]*span/32767)<.01,'Mobile morph precision '+c.id)
+ }
  let lo=Infinity,hi=-Infinity,moving=0,striking=0
  for(let i=0;i<d.length;i+=22){lo=Math.min(lo,d[i+2]);hi=Math.max(hi,d[i+2]);if(Math.abs(d[i+10])+Math.abs(d[i+11])+Math.abs(d[i+12])>.05)moving++;if(Math.abs(d[i+19])+Math.abs(d[i+20])+Math.abs(d[i+21])>.05)striking++}
  assert(hi-lo>10&&moving>20&&striking>20,'Genuine spatial gait & strike morph '+c.id)

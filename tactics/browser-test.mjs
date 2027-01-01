@@ -354,6 +354,29 @@ try{
  })
  assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7);assert.equal(motionQA.powers,6);assert(motionQA.contacts>0&&motionQA.slashes===3&&motionQA.bodyFrames===8)
  console.log('Distinct body movement, projectile, slash and contact families',motionQA)
+ // Exercise legacy and software paths independently of the main page.
+ for(const limit of ['webgl','cpu']){
+  const probe=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,reducedMotion:'reduce'})
+  await probe.addInitScript(limit=>{
+   const original=HTMLCanvasElement.prototype.getContext
+   HTMLCanvasElement.prototype.getContext=function(api,...args){
+    if(api==='webgl2'||(limit==='cpu'&&api==='webgl'))return null
+    return original.call(this,api,...args)
+   }
+  },limit)
+  await probe.goto(url)
+  const result=await probe.evaluate(async()=>{
+   await TacticsArt.ready
+   const c=document.createElement('canvas');c.width=c.height=160
+   const q=c.getContext('2d');q.translate(80,90)
+   RealmRig3D.draw(q,1,110,0,{tijd:1,alive:true,yaw:.3})
+   return {...RealmRig3D.status(),visible:q.getImageData(0,0,160,160).data.some((v,i)=>i%4===3&&v>150)}
+  })
+  assert(result.visible,JSON.stringify(result))
+  assert(result.backend===limit||result.backend==='cpu'&&!result.lastError,JSON.stringify(result))
+  console.log('Mobile fallback',limit,result.backend)
+  await probe.close()
+ }
  const gpuQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=360;cv.height=260;const q=cv.getContext('2d'),poses=new Set()
   const supported=RealmRig3D.available(),before=RealmRig3D.status()
@@ -372,7 +395,7 @@ try{
    poses.add(cv.toDataURL())
   }
   const after=RealmRig3D.status()
-  return {supported,poses:poses.size,frames:after.frames-before.frames,draws:after.draws-before.draws,error:after.lastError,gpu:after.gpu}
+  return {supported,backend:after.backend,poses:poses.size,frames:after.frames-before.frames,draws:after.draws-before.draws,error:after.lastError,gpu:after.gpu}
  })
  assert.equal(gpuQA.poses,8)
  if(gpuQA.supported){assert(gpuQA.gpu,JSON.stringify(gpuQA));assert.equal(gpuQA.frames,8);assert.equal(gpuQA.draws,24)}
