@@ -1,5 +1,8 @@
 #include "Rush.h"
 #include "RushVM.h"
+#include "Misc/ConfigCacheIni.h"
+#include "HAL/PlatformProcess.h"
+#include "GameFramework/PlayerInput.h"
 #include "RushCache.h"
 #include "Architecture.h"
 #include "ProceduralMeshComponent.h"
@@ -99,6 +102,8 @@ struct FRushSession {
  void* VM=nullptr;
  FObjRush View,Collection;
  TArray<int32> Draft;
+ bool About=false,ConfirmErase=false;
+ FString PrivacyURL,SupportURL,Notice;
  bool Editing=false;
  int32 Page=0,Replace=0;
  FString DeckNotice;
@@ -140,7 +145,8 @@ struct FRushSession {
   if(auto Light=Cast<UDirectionalLightComponent>(Sun->GetLightComponent())){
    Light->SetDynamicShadowCascades(1);Light->SetDynamicShadowDistanceMovableLight(3200.f);
   }
-  PC->ConsoleCommand(TEXT("t.MaxFPS 60"));
+  GConfig->GetString(TEXT("RiverRush.Store"),TEXT("PrivacyURL"),PrivacyURL,GGameIni);
+  GConfig->GetString(TEXT("RiverRush.Store"),TEXT("SupportURL"),SupportURL,GGameIni);
   H->Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Rush.M_Rush"));
   for(auto File:{TEXT("troops.png"),TEXT("remaining.png"),TEXT("premium-realms.png")}){
    TArray<uint8> Data;FFileHelper::LoadFileToArray(Data,*RushPath(File));
@@ -343,7 +349,7 @@ struct FRushSession {
   }
  }
  void Frame(float Dt,float W,float Y){
-  if(W<=0||Y<=0)return;
+  if(W<=0||Y<=0||!PC||!Camera)return;
   Width=FMath::Min(W,Y*.535f);Height=Y;
   const float L=(W-Width)/2,U=Width/390.f;
   Camera->GetCameraComponent()->SetOrthoWidth(780*W/Width);
@@ -358,12 +364,54 @@ struct FRushSession {
   };
   auto Btn=[&](FString Text,float Mid,float Top,float Size,bool On=false){
    float A=L+Mid*Width,B=Top*Y,R=Size*Width*.5f;
-   H->DrawRect(On?Gold:FLinearColor(.07,.17,.27),A-R,B-21*U,2*R,42*U);
+   H->DrawRect(On?Gold:FLinearColor(.07,.17,.27),A-R,B-24*U,2*R,48*U);
    Label(Text,A,B,1.34f,On?Ink:White);
-   return Tap&&FMath::Abs(X-A)<=R&&FMath::Abs(Z-B)<=21*U;
+   return Tap&&FMath::Abs(X-A)<=R&&FMath::Abs(Z-B)<=24*U;
   };
   auto Progress=H->Progress;
   if(Fault){Label(TEXT("Controleer spelbestanden en materiaal"),W/2,Y/2,1.1,Gold);return;}
+  const bool Back=PC->WasInputKeyJustPressed(EKeys::Escape)||PC->WasInputKeyJustPressed(EKeys::Android_Back);
+  if(Back&&(ConfirmErase||About||Editing||!Menu)){
+   if(ConfirmErase)ConfirmErase=false;
+   else if(About)About=false;
+   else if(Editing)Editing=false;
+   else if(!Menu&&View.IsValid()&&!View->GetBoolField(TEXT("done")))Paused=!Paused;
+   return;
+  }
+  if(About){
+   H->DrawRect(Ink,0,0,W,Y);
+   Label(TEXT("Privacy en hulp"),W/2,Y*.10,1.9,Gold);
+   if(ConfirmErase){
+    Label(TEXT("Lokale voortgang wissen?"),W/2,Y*.32,1.45,White);
+    Label(TEXT("Je sterren en eigen deck gaan verloren."),W/2,Y*.4,1.07,White);
+    if(Btn(TEXT("Annuleren"),.5,.57,.72,true))ConfirmErase=false;
+    if(Btn(TEXT("Definitief wissen"),.5,.7,.72)){
+     const FString Slot=TEXT("RiverRush_v1");
+     bool Removed=!UGameplayStatics::DoesSaveGameExist(Slot,0)||UGameplayStatics::DeleteGameInSlot(Slot,0);
+     if(Removed){
+      H->Progress=NewObject<URushSave>(H);H->Progress->Stars.SetNumZeroed(48);
+      Draft.Reset();SaveFailed=false;
+     }
+     Notice=Removed?TEXT("Lokale voortgang gewist"):TEXT("Wissen mislukt");
+     ConfirmErase=false;
+    }
+    return;
+   }
+   Label(TEXT("Je speelt offline, zonder account."),W/2,Y*.20,1.16,White);
+   Label(TEXT("Je deck, level en sterren worden"),W/2,Y*.26,1.16,White);
+   Label(TEXT("op dit apparaat bewaard."),W/2,Y*.30,1.16,White);
+   Label(TEXT("Geen advertenties of aankopen."),W/2,Y*.37,1.16,White);
+   auto External=[&](const FString& Url){
+    FString Error;FPlatformProcess::LaunchURL(*Url,nullptr,&Error);
+    Notice=Error.IsEmpty()?TEXT(""):TEXT("Pagina niet beschikbaar");
+   };
+   if(PrivacyURL.StartsWith(TEXT("https://"))&&Btn(TEXT("Privacybeleid"),.5,.48,.72))External(PrivacyURL);
+   if(SupportURL.StartsWith(TEXT("https://"))&&Btn(TEXT("Hulp en contact"),.5,.58,.72))External(SupportURL);
+   if(Btn(TEXT("Voortgang wissen"),.5,.69,.72))ConfirmErase=true;
+   Label(Notice,W/2,Y*.78,1.15,Gold);
+   if(Btn(TEXT("Terug"),.5,.88,.72,true))About=false;
+   return;
+  }
   if(Editing){
    H->DrawRect(Ink,0,0,W,Y);
    const auto& Cards=Collection->GetArrayField(TEXT("cards"));
@@ -405,7 +453,7 @@ struct FRushSession {
   }
   if(Menu){
    H->DrawRect(Ink,0,0,W,Y);
-   if(SaveFailed)Label(TEXT("Opslaan mislukt. Probeer opnieuw."),W/2,Y*.913,1.05,Gold);
+   if(SaveFailed)Label(TEXT("Opslaan mislukt. Probeer opnieuw."),W/2,Y*.065,1.05,Gold);
    int Region=Progress->Stage/8;
    if(H->Sheets[2])H->DrawTexture(H->Sheets[2],L,Y*.10,Width,Y*.34,(Region%3)/3.f,(Region/3)/2.f,1.f/3,.5);
    Label(TEXT("RIVER RUSH"),W/2,Y*.39,3.2,Gold);
@@ -427,7 +475,8 @@ struct FRushSession {
     else for(auto& Item:Collection->GetArrayField(TEXT("decks"))[Progress->Deck]->AsArray())Draft.Add(int32(Item->AsNumber()));
     Editing=Valid(Draft);
    }
-   if(Btn(TEXT("Speel"),.5,.82,.72,true)){Save();Start();}return;
+   if(Btn(TEXT("Privacy en hulp"),.5,.89,.65)){Notice.Reset();About=true;return;}
+   if(Btn(TEXT("Speel"),.5,.79,.72,true)){Save();Start();}return;
   }
   if(!Paused&&!View->GetBoolField(TEXT("done")))Animate(Dt);
   if(Fault)return;

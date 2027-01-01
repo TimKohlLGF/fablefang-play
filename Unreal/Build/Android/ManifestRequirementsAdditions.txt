@@ -1,0 +1,5 @@
+<uses-permission xmlns:tools="http://schemas.android.com/tools" android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+<uses-permission xmlns:tools="http://schemas.android.com/tools" android:name="android.permission.CAMERA" tools:node="remove"/>
+<uses-permission xmlns:tools="http://schemas.android.com/tools" android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+<uses-permission xmlns:tools="http://schemas.android.com/tools" android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
+<uses-permission xmlns:tools="http://schemas.android.com/tools" android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>

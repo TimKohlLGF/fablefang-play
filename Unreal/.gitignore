@@ -7,3 +7,11 @@ Content/Materials/
 Source/RiverRush/QJS/
 *.sln
 .vs/
+Store/publisher.json
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.p8
+**/__pycache__/
+Store/public/
