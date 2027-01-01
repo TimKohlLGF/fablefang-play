@@ -11402,14 +11402,14 @@ const BattleRig=(()=>{
   [-34,24,16,19,38],[31,-12,9,17,35],[-51,38,7,7,77],[47,-13,-23,14,52],[52,35,17,22,38],[-81,16,3,6,64],
   [19,41,12,23,32],[-22,-26,14,10,55],[13,44,6,11,63],[-36,35,-19,16,72]]
  gait[65]=[58,29,-16,11,65];gait[66]=[-38,36,14,25,27];gait[67]=[35,-20,11,13,59]
- function render(q,id,size,enemy,a,forceCanvas=false){
+ function render(q,id,size,enemy,a,forceCanvas=false,collect=false){
   const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xc79344,steel=0x8597ab,ink=0x302a33,team=enemy?0xe34844:0x249de9
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
   const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw,curve=a.choreo,weight=curve?.weight||0
   const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
   const width=[1,1.08,.82,.83,1.32,.78,.85,1.38,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
   const stature=[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
-  const yaw=(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit+(curve?.twist||0)*.26,C=cos(yaw),S=sin(yaw)
+  const yaw=collect?0:(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit+(curve?.twist||0)*.26,C=cos(yaw),S=sin(yaw)
   const bob=-(.55+bounce*.076)*run*cos(phase*2)-(a.reeling||0)*2.5+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16+((curve?.air||0)*12)-Math.abs(weight)*1.5
   const faces=[];a.muzzle=null
   function project(x,h,z){
@@ -11418,11 +11418,11 @@ const BattleRig=(()=>{
    z+=spine*(lean*hit*.008+run*.067+(a.charge||0)*.13+weight*.12)
    x+=spine*(roll*hit*.008+swing*.04+(curve?.roll||0)*.09)
    const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45,x,h,z]}
-  function anchor(x,h,z){const p=project(x,h,z);a.muzzle={x:p[0]*size/82,y:p[1]*size/82+size*.29}}
+  function anchor(x,h,z){const p=project(x,h,z);a.muzzle={x:p[0]*size/82,y:p[1]*size/82+size*.29};if(collect)a.meshMuzzle=p.slice(3)}
   function face(p,color,normals=null){
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
-   if(nz<=0)return
+   if(!collect&&nz<=0)return
    const mag=Math.hypot(nx,ny,nz)||1,n=[nx/mag,ny/mag,nz/mag]
    const light=(-.48*nx-.66*ny+.57*nz)/mag
    faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.max(7,Math.round(11.5+7.5*light))),color,n,normals])
@@ -11804,6 +11804,7 @@ const BattleRig=(()=>{
   if(!a.muzzle)anchor(0,head+7,19)
 
   }
+  if(collect)return {faces,muzzle:a.meshMuzzle||[0,38,12]}
   q.save();q.translate(0,size*.29);q.scale(size/82,size/82)
   // Living actors cannot inherit a defeated animation's opacity.
   q.globalAlpha*=a.alive?1:1-(a.nu?.weg||0);q.rotate(a.alive&&a.actie==='verslagen'?0:a.nu?.rot||0)
@@ -11815,7 +11816,7 @@ const BattleRig=(()=>{
  // Store one pose per active actor. Keep movement at display refresh rate
  // and redraw immediately on turning, attacking, landing or changing action.
  function draw(q,id,size,enemy,a){
-  if(!a){render(q,id,size,enemy,{tijd:0});return}
+  if(!a){render(q,id,size,enemy,{tijd:0,alive:true});return}
   if(!a.pose){
    a.pose=document.createElement('canvas')
    // Supersample silhouettes for smoother edges on Retina screens.
@@ -11825,7 +11826,7 @@ const BattleRig=(()=>{
   }
   const age=a.tijd-(a.poseTime??-1)
   const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.095:.033+(a.detail||0)
-  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||a.poseAlive!==a.alive||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
+  if((a.poseBudget!==false||a.poseTime===undefined)&&(age<0||age>=interval||a.poseAction!==a.actie||a.poseSize!==size||a.poseAlive!==a.alive||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
    const ctx=a.pose.getContext('2d')
    ctx.setTransform(1.5,0,0,1.5,144,154.5);ctx.clearRect(-96,-103,192,192)
    render(ctx,id,size,enemy,a,a.forceCanvas)
@@ -11967,16 +11968,13 @@ const BattlePortrait=(()=>{
   const cv=document.createElement('canvas');cv.width=cv.height=128
   const q=cv.getContext('2d'),img=PaintedArmy.get(id)
   if(!img)return cv
-  const hue=BattleStyle[id].color
-  const light=q.createRadialGradient(65,49,5,64,62,88)
-  light.addColorStop(0,hue);light.addColorStop(.55,hue+'77');light.addColorStop(1,'#0c101b')
-  q.fillStyle='#132237';q.fillRect(0,0,128,128);q.fillStyle=light;q.fillRect(0,0,128,128)
-  q.imageSmoothingQuality='high';q.shadowColor='#060a14cc';q.shadowOffsetY=4;q.shadowBlur=6
-  // Use the very same shaded character relief as the arena and inspector.
-  const model=RushRelief.view(img,id,0,1,0)
-  q.drawImage(model,2,1,124,124)
-  q.shadowBlur=0;q.shadowOffsetY=0
-  const shade=q.createLinearGradient(0,0,128,128);shade.addColorStop(0,'#fff5cd23');shade.addColorStop(.42,'#ffffff00');shade.addColorStop(1,'#08162244');q.fillStyle=shade;q.fillRect(0,0,128,128)
+  const card=Tactics.roster[id]
+  CardFinish.paint(q,card,()=>{
+   // Use the original hand-painted character, not a generic icon. The
+   // same model identity and equipment are animated on the field.
+   q.imageSmoothingQuality='high';q.shadowColor='#030916c0';q.shadowOffsetY=4;q.shadowBlur=6
+   q.drawImage(img,3,0,122,122);q.shadowBlur=0;q.shadowOffsetY=0
+  })
   portraits.set(id,cv);return cv
  }
 })()
@@ -12074,6 +12072,186 @@ const RushRelief=(()=>{
   q.drawImage(m,x,y-foot,w,h);q.restore()
  }
  return {view,cast,cached,stats:()=>({generated,hits,size:frames.size})}
+})()
+
+// Original Fablefang meshes. Five matching model-space poses are generated
+// once per card and uploaded as a single immutable vertex buffer. Every
+// subsequent frame interpolates the actual vertices in the GPU, not sprites.
+const RealmRig3D=(()=>{
+ const mod=(a,b)=>((a%b)+b)%b,clamp=x=>Math.max(0,Math.min(1,x))
+ const meshes=new Map(),buffers=new Map(),metrics={meshes:0,triangles:0,frames:0,draws:0,fallback:0},STRIDE=21
+ let cv,gl,program,attrib,uni,failed=false,scene=null,lastError='',ready=false
+ function pose(id,phase){
+  const style=BattleStyle[id],kind=BattleRig.styles[id][2],flying=!!Tactics.roster[id].air
+  const hz=kind==='moth'?11:id===40?4.7:7.3
+  const a={tijd:flying&&phase>=1&&phase<=2?mod((phase===1?Math.PI/2:Math.PI*1.5)-id,2*Math.PI)/hz:0,walk:phase===1||phase===2?1:0,stride:phase===1?.7:Math.PI+.7,yaw:0,alive:true}
+  if(phase===3||phase===4){a.choreo=BattleMotion.pose(style.weapon,phase===3?style.release:.78,style.release);a.strike=a.choreo.force}
+  return BattleRig.render(null,id,82,0,a,true,true)
+ }
+ function model(id){
+  if(meshes.has(id))return meshes.get(id)
+  const poses=[0,1,2,3,4].map(p=>pose(id,p)),base=poses[0]
+  if(poses.some(p=>p.faces.length!==base.faces.length))throw Error('Nonmatching rig '+id)
+  const count=base.faces.reduce((sum,f)=>sum+(f[1].length-2)*3,0),data=new Float32Array(count*STRIDE)
+  let i=0
+  for(let f=0;f<base.faces.length;f++){
+   const face=base.faces[f],p=face[1],col=face[3]
+   if(poses.some(v=>v.faces[f][1].length!==p.length))throw Error('Nonmatching face '+id)
+   for(let j=1;j<p.length-1;j++)for(const k of [0,j,j+1]){
+    const v=p[k],n=face[5]?.[k]||face[4],h=-.893*n[1]+.45*n[2],z=.45*n[1]+.893*n[2]
+    data[i++]=v[3];data[i++]=v[4];data[i++]=v[5]
+    data[i++]=n[0];data[i++]=h;data[i++]=z
+    data[i++]=((col>>16)&255)/255;data[i++]=((col>>8)&255)/255;data[i++]=(col&255)/255
+    for(let k2=1;k2<poses.length;k2++){
+     const w=poses[k2].faces[f][1][k];data[i++]=w[3]-v[3];data[i++]=w[4]-v[4];data[i++]=w[5]-v[5]
+    }
+   }
+  }
+  const mesh={data,count,muzzles:poses.map(p=>p.muzzle),id};metrics.meshes++;metrics.triangles+=count/3
+  // At most eighteen active CPU/GPU meshes; revisit an evicted card lazily.
+  if(meshes.size>=18){const old=meshes.keys().next().value;meshes.delete(old);const b=buffers.get(old);if(b&&gl)gl.deleteBuffer(b);buffers.delete(old)}
+  meshes.set(id,mesh);return mesh
+ }
+ function weights(id,a){
+  const kind=BattleRig.styles[id][2],air=Tactics.roster[id].air,t=a.tijd||0
+  const wave=air?Math.sin(t*(kind==='moth'?11:id===40?4.7:7.3)+id):Math.sin((a.stride||0)+Math.PI/2-.7)*(a.walk||0)
+  const load=clamp(a.choreo?.load||0),strike=clamp(Math.max(0,a.choreo?.force??a.strike??0))
+  const move=1-.78*Math.max(load,strike)
+  return [Math.max(0,wave)*move,Math.max(0,-wave)*move,load,strike]
+ }
+ function compile(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+ function init(){
+  if(ready&&!gl.isContextLost())return true
+  if(failed||typeof document==='undefined')return false
+  try{
+   cv=document.createElement('canvas');cv.width=560;cv.height=880
+   gl=cv.getContext('webgl',{alpha:true,antialias:true,depth:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'high-performance'})
+   if(!gl)throw Error('WebGL unavailable')
+   const vs=compile(gl.VERTEX_SHADER,`
+   attribute vec3 p,n,c,d1,d2,d3,d4;
+   uniform vec4 weights;uniform vec2 facing;uniform vec2 viewport;uniform vec4 matrix;uniform vec2 origin;
+   uniform float size,depth,bob,enemy,opacity,lean;
+   varying vec3 normal,albedo,localPos;varying float alpha,metal;
+   void main(){
+    vec3 local=p+d1*weights.x+d2*weights.y+d3*weights.z+d4*weights.w;
+    local.z+=max(0.,local.y-10.)*lean;
+    local.y+=bob;
+    float x=local.x*facing.x+local.z*facing.y,z=local.z*facing.x-local.x*facing.y;
+    vec2 screen=vec2(x,z*.45-local.y*.893)*size/82.+vec2(0.,size*.29);
+    vec2 world=origin+vec2(matrix.x*screen.x+matrix.z*screen.y,matrix.y*screen.x+matrix.w*screen.y);
+    float d=z*.893+local.y*.45;
+    gl_Position=vec4(world.x/viewport.x*2.-1.,1.-world.y/viewport.y*2.,depth-d*.000035,1.);
+    float nx=n.x*facing.x+n.z*facing.y,nz=n.z*facing.x-n.x*facing.y;
+    normal=vec3(nx,nz*.45-n.y*.893,nz*.893+n.y*.45);
+    vec3 team=vec3(36.,157.,233.)/255.;
+    albedo=distance(c,team)<.008?mix(vec3(.09,.54,.82),vec3(.86,.23,.17),enemy):c;
+    metal=clamp(max(0.,1.-abs(c.r-c.g)*5.)*max(0.,(c.b-.37)*1.6)+max(0.,c.r-c.b-.24)*.55,0.,.93);
+    localPos=local;alpha=opacity;
+   }`)
+   const fs=compile(gl.FRAGMENT_SHADER,`
+   precision mediump float;
+   varying vec3 normal,albedo,localPos;varying float alpha,metal;
+   float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+   void main(){
+    vec3 n=normalize(normal),key=normalize(vec3(-.52,-.65,.72)),fill=normalize(vec3(.76,.19,.61));
+    float diffuse=max(0.,dot(n,key)),bounce=max(0.,dot(n,fill)),rim=pow(1.-max(0.,n.z),2.3);
+    vec3 halfv=normalize(key+vec3(0.,0.,1.));float shine=pow(max(0.,dot(n,halfv)),mix(13.,48.,metal));
+    float grain=hash(floor(localPos*1.6)),fold=sin(localPos.x*.72+localPos.y*.38)*sin(localPos.z*.88+localPos.y*.49);
+    vec3 base=pow(albedo,vec3(2.0))*(.91+.13*grain+.035*fold);
+    float ao=.74+.26*clamp(localPos.y/55.,0.,1.);
+    vec3 lit=base*(vec3(.29,.34,.43)+diffuse*vec3(1.31,1.10,.88)+bounce*vec3(.26,.41,.61))*ao;
+    lit+=mix(vec3(.95,.90,.78),base+.2,metal)*shine*(.11+.55*metal);
+    lit+=rim*mix(vec3(.05,.13,.23),vec3(.28,.39,.47),metal);
+    vec3 tone=lit*(1.+lit/2.7)/(1.+lit);
+    gl_FragColor=vec4(pow(clamp(tone*1.19,0.,1.),vec3(.5))*alpha,alpha);
+   }`)
+   program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
+   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+   attrib=['p','n','c','d1','d2','d3','d4'].map(n=>gl.getAttribLocation(program,n));uni=Object.fromEntries(['weights','facing','viewport','matrix','origin','size','depth','bob','enemy','opacity','lean'].map(n=>[n,gl.getUniformLocation(program,n)]))
+   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;buffers.clear()})
+   cv.addEventListener('webglcontextrestored',()=>{failed=false;ready=false})
+   ready=true;return true
+  }catch(e){lastError=String(e);failed=true;return false}
+ }
+ function begin(q,quality=2){
+  if(scene||!init())return false
+  scene={q,quality,items:[]};return true
+ }
+ function muzzle(mesh,id,size,a,w,yaw){
+  const b=mesh.muzzles[0].slice()
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++)b[j]+=(mesh.muzzles[i+1][j]-mesh.muzzles[0][j])*w[i]
+  const x=b[0]*Math.cos(yaw)+b[2]*Math.sin(yaw),z=b[2]*Math.cos(yaw)-b[0]*Math.sin(yaw)
+  a.muzzle={x:x*size/82,y:(z*.45-b[1]*.893)*size/82+size*.29}
+ }
+ function fallback(q,id,size,enemy,a){
+  if(a.tijd===undefined)a.tijd=0;if(a.alive===undefined)a.alive=true
+  if(size>164)BattleRig.render(q,id,size,enemy,a,true);else BattleRig.draw(q,id,size,enemy,a)
+ }
+ function draw(q,id,size,enemy,a={}){
+  if(!BattleRig.styles[id])return false
+  const immediate=!scene||scene.q!==q
+  if(immediate&&!begin(q,a.quality??2)){metrics.fallback++;fallback(q,id,size,enemy,a);return true}
+  try{
+   const mesh=model(id),w=weights(id,a),yaw=a.yaw??(enemy?.35:Math.PI-.35),m=q.getTransform(),t=a.tijd||0
+   muzzle(mesh,id,size,a,w,yaw)
+   scene.items.push({id,size,enemy,a,mesh,w,yaw,m,opacity:q.globalAlpha*(a.alive===false?1-(a.nu?.weg||0):1),bob:Math.sin(t*3+id)*.7+Math.sin((a.stride||0)*2)*.75*(a.walk||0),lean:(a.choreo?.weight||0)*.05-(a.reeling||0)*.08})
+  }catch(e){lastError=String(e);metrics.fallback++;fallback(q,id,size,enemy,a)}
+  if(immediate)end(q);return true
+ }
+ function end(q){
+  if(scene?.q!==q)return
+  const batch=scene;scene=null;if(!batch.items.length)return
+  try{
+   const ratio=batch.quality===0?.85:batch.quality===1?1:1.35,W=q.canvas.width,H=q.canvas.height,width=Math.round(W*ratio),height=Math.round(H*ratio)
+   if(cv.width!==width||cv.height!==height){cv.width=width;cv.height=height}
+   gl.viewport(0,0,width,height);gl.useProgram(program);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.CULL_FACE);gl.frontFace(gl.CW);gl.cullFace(gl.BACK)
+   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniform2f(uni.viewport,W,H)
+   for(let i=0;i<batch.items.length;i++){
+    const a=batch.items[i],{mesh,m}=a;let b=buffers.get(a.id)
+    if(!b){if(buffers.size>=22){const old=buffers.keys().next().value;gl.deleteBuffer(buffers.get(old));buffers.delete(old)}b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,mesh.data,gl.STATIC_DRAW);buffers.set(a.id,b)}else gl.bindBuffer(gl.ARRAY_BUFFER,b)
+    for(let k=0;k<attrib.length;k++){gl.enableVertexAttribArray(attrib[k]);gl.vertexAttribPointer(attrib[k],3,gl.FLOAT,false,STRIDE*4,k*12)}
+    gl.uniform4fv(uni.weights,a.w);gl.uniform2f(uni.facing,Math.cos(a.yaw),Math.sin(a.yaw));gl.uniform4f(uni.matrix,m.a,m.b,m.c,m.d);gl.uniform2f(uni.origin,m.e,m.f)
+    gl.uniform1f(uni.size,a.size);gl.uniform1f(uni.depth,.84-i*1.68/Math.max(1,batch.items.length));gl.uniform1f(uni.bob,a.bob);gl.uniform1f(uni.enemy,a.enemy);gl.uniform1f(uni.opacity,a.opacity);gl.uniform1f(uni.lean,a.lean)
+    gl.drawArrays(gl.TRIANGLES,0,mesh.count);metrics.draws++
+   }
+   if(gl.isContextLost())throw Error('Context lost')
+   q.save();q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;q.drawImage(cv,0,0,W,H);q.restore();metrics.frames++
+  }catch(e){
+   lastError=String(e);failed=true
+   for(const a of batch.items){q.save();q.setTransform(a.m);q.globalAlpha=a.opacity;fallback(q,a.id,a.size,a.enemy,a.a);q.restore();metrics.fallback++}
+  }
+ }
+ function warm(ids){if(typeof document==='undefined')return;const queue=[...new Set(ids)].filter(id=>BattleRig.styles[id]&&!meshes.has(id));if(!queue.length)return
+  const run=()=>{const id=queue.shift();if(id&&!meshes.has(id)){try{model(id)}catch(e){lastError=String(e)}}if(queue.length)schedule()}
+  const schedule=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:350});else setTimeout(run,65)};schedule()
+ }
+ return {draw,begin,end,model,weights,warm,available:init,status:()=>({...metrics,cache:meshes.size,gpu:ready&&!failed,lastError})}
+})()
+
+// Illustrated collector-card treatment. All 67 existing identities retain
+// their original art, with a matching material frame, studio lighting and
+// an inset gemstone-colored border; no additional rarity/gameplay data.
+const CardFinish=(()=>{
+ function palette(c){return c.hero?['#ffdf95','#9f5527','#321e26']:c.type==='spell'?['#e1c4ff','#764ab8','#261c45']:c.type==='building'?['#c8eed2','#457f78','#102c35']:c.air?['#c0f1ff','#488aa9','#1a2c47']:['#e2d4a9','#777c84','#17273b']}
+ function paint(q,c,content){
+  const [light,mid,dark]=palette(c)
+  q.save();q.clearRect(0,0,128,128);q.beginPath();q.roundRect(0,0,128,128,10);q.clip()
+  const bg=q.createRadialGradient(64,48,3,64,68,88);bg.addColorStop(0,mid);bg.addColorStop(.58,dark);bg.addColorStop(1,'#080e1a');q.fillStyle=bg;q.fillRect(0,0,128,128)
+  // Fine inset heraldic rays and a subdued, grounded platform.
+  q.save();q.globalAlpha=.16;q.strokeStyle=light;q.lineWidth=.6
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;q.beginPath();q.moveTo(64+12*Math.cos(a),57+12*Math.sin(a));q.lineTo(64+96*Math.cos(a),57+96*Math.sin(a));q.stroke()}
+  q.beginPath();q.ellipse(64,98,42,12,0,0,Math.PI*2);q.stroke();q.restore()
+  content()
+  const vignette=q.createRadialGradient(64,59,30,64,65,84);vignette.addColorStop(0,'transparent');vignette.addColorStop(.68,'transparent');vignette.addColorStop(1,'#030915bf');q.fillStyle=vignette;q.fillRect(0,0,128,128)
+  const rim=q.createLinearGradient(0,0,128,128);rim.addColorStop(0,'#fff5cf');rim.addColorStop(.26,mid);rim.addColorStop(.52,light);rim.addColorStop(.75,dark);rim.addColorStop(1,light)
+  q.strokeStyle='#030813';q.lineWidth=5;q.beginPath();q.roundRect(2.5,2.5,123,123,8);q.stroke()
+  q.strokeStyle=rim;q.lineWidth=2.4;q.beginPath();q.roundRect(3.2,3.2,121.6,121.6,8);q.stroke()
+  q.strokeStyle=light+'8a';q.lineWidth=.7;q.beginPath();q.roundRect(6,6,116,116,6);q.stroke()
+  for(const x of [8,120])for(const y of [8,120]){q.save();q.translate(x,y);q.rotate(Math.PI/4);q.fillStyle=light;q.fillRect(-2,-2,4,4);q.fillStyle=mid;q.fillRect(0,0,2,2);q.restore()}
+  q.restore()
+ }
+ return {paint}
 })()
 
 // ID order follows the immutable catalogue. The keep, ballista and prism are 0,68,69.
@@ -12399,12 +12577,33 @@ const BattleFX=(()=>{
  }
  // The main burst remains behind the army. These brief contact sparks sit
  // above it but under the health indicators so the hit reads immediately.
+ // Lighted 3D fragments are projected from ballistic XYZ trajectories.
+ // The three faces of each shard turn independently; ground shadows follow
+ // their landing position instead of sticking to the character.
+ function fragments(q,x,y,f,c,seed,r,quality,solid=false){
+  if(quality===0)return
+  const n=quality===2?9:5
+  for(let i=0;i<n;i++){
+   const angle=i*2.399+seed,progress=1-(1-f)**2,dist=r*(.45+.55*Math.abs(Math.sin(seed+i*1.7)))*progress,
+    xx=x+Math.cos(angle)*dist,ground=y+Math.sin(angle)*dist*.52,h=(12+i%4*5)*4*f*(1-f),yy=ground-h,
+    side=2.2+(i%3)*.65,turn=angle+f*7.5
+   q.save();q.globalAlpha*=(1-f)*.94
+   if(solid)ellipse(q,xx,ground,side*1.3,side*.5,'#18262b85')
+   q.translate(xx,yy);q.rotate(turn)
+   const top=[0,-side*1.6],left=[-side,side*.7],right=[side,side*.7],front=[0,side*1.5]
+   for(const [a,b,d,col] of [[top,left,front,'#fff2cb'],[top,right,front,c],[left,right,front,solid?'#5c5960':c+'99']]){
+    q.beginPath();q.moveTo(...a);q.lineTo(...b);q.lineTo(...d);q.closePath();q.fillStyle=col;q.fill()
+   }
+   q.restore()
+  }
+ }
  function contact(q,x,y,t,style,seed,large=false,quality=2){
   const f=clamp(t);if(f>=1)return
   const c=style.color,r=large?31:20
   q.save();q.globalAlpha*=1-f
   if(f<.36){const k=1-f/.36;glow(q,x,y,10+12*k,c+'a8');glow(q,x,y,7+5*k,'#fff4d0d9')}
   const count=quality===0?3:quality===1?5:7
+  fragments(q,x,y,f,c,seed,r*1.28,quality,['slam','hammer','stone','ram'].includes(style.weapon))
   for(let j=0;j<count;j++){
    const a=j*2.399+seed,dist=5+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.8-9*f
    q.strokeStyle=j%3===0?'#fff5d5':c;q.lineWidth=1.8*(1-f)+.5
@@ -12433,6 +12632,16 @@ const BattleFX=(()=>{
   q.beginPath();q.ellipse(x,y+9,8+f*r*1.1,4+f*r*.55,0,0,Math.PI*2);q.stroke()
   q.strokeStyle='#fff0c8';q.globalAlpha=(1-f)*.5;q.lineWidth=1
   q.beginPath();q.ellipse(x,y+9,6+f*r*.84,3+f*r*.42,0,0,Math.PI*2);q.stroke();q.restore()
+  if(quality>0){
+   const radius=7+f*r*1.1,wall=8*(1-f),steps=quality===2?22:14
+   // A beveled, ground-aligned expanding pressure wave.
+   q.save();q.globalAlpha=(1-f)*.48
+   for(let i=0;i<steps;i++){
+    const a=i/steps*Math.PI*2,b=(i+1)/steps*Math.PI*2
+    const px=x+Math.cos(a)*radius,py=y+9+Math.sin(a)*radius*.5,nx=x+Math.cos(b)*radius,ny=y+9+Math.sin(b)*radius*.5
+    q.fillStyle=i%2?c:'#fff4cd';q.beginPath();q.moveTo(px,py);q.lineTo(nx,ny);q.lineTo(nx,ny-wall);q.lineTo(px,py-wall);q.closePath();q.fill()
+   }q.restore()
+  }
   if(heavy){
    q.strokeStyle='#cfb58f';q.lineWidth=4*(1-f)+.5;q.beginPath();q.ellipse(x,y+12,9+f*r,5+f*r*.55,0,0,Math.PI*2);q.stroke()
    for(let j=0;j<(quality===0?5:quality===1?8:large?14:8);j++){const a=j*2.399+seed,dist=8+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-44*f*(1-f)
@@ -13490,6 +13699,12 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  section.deck .rack button canvas{width:100%;height:82px;flex:0 0 82px;object-fit:contain;background:#101827;border-radius:8px}
  section.deck .rack .card-label{display:grid;place-items:center;min-height:26px;width:100%;line-height:1.12;font-size:11px;white-space:normal;overflow-wrap:anywhere}
  section.deck .rack button .cost{top:3px;left:3px}
+ .rack button[data-card-kind]{isolation:isolate;position:relative}
+ .rack button[data-card-kind] .cost{border:1.5px solid #ffe6bc;background:radial-gradient(circle at 35% 18%,#efd4ff,#9664e0 43%,#4b246e 77%,#22153d);box-shadow:0 2px 3px #020510b0,inset 0 1px 2px #fff9}
+ .rack button[data-card-kind] canvas{outline:1px solid #ffffff20;outline-offset:-1px}
+ .rack button[data-card-kind] .card-label{text-shadow:0 1px 2px #030714,0 0 6px #030714;background:linear-gradient(180deg,#121d2be6,#080f1cee);border-top:1px solid #f3d9a64a}
+ .rack button[data-card-kind].on .card-label{color:#fff3d4}
+ .rack button[data-card-kind]:active:not(:disabled){filter:brightness(1.11)}
  .rack button[data-card-kind]{--accent:#78a7c7;--material:#183044}.rack button[data-card-kind=hero]{--accent:#e7bf73;--material:#63462d}.rack button[data-card-kind=air]{--accent:#8dddeb;--material:#14546b}.rack button[data-card-kind=spell]{--accent:#c6a0fa;--material:#573c82}.rack button[data-card-kind=building]{--accent:#9ddaab;--material:#2e5949}
  section.deck .rack button[data-card-kind]{border-color:var(--accent);background:linear-gradient(148deg,var(--material),#101828 85%);box-shadow:inset 0 1px #fff5d88c,0 3px 0 #070c17,0 5px 8px #0308166e}
  section.deck .rack button[data-card-kind].on{background:linear-gradient(155deg,#ffdf94,#b97d37);color:#251808;border-color:#fff1b7}
@@ -13615,9 +13830,11 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  const portraits=new Map()
  function art(c){
   const cv=document.createElement('canvas');cv.width=128;cv.height=128;
-  if(c.type==='building'){const q=cv.getContext('2d');const bg=q.createRadialGradient(64,58,8,64,64,90);bg.addColorStop(0,BattleStyle[c.id].color);bg.addColorStop(1,'#111a2b');q.fillStyle=bg;q.fillRect(0,0,128,128);q.save();q.translate(64,80);ArenaStructure.draw(q,c.id,region,0,116);q.restore();return cv}
   if(BattleRig.styles[c.id]){cv.dataset.rig=String(c.id);const q=cv.getContext('2d');const draw=()=>{q.clearRect(0,0,128,128);q.drawImage(BattlePortrait(c.id),0,0)};draw();TacticsArt.ready.then(draw).catch(()=>{});return cv}
-  const draw=()=>{const q=cv.getContext('2d');if(!TacticsArt.card(q,c,0,0,128,128,0))drawToken(q,c,64,64,50,'#d7ad64')};
+  const draw=()=>{const q=cv.getContext('2d');q.clearRect(0,0,128,128);CardFinish.paint(q,c,()=>{
+   if(c.type==='building'){q.save();q.translate(64,85);ArenaStructure.draw(q,c.id,0,0,121);q.restore()}
+   else if(!TacticsArt.card(q,c,5,5,118,118,0))drawToken(q,c,64,64,48,'#d7ad64')
+  })};
   draw();TacticsArt.ready.then(draw).catch(()=>{});return cv
  }
  function realmArt(r,parent,cls='realm-art'){
@@ -13742,10 +13959,10 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    const bg=q.createRadialGradient(240,130,15,240,160,260);bg.addColorStop(0,style.color+'7c');bg.addColorStop(.58,'#263947');bg.addColorStop(1,'#0b1725');q.fillStyle=bg;q.fillRect(0,0,480,320)
    q.save();q.fillStyle='#10202999';q.beginPath();q.ellipse(240,251,103,30,0,0,Math.PI*2);q.fill()
    q.lineWidth=2;q.strokeStyle=style.color+'9c';q.beginPath();q.ellipse(240,251,94,26,0,0,Math.PI*2);q.stroke();q.restore()
-   actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=-.48+(mode==='walkPose'?Math.sin(t*1.12)*.64:Math.sin(t*.65)*.20)
+   actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=reduced()?-.48:mode==='walkPose'?t*.65-.48:mode==='restPose'?t*.45-.48:-.48+Math.sin(t*.65)*.20
    actor.choreo=BattleMotion.pose(style.weapon,p,style.release);actor.strike=actor.choreo.force;actor.actie=mode==='walkPose'?'lopen':mode==='attackPose'?'aanval':'rust'
    q.save();q.translate(240,198)
-   if(c.type==='troop')PaintedArmy.draw(q,id,209,0,actor)
+   if(c.type==='troop')RealmRig3D.draw(q,id,209,0,actor)
    else if(c.type==='building'){ArenaStructure.draw(q,id,region,0,166);RealmFX.mount(q,id,t,p,-.3,style.color)}
    else{TacticsArt.card(q,c,-65,-100,130,130,0)}
    q.restore()
@@ -13815,7 +14032,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   let lastPose=-100
   function pose(t){
    if(!face.isConnected||closed)return
-   if(t-lastPose>=85){lastPose=t;ctx.clearRect(-120,-165,240,240);PaintedArmy.draw(ctx,lead,211,1,{tijd:t/1000,yaw:-.32+.25*Math.sin(t*.0016),alive:true})}
+   if(t-lastPose>=85){lastPose=t;ctx.clearRect(-120,-165,240,240);RealmRig3D.draw(ctx,lead,211,1,{tijd:t/1000,yaw:-.32+.25*Math.sin(t*.0016),alive:true,quality:1})}
    if(!reduced())frame=requestAnimationFrame(pose)
   }
   pose(0)
@@ -13990,6 +14207,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  function launchRush(watch){
   buffered=null;replaying=watch;cursor=0
   if(watch)local=JSON.parse(recording.initial)
+  RealmRig3D.warm([2,...local.players.flatMap(p=>p.deck)])
   stats={byCard:[new Map(),new Map()],cards:[0,0],strikes:[0,0],damage:[0,0]}
   orders=[];power=null;selected=0;msg='';drag=null;targetMode='';firstTarget=null
   actors.clear();scene=null;ambientTerrain=null;pausedAt=0;offset=0;previousFrame=0;game=null;lastEvents='';paused=false;deadline=performance.now()+2000;setGame(T.view(local,0))
@@ -14303,7 +14521,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
   if(c.type==='building'&&game.free){ArenaStructure.draw(q,c.id,game.region,side,size);q.restore();return}
   if(BattleRig.styles[c.id]){
-   if(!PaintedArmy.draw(q,c.id,size,side,actor||{}))BattleRig.draw(q,c.id,size,side,actor);q.restore();return
+   RealmRig3D.draw(q,c.id,size,side,actor||{tijd:0,alive:true,yaw:side?.35:Math.PI-.35,quality:1});q.restore();return
   }
   if(c.type==='building'&&!actor&&Live.keys[c.id]){
    if(!portraits.has(c.id))portraits.set(c.id,Live.figure(c.id,0,0,size))
@@ -14325,7 +14543,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   q.drawImage(ghostCache.get(key),x-108,y-108)
  }
  function drawBoard(cv,phase=clamp(1-(fxUntil-timeNow())/duration),withEffects=false){
-  const q=cv.getContext('2d'),s=game.side,S=80,hud=[],placed=[],renderedTroops=[]
+  const q=cv.getContext('2d'),s=game.side,S=80,hud=[],placed=[],renderedTroops=[],post=[]
   if(game.free&&!reduced())renderBudget.begin(performance.now(),actors,game.units.length)
   const visualQuality=game.free&&!reduced()?renderBudget.level():2
   if(!terrain||terrainRegion!==game.region||terrainFree!==!!game.free){
@@ -14422,6 +14640,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    const point=path&&motion<1?(game.free&&path.ms?BattleMotion.sample(path,now):travel(path.points,motion)):pos(u,s)
    positions.set(u.uid,{point,motion,path})
   }
+  RealmRig3D.begin(q,visualQuality)
   for(const u of units.sort((a,b)=>game.free?(Number(!!b.end)-Number(!!a.end)||Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||positions.get(a.uid).point.y-positions.get(b.uid).point.y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
    if(!u.end&&u.side!==s&&BattleVisibility.concealed(u,C[u.id],game.pulse||0))continue
    const {point:p,motion,path}=positions.get(u.uid)
@@ -14626,13 +14845,14 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(game.free&&u.emberAt){const f=reduced()?0:now*.006;q.save();for(let j=0;j<3;j++){const ex=x+(j-1)*11,ey=y-8-7*Math.sin(f+j);glow(q,ex,ey,16,'#ff9b3885');q.fillStyle='#ffcb6b';q.beginPath();q.ellipse(ex,ey,3.8,7.5,Math.sin(f+j)*.5,0,Math.PI*2);q.fill()}q.restore()}
    if(game.free){
     hud.push({uid:u.uid,x,y,size,tint,hp,max:u.max,guard:u.guard,guardMax:u.guardMax,tower:u.type==='tower',king:u.king,hero:!!c.hero,label:c.hero?c.names[lang].split(' ')[0]:'',squad:!!u.squad,friendly:u.side===s,priority:u.king?6:u.type==='tower'?5:c.hero?4:hp<u.max?2:u.squad?0:1})
-   }else{
+   }else{post.push(()=>{
    const barY=Math.min(856,y+size*.39),fraction=clamp(hp/u.max),bw=u.king?60:48
    q.fillStyle='#0c1520';q.beginPath();q.roundRect(x-bw/2-2,barY-2,bw+4,10,4);q.fill()
    const health=q.createLinearGradient(0,barY,0,barY+6);health.addColorStop(0,u.side===s?'#b9f4f4':'#ffb19a');health.addColorStop(1,tint);q.fillStyle=health;if(fraction>0){q.beginPath();q.roundRect(x-bw/2,barY,bw*fraction,6,2);q.fill()}
    if(u.guard>0){q.fillStyle='#192637';q.fillRect(x-bw/2,barY-7,bw,4);q.fillStyle='#ffdf86';q.fillRect(x-bw/2,barY-7,bw*u.guard/u.guardMax,4)}
    q.font='bold 14px system-ui';q.textAlign='center';q.strokeStyle='#101923';q.lineWidth=3;q.strokeText(String(Math.round(hp)),x,barY+20);q.fillStyle='#fff7e2';q.fillText(String(Math.round(hp)),x,barY+20)
-   }
+   })}
+   const statusPaint=()=>{
    if(hpt&&hpProgress>0&&hpProgress<1&&hpt.from!==hpt.to){q.save();q.globalAlpha=1-hpProgress;q.font='bold 20px system-ui';q.textAlign='center';q.strokeStyle='#111b23';q.lineWidth=3;const text=(hpt.to>hpt.from?'+':'−')+Math.abs(hpt.delta??(hpt.to-hpt.from));q.strokeText(text,x+23,y-25-hpProgress*20);q.fillStyle=hpt.to>hpt.from?'#a7ffd1':'#ffe6ad';q.fillText(text,x+23,y-25-hpProgress*20);q.restore()}
    if(game.rush&&(u.boost||u.silence||u.root||u.freeze)){
     const key=u.freeze?'freeze':u.root?'root':u.silence?'silence':'boost',color={freeze:'#aaf4ff',root:'#aeff79',silence:'#f68deb',boost:'#ffe181'}[key]
@@ -14641,11 +14861,15 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     q.beginPath();q.arc(x,y,33,-Math.PI/2,Math.PI*(2*clamp(remain/total)-.5));q.stroke()
     q.fillStyle=color;q.font='bold 20px system-ui';q.fillText(u.freeze?'❄':u.root?'⌁':u.silence?'×':'↑',x-24,y-25);q.restore()
    }
+   }
+   post.push(statusPaint)
    if(!game.rush&&(u.freeze||u.root)){q.strokeStyle='#c7f5ff';q.lineWidth=3;q.beginPath();q.arc(x,y,30,0,Math.PI*2);q.stroke()}
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
+  RealmRig3D.end(q);cv.dataset.rig3d=RealmRig3D.status().gpu?'gpu':'cpu'
+  if(game.free&&withEffects)drawEffects(cv,'front',visualQuality)
+  for(const paint of post)paint()
   if(game.free){
-   if(withEffects)drawEffects(cv,'front',visualQuality)
    const hudRows=BattleHUD.render(q,hud)
    // A final team glyph remains legible above airborne and ground units.
    for(const a of renderedTroops){
@@ -14695,7 +14919,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
    }
   }
-  if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality)}}
+  if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality);cv.dataset.frameRate=String(renderBudget.snapshot().fps)}}
  }
  function drawEffects(cv,layer='all',quality=2){
   const q=cv.getContext('2d'),s=game.side,now=timeNow()
