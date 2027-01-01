@@ -1,0 +1,314 @@
+#include "Rush.h"
+#include "RushVM.h"
+#include "ProceduralMeshComponent.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetRenderingLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Misc/FileHelper.h"
+#include "Misc/CoreDelegates.h"
+#include "Modules/ModuleManager.h"
+IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl,RiverRush,"RiverRush");
+
+ARushMode::ARushMode(){HUDClass=ARushHUD::StaticClass();DefaultPawnClass=nullptr;}
+using FObjRush=TSharedPtr<FJsonObject>;
+static FString RushPath(FString File){return FPaths::ProjectContentDir()/TEXT("Rush")/File;}
+static FVector Cell(double X,double Y,double Z=0){return {(Y-5)*100,(X-3)*100,Z};}
+static FLinearColor Team(int32 S){return S?FLinearColor(1,.12,.06):FLinearColor(.025,.55,1);}
+struct FRushModel {
+ TArray<FVector> P,N,D[4];
+ TArray<FColor> C;
+ TArray<int32> I;
+ bool Load(int32 Id){
+  TArray<uint8> B;
+  if(!FFileHelper::LoadFileToArray(B,*RushPath(FString::FromInt(Id)+TEXT(".rrm")))||B.Num()<16)return false;
+  auto Read=[&](int32 At,auto& V){FMemory::Memcpy(&V,B.GetData()+At,sizeof(V));};
+  int32 Count,IndexCount,Indexed;float Span;
+  Read(0,Count);Read(4,IndexCount);Read(8,Indexed);Read(12,Span);
+  if(Count<3||Count>500000||IndexCount<3||IndexCount>1500000||IndexCount%3||B.Num()!=16+Count*44+(Indexed?2*IndexCount:0))return false;
+  for(int32 J=0;J<Count;J++){
+   const int32 At=16+44*J;
+   float V[3];int8 A[3];int16 Delta[12];
+   Read(At,V);Read(At+12,A);Read(At+20,Delta);
+   P.Emplace(-V[2],V[0],V[1]);N.Add(FVector(-A[2],A[0],A[1]).GetSafeNormal());
+   C.Emplace(B[At+16],B[At+17],B[At+18],255);
+   for(int32 K=0;K<4;K++){auto Q=Delta+3*K;D[K].Add(FVector(-Q[2],Q[0],Q[1])*(Span/32767.));}
+  }
+  for(int32 J=0;J<IndexCount;J++){
+   uint16 Idx=0;if(Indexed)Read(16+44*Count+J*2,Idx);
+   int32 Value=Indexed?int32(Idx):J;if(Value>=Count)return false;I.Add(Value);
+  }
+  return true;
+ }
+};
+struct FRushPawn {
+ UProceduralMeshComponent* Skin=nullptr;
+ UStaticMeshComponent* Base=nullptr;
+ FVector Pos=FVector::ZeroVector,Goal=FVector::ZeroVector;
+ float Yaw=0,Phase=0,PoseAt=-1,HitAt=-1,Start=-1,Life=1;
+ int32 Id=0,Side=0;
+ bool Flying=false,Moving=false;
+};
+struct FRushShot {FVector A,B;float Start,End;int32 Side;bool Melee;};
+struct FRushSession {
+ ARushHUD* H;
+ APlayerController* PC;
+ ACameraActor* Camera=nullptr;
+ void* VM=nullptr;
+ FObjRush View;
+ TMap<int32,FRushModel> Models;
+ TMap<int32,FRushPawn> Pawns;
+ TArray<UStaticMeshComponent*> Board;
+ TArray<FRushShot> Shots;
+ float Time=0,Debt=0,Width=0,Height=0,HintUntil=0;
+ int32 Selected=-1;
+ bool Down=false,Menu=true,Paused=false,Fault=false;
+ FString Hint;
+ FDelegateHandle Background;
+ explicit FRushSession(ARushHUD* Owner):H(Owner),PC(Owner->GetOwningPlayerController()){}
+ ~FRushSession(){FCoreDelegates::ApplicationWillEnterBackgroundDelegate.Remove(Background);rr_close(VM);if(Camera)Camera->Destroy();}
+ FString Eval(const FString& Source){
+  const char* R=rr_eval(VM,TCHAR_TO_UTF8(*Source));
+  if(!R)return TEXT("VM error");
+  FString S=UTF8_TO_TCHAR(R);rr_free(VM,R);return S;
+ }
+ void Init(){
+  PC->bShowMouseCursor=true;PC->bAutoManageActiveCameraTarget=false;
+  Camera=H->GetWorld()->SpawnActor<ACameraActor>();
+  auto Cam=Camera->GetCameraComponent();Cam->ProjectionMode=ECameraProjectionMode::Orthographic;Cam->bConstrainAspectRatio=false;
+  Camera->SetActorLocationAndRotation(FVector(-940,0,1628),FRotator(-60,0,0));PC->SetViewTarget(Camera);
+  auto Sun=H->GetWorld()->SpawnActor<ADirectionalLight>();
+  Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+  Sun->SetActorRotation(FRotator(-52,32,0));Sun->GetLightComponent()->SetIntensity(3.2f);
+  H->Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Rush.M_Rush"));
+  for(auto File:{TEXT("troops.png"),TEXT("remaining.png"),TEXT("premium-realms.png")}){
+   TArray<uint8> Data;FFileHelper::LoadFileToArray(Data,*RushPath(File));
+   H->Sheets.Add(UKismetRenderingLibrary::ImportBufferAsTexture2D(H,Data));
+  }
+  FString Code;VM=rr_open();
+  Fault=!H->Surface||!VM||!FFileHelper::LoadFileToString(Code,*RushPath(TEXT("rules.txt")))||Eval(Code)!=TEXT("undefined");
+  Background=FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddLambda([this](){if(!Menu)Paused=true;});
+ }
+ UStaticMeshComponent* Block(FVector At,FVector Size,FLinearColor Tint,bool Round=false){
+  auto M=NewObject<UStaticMeshComponent>(H);
+  M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,Round?TEXT("/Engine/BasicShapes/Cylinder.Cylinder"):TEXT("/Engine/BasicShapes/Cube.Cube")));
+  M->SetCollisionEnabled(ECollisionEnabled::NoCollision);M->SetWorldLocation(At);M->SetWorldScale3D(Size*.01);
+  M->RegisterComponent();auto Mat=UMaterialInstanceDynamic::Create(H->Surface,H);Mat->SetVectorParameterValue(TEXT("Tint"),Tint);M->SetMaterial(0,Mat);return M;
+ }
+ void Clear(){
+  for(auto& Pair:Pawns){auto& P=Pair.Value;if(P.Skin)P.Skin->DestroyComponent();P.Base->DestroyComponent();}
+  for(auto M:Board)M->DestroyComponent();
+  Pawns.Reset();Board.Reset();Shots.Reset();View.Reset();Models.Reset();Selected=-1;Paused=false;Debt=Time=0;HintUntil=0;
+ }
+ void Start(){
+  Clear();Menu=false;const int32 Level=H->Progress->Stage;
+  const FLinearColor Biome[]={{.13,.42,.18},{.23,.57,.72},{.56,.31,.11},{.25,.15,.44},{.1,.38,.35},{.44,.14,.08}};
+  for(int32 Y=0;Y<11;Y++)for(int32 X=0;X<7;X++)if(Y!=5)
+   Board.Add(Block(Cell(X,Y,-14),FVector(99,99,26),Biome[Level/8]*((X+Y)%2?.86f:1.f)));
+  Board.Add(Block(Cell(3,5,-18),FVector(104,700,25),FLinearColor(.01,.38,.76)));
+  for(int32 X:{1,5}){
+   for(int32 J=-4;J<=4;J++)Board.Add(Block(Cell(X,5+J*.13,2),FVector(12,106,7),FLinearColor(.56,.28,.09)));
+   for(int32 S:{-1,1})Board.Add(Block(Cell(X+S*.51,5,8),FVector(120,6,12),FLinearColor(.91,.53,.15)));
+  }
+  Apply(FString::Printf(TEXT("Rush.start(%d,%d)"),Level,H->Progress->Deck));
+ }
+ void Save(){UGameplayStatics::SaveGameToSlot(H->Progress,TEXT("RiverRush_v1"),0);}
+ void Spawn(FRushPawn& P,const FObjRush& U){
+  P.Id=U->GetIntegerField(TEXT("id"));P.Side=U->GetIntegerField(TEXT("side"));P.Flying=U->GetBoolField(TEXT("air"));
+  P.Pos=P.Goal;P.Yaw=P.Side?0:180;
+  bool Troop=U->GetStringField(TEXT("type"))==TEXT("troop");
+  float S=U->GetBoolField(TEXT("king"))?92:69;
+  P.Base=Block(P.Pos+FVector(0,0,Troop?3:S*.45),Troop?FVector(48,48,5):FVector(S,S,S*.9),Team(P.Side),true);
+  if(!Troop)return;
+  auto& M=Models.FindOrAdd(P.Id);if(!M.P.Num()&&!M.Load(P.Id)){Fault=true;return;}
+  auto Skin=P.Skin=NewObject<UProceduralMeshComponent>(H);
+  Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);Skin->RegisterComponent();
+  Skin->CreateMeshSection(0,M.P,M.I,M.N,TArray<FVector2D>(),M.C,TArray<FProcMeshTangent>(),false);
+  Skin->SetMaterial(0,H->Surface);Skin->SetWorldScale3D(FVector(P.Id==7?1.32:.92));
+  Skin->SetWorldLocationAndRotation(P.Pos,FRotator(0,P.Yaw,0));
+ }
+ void Apply(const FString& Cmd){
+  FObjRush Next;auto Reader=TJsonReaderFactory<>::Create(Eval(Cmd));
+  if(!FJsonSerializer::Deserialize(Reader,Next)||!Next.IsValid()){Fault=true;return;}
+  View=Next;
+  const FString Error=View->GetStringField(TEXT("error"));
+  if(!Error.IsEmpty()){Hint=Error==TEXT("mana")?TEXT("Te weinig mana"):TEXT("Kies een ander doel");HintUntil=Time+1.4f;return;}
+  TSet<int32> Alive;
+  for(auto& Value:View->GetArrayField(TEXT("units"))){
+   auto U=Value->AsObject();int32 Key=U->GetIntegerField(TEXT("uid"));Alive.Add(Key);
+   auto& P=Pawns.FindOrAdd(Key);P.Goal=Cell(U->GetNumberField(TEXT("x")),U->GetNumberField(TEXT("y")),5);
+   P.Life=U->GetNumberField(TEXT("hp"))/FMath::Max(1.,U->GetNumberField(TEXT("max")));
+   if(!P.Base)Spawn(P,U);
+  }
+  for(auto It=Pawns.CreateIterator();It;++It)if(!Alive.Contains(It.Key())){
+   auto& P=It.Value();P.Base->DestroyComponent();if(P.Skin)P.Skin->DestroyComponent();It.RemoveCurrent();
+  }
+  for(auto& Value:View->GetArrayField(TEXT("events"))){
+   auto E=Value->AsObject();const FString Type=E->GetStringField(TEXT("type"));
+   if(Type==TEXT("attack")){
+    auto A=Pawns.Find(E->GetIntegerField(TEXT("uid"))),B=Pawns.Find(E->GetIntegerField(TEXT("target")));
+    if(!A||!B)continue;
+    int32 Pulse=View->GetIntegerField(TEXT("pulse"));
+    A->Start=Time;A->HitAt=Time+.1f*(E->GetIntegerField(TEXT("impactAt"))-Pulse);
+    Shots.Add(FRushShot{A->Pos,B->Goal,Time+.1f*(E->GetIntegerField(TEXT("releaseAt"))-Pulse),A->HitAt,A->Side,E->GetBoolField(TEXT("melee"))});
+   }else if(Type==TEXT("spell")){
+    FVector At=Cell(E->GetNumberField(TEXT("x")),E->GetNumberField(TEXT("y")));
+    Shots.Add(FRushShot{At,At,Time,Time,E->GetIntegerField(TEXT("side")),true});
+   }
+  }
+  if(View->GetBoolField(TEXT("done"))&&View->GetBoolField(TEXT("won"))){
+   H->Progress->Victories|=int64(1)<<H->Progress->Stage;Save();
+  }
+ }
+ void Animate(float Dt){
+  Debt+=FMath::Min(Dt,.3f);Time+=FMath::Min(Dt,.3f);
+  while(Debt>=.1f&&!Fault&&!View->GetBoolField(TEXT("done"))){Debt-=.1f;Apply(TEXT("Rush.tick()"));}
+  for(auto& Pair:Pawns){
+   auto& P=Pair.Value;if(!P.Skin)continue;
+   FVector Dir=P.Goal-P.Pos;
+   P.Pos=FMath::VInterpTo(P.Pos,P.Goal,Dt,13);
+   if(Dir.SizeSquared()>1)P.Yaw=FMath::FixedTurn(P.Yaw,float(Dir.Rotation().Yaw+180),Dt*610.f);
+   bool Walking=Dir.SizeSquared()>.5;
+   P.Phase+=Dt*(P.Flying?10:7);
+   P.Base->SetWorldLocation(P.Pos+FVector(0,0,2));
+   P.Skin->SetWorldLocationAndRotation(P.Pos+FVector(0,0,(P.Flying?34:0)+FMath::Sin(P.Phase)*(P.Flying?4:1)),FRotator(0,P.Yaw,0));
+   bool Attack=P.Start>=0&&Time<P.HitAt+.18f;
+   if(Time-P.PoseAt<(Pawns.Num()>16?.066f:.033f)||(!Walking&&!P.Flying&&!Attack&&!P.Moving))continue;
+   P.Moving=Walking||Attack;P.PoseAt=Time;
+   auto& M=Models.FindChecked(P.Id);TArray<FVector> V=M.P;
+   float Wave=Walking||P.Flying?FMath::Sin(P.Phase):0;
+   int I=Wave>=0?0:1;float Weight=FMath::Abs(Wave);
+   if(Attack){
+    float T=(Time-P.Start)/FMath::Max(.1f,P.HitAt-P.Start);
+    I=T<.55f?2:3;
+    Weight=T<.55f?FMath::Sin(T*5.712f):FMath::Clamp(T<1?(T-.55f)/.45f:1-(Time-P.HitAt)/.18f,0.f,1.f);
+   }
+   for(int J=0;J<V.Num();J++)V[J]+=M.D[I][J]*Weight;
+   P.Skin->UpdateMeshSection(0,V,M.N,TArray<FVector2D>(),M.C,TArray<FProcMeshTangent>());
+  }
+ }
+ FVector2D Project(FVector V){FVector2D Out(0,0);PC->ProjectWorldLocationToScreen(V,Out);return Out;}
+ void DrawBattle(){
+  for(auto& Pair:Pawns){
+   auto& P=Pair.Value;auto S=Project(P.Pos+FVector(0,0,P.Flying?128:98));float W=Width*.075f;
+   H->DrawRect(FLinearColor::Black,S.X-W/2,S.Y,W,5);
+   H->DrawRect(Team(P.Side),S.X-W/2,S.Y,W*P.Life,4);
+  }
+  Shots.RemoveAll([&](const FRushShot& F){return Time>F.End+.24f;});
+  for(auto& F:Shots){
+   if(Time<F.Start)continue;
+   if(Time<F.End&&!F.Melee){
+    float T=(Time-F.Start)/FMath::Max(.01f,F.End-F.Start);
+    auto Path=[&](float U){return Project(FMath::Lerp(F.A,F.B,U)+FVector(0,0,46+190*U*(1-U)));};
+    auto A=Path(FMath::Max(0.f,T-.2f)),B=Path(T);
+    H->DrawLine(A.X,A.Y,B.X,B.Y,Team(F.Side),Width*.013f);
+    H->DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor::White,Width*.005f);
+   }else if(Time>=F.End){
+    auto B=Project(F.B+FVector(0,0,36));float R=(Time-F.End)/.24f;
+    for(int I=0;I<10;I++){
+     FVector2D D(FMath::Cos(I*.628f),FMath::Sin(I*.628f));D*=Width*.09f;
+     auto A=B+D*R,C=B+D*(.38+.62*R);
+     H->DrawLine(A.X,A.Y,C.X,C.Y,FLinearColor(1,.75,.22,1-R),Width*.006f);
+    }
+   }
+  }
+ }
+ void Frame(float Dt,float W,float Y){
+  if(W<=0||Y<=0)return;
+  Width=FMath::Min(W,Y*.68f);Height=Y;
+  const float L=(W-Width)/2,U=Width/390.f;
+  Camera->GetCameraComponent()->SetOrthoWidth(780*W/Width);
+  float X=0,Z=0;bool Press=false;
+  PC->GetInputTouchState(ETouchIndex::Touch1,X,Z,Press);
+  if(!Press&&PC->IsInputKeyDown(EKeys::LeftMouseButton))Press=PC->GetMousePosition(X,Z);
+  bool Tap=Press&&!Down;Down=Press;
+  FLinearColor Ink(.009,.021,.047,.96),Gold(1,.69,.19),White=FLinearColor::White;
+  auto Label=[&](FString Text,float Mid,float Top,float Scale,FLinearColor Color){
+   float TW=0,TH=0;H->GetTextSize(Text,TW,TH,nullptr,Scale*U);
+   H->DrawText(Text,Color,Mid-TW/2,Top-TH/2,nullptr,Scale*U);
+  };
+  auto Btn=[&](FString Text,float Mid,float Top,float Size,bool On=false){
+   float A=L+Mid*Width,B=Top*Y,R=Size*Width*.5f;
+   H->DrawRect(On?Gold:FLinearColor(.07,.17,.27),A-R,B-21*U,2*R,42*U);
+   Label(Text,A,B,1.34f,On?Ink:White);
+   return Tap&&FMath::Abs(X-A)<=R&&FMath::Abs(Z-B)<=21*U;
+  };
+  auto Progress=H->Progress;
+  if(Fault){Label(TEXT("Controleer spelbestanden en materiaal"),W/2,Y/2,1.1,Gold);return;}
+  if(Menu){
+   H->DrawRect(Ink,0,0,W,Y);
+   int Region=Progress->Stage/8;
+   if(H->Sheets[2])H->DrawTexture(H->Sheets[2],L,Y*.10,Width,Y*.34,(Region%3)/3.f,(Region/3)/2.f,1.f/3,.5);
+   Label(TEXT("RIVER RUSH"),W/2,Y*.39,3.2,Gold);
+   if(Btn(TEXT("<"),.15,.52,.14))Progress->Stage=(Progress->Stage+47)%48;
+   if(Btn(TEXT(">"),.85,.52,.14))Progress->Stage=(Progress->Stage+1)%48;
+   Label(FString::Printf(TEXT("Level %d / 48"),Progress->Stage+1),W/2,Y*.52,1.7,White);
+   if(Progress->Victories&(int64(1)<<Progress->Stage))Label(TEXT("Gewonnen"),W/2,Y*.58,1.1,Gold);
+   if(Btn(FString::Printf(TEXT("Deck %d / 6  >"),Progress->Deck+1),.5,.67,.56))Progress->Deck=(Progress->Deck+1)%6;
+   if(Btn(TEXT("Speel"),.5,.82,.72,true)){Save();Start();}return;
+  }
+  if(!Paused&&!View->GetBoolField(TEXT("done")))Animate(Dt);
+  if(Fault)return;
+  DrawBattle();
+  const bool Done=View->GetBoolField(TEXT("done")),Won=View->GetBoolField(TEXT("won"));
+  if(Paused||Done){
+   H->DrawRect(Ink,L,Y*.3,Width,Y*.40);
+   Label(Done?(Won?TEXT("Gewonnen"):TEXT("Einde gevecht")):TEXT("Pauze"),W/2,Y*.37,2,Gold);
+   if(Btn(!Done?TEXT("Verder"):Won&&Progress->Stage<47?TEXT("Volgend level"):TEXT("Opnieuw"),.5,.5,.65,true)){
+    if(Done){if(Won&&Progress->Stage<47)Progress->Stage++;Save();Start();}else Paused=false;
+   }
+   if(Btn(TEXT("Hoofdmenu"),.5,.61,.65)){Clear();Menu=true;}return;
+  }
+  const auto& Score=View->GetArrayField(TEXT("score"));
+  Label(FString::Printf(TEXT("%d  -  %d"),int(Score[0]->AsNumber()),int(Score[1]->AsNumber())),L+Width*.16,Y*.076,1.5,White);
+  Label(FString::Printf(TEXT("%02d s"),FMath::Max(0,60-View->GetIntegerField(TEXT("pulse"))/10)),W/2,Y*.076,1.6,Gold);
+  if(Btn(TEXT("Pauze"),.84,.076,.25)){Paused=true;return;}
+  float Base=Y*.842f,CardW=Width*.236f,CardH=FMath::Min(CardW,Y*.107f);
+  H->DrawRect(Ink,L,Base-31*U,Width,Y-Base+31*U);
+  Label(FString::Printf(TEXT("Mana %d"),View->GetIntegerField(TEXT("mana"))),L+Width*.16,Base-15*U,1.3,Gold);
+  if(View->GetIntegerField(TEXT("hero"))&&Btn(TEXT("Heldenkracht"),.76,(Base-22*U)/Y,.41,Selected==0)){Selected=0;return;}
+  const auto& Hand=View->GetArrayField(TEXT("hand"));
+  for(int I=0;I<Hand.Num();I++){
+   auto C=Hand[I]->AsObject();int Id=C->GetIntegerField(TEXT("id")),Slot=(Id-1)%36;
+   float A=L+Width*(.007+.25*I);
+   H->DrawRect(Id==Selected?Gold:Team(0),A,Base,CardW,CardH);
+   if(auto Tex=H->Sheets[Id>36?1:0].Get())H->DrawTexture(Tex,A+3*U,Base+3*U,CardW-6*U,CardH-6*U,(Slot%6)/6.f,(Slot/6)/6.f,1.f/6,1.f/6);
+   H->DrawRect(Ink,A,Base,22*U,21*U);
+   Label(FString::FromInt(C->GetIntegerField(TEXT("cost"))),A+11*U,Base+10*U,1.3,Gold);
+   if(Tap&&X>=A&&X<=A+CardW&&Z>=Base&&Z<Base+CardH){Selected=Selected==Id?-1:Id;return;}
+  }
+  if(Time<HintUntil)Label(Hint,W/2,Y*.75,1.4,Gold);
+  if(Tap&&Selected>=0&&Z<Base-32*U){
+   FVector O,D;
+   if(PC->DeprojectScreenPositionToWorld(X,Z,O,D)&&FMath::Abs(D.Z)>.001){
+    FVector Hit=O-D*(O.Z/D.Z);
+    Apply(FString::Printf(TEXT("Rush.cast(%d,%.5f,%.5f)"),Selected,Hit.Y/100+3,Hit.X/100+5));
+    if(!Fault&&View->GetStringField(TEXT("error")).IsEmpty())Selected=-1;
+   }
+  }
+ }
+};
+void ARushHUD::BeginPlay(){
+ Super::BeginPlay();SetActorHiddenInGame(false);
+ Progress=Cast<URushSave>(UGameplayStatics::LoadGameFromSlot(TEXT("RiverRush_v1"),0));
+ if(!Progress)Progress=NewObject<URushSave>(this);
+ Progress->Stage=FMath::Clamp(Progress->Stage,0,47);Progress->Deck=FMath::Clamp(Progress->Deck,0,5);
+ State=new FRushSession(this);State->Init();
+}
+void ARushHUD::DrawHUD(){
+ Super::DrawHUD();if(State&&Canvas)State->Frame(GetWorld()->GetDeltaSeconds(),Canvas->SizeX,Canvas->SizeY);
+}
+void ARushHUD::EndPlay(const EEndPlayReason::Type Reason){
+ delete State;State=nullptr;Super::EndPlay(Reason);
+}
