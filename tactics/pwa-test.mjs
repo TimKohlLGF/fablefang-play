@@ -29,7 +29,11 @@ try{
  console.log('Public Cloudflare check',health?.status(),state?.database,['live-arena-v2','clans','daily','backup','realm-tactics-v4'].filter(f=>state?.features?.includes(f)))
  // The full navigation used to be hidden by an early return in the landing
  // renderer. All original categories and the direct River Rush entries work.
- for(const label of ['River Rush','Levels','Kaartendeck','Strijd','Wereldkaart','Helden','Clan','Meer','Instellingen','Hulp'])assert.equal(await landing(label).count(),1,label)
+ for(const label of ['River Rush','Levels','Kaartendeck','Strijd','Wereldkaart','Helden','Clan','Meer','Instellingen','Hulp']){
+  assert.equal(await landing(label).count(),1,label)
+  const bounds=await landing(label).evaluate(node=>{const r=node.closest('button').getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:innerHeight,width:innerWidth}})
+  assert(bounds.top>=-1&&bounds.bottom<=bounds.height+1&&bounds.left>=-1&&bounds.right<=bounds.width+1,label+' must fit on the mobile landing screen')
+ }
  await landing('Strijd').click()
  for(const label of ['Kasteelduel','Tactische campagne','Arena trainen','Eerste gevecht','Arenaregels','Sterfang','Online spelen','Online team','Clanbaas','Kristalsprint','Weekuitdaging','Oefenen','Spelschool'])assert.equal(await landing(label).count(),1,label)
  await landing('Arena trainen').click()
