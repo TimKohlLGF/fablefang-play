@@ -1,0 +1,38 @@
+# River Rush voor Unreal Engine 5.5
+
+Deze aparte ontwikkeltak bevat een eerste native Unreal-client voor de offline River Rush-tour. De bestaande webgame in ../tactics blijft de bron voor regels, illustraties en modellen. Open het project vanuit een volledige checkout van deze tak. Alleen de map Unreal downloaden is onvoldoende.
+
+## Status
+
+De export en C-runtime zijn op Linux getest, inclusief 48 volledige gevechten. De vergelijking met de webengine controleert de opstelling, een kaartactie waar betaalbaar en de eerste 40 simulatiestappen per level. De Unreal-module, shader, mobiele verpakking en aanraakbediening zijn nog niet gebouwd of getest op een toestel.
+
+De Unreal-client tekent zelf de wereld, troepen, projectielen en HUD. De spelregels lopen lokaal in QuickJS-NG v0.10.1 zonder browser of netwerk. De 43 modellen bevatten de oorspronkelijke basisvorm en vier bewegingsstanden. De zes standaarddecks en alle 48 tegenstanders gebruiken de webdata. De voortgang in slot RiverRush_v1 bevat level, deck en gewonnen levels. De webopslag wordt niet gewijzigd of geïmporteerd.
+
+Dit is een prototype. De borden gebruiken eenvoudige geometrie en zes kleurpaletten. Torens en gebouwen hebben nog geen individuele illustraties in de wereld. Online duels, deckbewerking, de andere spelmodi, volledige lokalisatie, stemgeluid, sterren en alle specifieke kaartanimaties van de website zijn nog niet overgezet. De client leest invoer in het HUD en voert de simulatie uit op de game thread. Profielmetingen op echte apparaten zijn nog nodig.
+
+## Lokaal bouwen
+
+Installeer Unreal Engine 5.5 met C++-toolchain en de modules voor het gewenste platform, Node.js 20+, Python 3, Git en Pillow. Voer vanuit de map Unreal uit:
+
+    python3 -m pip install Pillow
+    python3 Tools/build.py --engine "/pad/naar/UE_5.5"
+
+Het pad bevat de submap Engine. Het script haalt de vastgelegde QuickJS-bronnen op, maakt de modellen en PNG-atlassen, voert de controles uit, bouwt het editordoel en genereert M_Rush in de editor. Met RUSH_QJS kun je een eigen lokale kopie van dezelfde QuickJS-commit gebruiken. De gegenereerde mappen zijn uitgesloten van Git. Open na een geslaagde build RiverRush.uproject, gebruik Play in een staand venster, kies een level en een deck, tik op Speel en tik een kaart en daarna het bord aan.
+
+### Ontwikkelbuilds
+
+Stel in de editor de eigen app-identificatie en platforminstellingen in. Configureer voor Android de bij de engine passende SDK/NDK en voor iOS op macOS Xcode, ondertekening en provisioning. Gebruik vervolgens één van deze opdrachten:
+
+    python3 Tools/build.py --engine "/pad/naar/UE_5.5" --package Android
+    python3 Tools/build.py --engine "/pad/naar/UE_5.5" --package IOS
+
+Het script schrijft bij succes naar Saved/Packages. Deze procedure publiceert niets. Controleer in de verpakte versie of Content/Rush en de licentietekst aanwezig zijn. Test op ten minste een Android-telefoon en een iPhone het opstarten zonder internet, alle vier kaartvakken, heldenkrachten, projectielen, pauzeren na appwissel, verlenging, overwinning en herstart met opgeslagen voortgang. Meet frame- en geheugenkosten in een druk gevecht.
+
+### Controles zonder Unreal
+
+    python3 Tools/prepare.py
+    node Tools/parity.mjs
+    node Tools/models.mjs
+    sh Tools/test-native.sh
+
+De laatste opdracht gebruikt een POSIX-shell en C-compiler. Het testschema speelt automatisch kaarten en verwacht dat alle 48 partijen eindigen. De uitkomst is geen kwaliteitsoordeel over de tegenstander. De tests controleren geen Unreal-API's, beelden of prestaties.

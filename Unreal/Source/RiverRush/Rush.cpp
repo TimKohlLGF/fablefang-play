@@ -5,6 +5,9 @@
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Misc/Paths.h"
+#include "InputCoreTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/StaticMesh.h"
@@ -54,6 +57,7 @@ struct FRushModel {
 };
 struct FRushPawn {
  UProceduralMeshComponent* Skin=nullptr;
+ TArray<UStaticMeshComponent*> Trim;
  UStaticMeshComponent* Base=nullptr;
  FVector Pos=FVector::ZeroVector,Goal=FVector::ZeroVector;
  float Yaw=0,Phase=0,PoseAt=-1,HitAt=-1,Start=-1,Life=1;
@@ -107,15 +111,23 @@ struct FRushSession {
   M->RegisterComponent();auto Mat=UMaterialInstanceDynamic::Create(H->Surface,H);Mat->SetVectorParameterValue(TEXT("Tint"),Tint);M->SetMaterial(0,Mat);return M;
  }
  void Clear(){
-  for(auto& Pair:Pawns){auto& P=Pair.Value;if(P.Skin)P.Skin->DestroyComponent();P.Base->DestroyComponent();}
+  for(auto& Pair:Pawns){auto& P=Pair.Value;if(P.Skin)P.Skin->DestroyComponent();for(auto Part:P.Trim)Part->DestroyComponent();P.Base->DestroyComponent();}
   for(auto M:Board)M->DestroyComponent();
   Pawns.Reset();Board.Reset();Shots.Reset();View.Reset();Models.Reset();Selected=-1;Paused=false;Debt=Time=0;HintUntil=0;
  }
  void Start(){
   Clear();Menu=false;const int32 Level=H->Progress->Stage;
   const FLinearColor Biome[]={{.13,.42,.18},{.23,.57,.72},{.56,.31,.11},{.25,.15,.44},{.1,.38,.35},{.44,.14,.08}};
-  for(int32 Y=0;Y<11;Y++)for(int32 X=0;X<7;X++)if(Y!=5)
-   Board.Add(Block(Cell(X,Y,-14),FVector(99,99,26),Biome[Level/8]*((X+Y)%2?.86f:1.f)));
+  for(int32 Parity=0;Parity<2;Parity++){
+   auto Tiles=NewObject<UInstancedStaticMeshComponent>(H);
+   Tiles->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+   Tiles->SetCollisionEnabled(ECollisionEnabled::NoCollision);Tiles->RegisterComponent();
+   auto Mat=UMaterialInstanceDynamic::Create(H->Surface,H);
+   Mat->SetVectorParameterValue(TEXT("Tint"),Biome[Level/8]*(Parity?.86f:1.f));Tiles->SetMaterial(0,Mat);
+   for(int32 Y=0;Y<11;Y++)for(int32 X=0;X<7;X++)if(Y!=5&&(X+Y)%2==Parity)
+    Tiles->AddInstance(FTransform(FQuat::Identity,Cell(X,Y,-14),FVector(.99,.99,.26)));
+   Board.Add(Tiles);
+  }
   Board.Add(Block(Cell(3,5,-18),FVector(104,700,25),FLinearColor(.01,.38,.76)));
   for(int32 X:{1,5}){
    for(int32 J=-4;J<=4;J++)Board.Add(Block(Cell(X,5+J*.13,2),FVector(12,106,7),FLinearColor(.56,.28,.09)));
@@ -130,7 +142,21 @@ struct FRushSession {
   bool Troop=U->GetStringField(TEXT("type"))==TEXT("troop");
   float S=U->GetBoolField(TEXT("king"))?92:69;
   P.Base=Block(P.Pos+FVector(0,0,Troop?3:S*.45),Troop?FVector(48,48,5):FVector(S,S,S*.9),Team(P.Side),true);
-  if(!Troop)return;
+  if(!Troop){
+   const FLinearColor Stone(.42,.37,.31),Brass(.94,.56,.14);
+   auto Detail=[&](double X,double Y,double Z,FVector Scale,FLinearColor Color,bool Ring=false){
+    P.Trim.Add(Block(P.Pos+FVector(X,Y,Z)*S,Scale*S,Color,Ring));
+   };
+   Detail(0,0,.1,FVector(1.13,1.13,.19),Stone,true);
+   Detail(0,0,.68,FVector(1.04,1.04,.09),Brass,true);
+   Detail(0,0,.9,FVector(1.08,1.08,.14),Stone,true);
+   for(int32 I=0;I<6;I++)Detail(.42*FMath::Cos(I*PI/3),.42*FMath::Sin(I*PI/3),1.01,FVector(.21,.21,.23),Stone);
+   if(U->GetBoolField(TEXT("king"))){
+    Detail(0,0,1.1,FVector(.48,.48,.41),Team(P.Side),true);
+    Detail(0,0,1.31,FVector(.57,.57,.11),Brass,true);
+   }
+   return;
+  }
   auto& M=Models.FindOrAdd(P.Id);if(!M.P.Num()&&!M.Load(P.Id)){Fault=true;return;}
   auto Skin=P.Skin=NewObject<UProceduralMeshComponent>(H);
   Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);Skin->RegisterComponent();
@@ -152,7 +178,7 @@ struct FRushSession {
    if(!P.Base)Spawn(P,U);
   }
   for(auto It=Pawns.CreateIterator();It;++It)if(!Alive.Contains(It.Key())){
-   auto& P=It.Value();P.Base->DestroyComponent();if(P.Skin)P.Skin->DestroyComponent();It.RemoveCurrent();
+   auto& P=It.Value();for(auto Part:P.Trim)Part->DestroyComponent();P.Base->DestroyComponent();if(P.Skin)P.Skin->DestroyComponent();It.RemoveCurrent();
   }
   for(auto& Value:View->GetArrayField(TEXT("events"))){
    auto E=Value->AsObject();const FString Type=E->GetStringField(TEXT("type"));
@@ -174,6 +200,7 @@ struct FRushSession {
  void Animate(float Dt){
   Debt+=FMath::Min(Dt,.3f);Time+=FMath::Min(Dt,.3f);
   while(Debt>=.1f&&!Fault&&!View->GetBoolField(TEXT("done"))){Debt-=.1f;Apply(TEXT("Rush.tick()"));}
+  if(Fault)return;
   for(auto& Pair:Pawns){
    auto& P=Pair.Value;if(!P.Skin)continue;
    FVector Dir=P.Goal-P.Pos;
@@ -272,7 +299,7 @@ struct FRushSession {
   }
   const auto& Score=View->GetArrayField(TEXT("score"));
   Label(FString::Printf(TEXT("%d  -  %d"),int(Score[0]->AsNumber()),int(Score[1]->AsNumber())),L+Width*.16,Y*.076,1.5,White);
-  Label(FString::Printf(TEXT("%02d s"),FMath::Max(0,60-View->GetIntegerField(TEXT("pulse"))/10)),W/2,Y*.076,1.6,Gold);
+  Label(FString::Printf(TEXT("%02d s"),FMath::Max(0,(View->GetIntegerField(TEXT("round"))>30?72:60)-View->GetIntegerField(TEXT("pulse"))/10)),W/2,Y*.076,1.6,Gold);
   if(Btn(TEXT("Pauze"),.84,.076,.25)){Paused=true;return;}
   float Base=Y*.842f,CardW=Width*.236f,CardH=FMath::Min(CardW,Y*.107f);
   H->DrawRect(Ink,L,Base-31*U,Width,Y-Base+31*U);
