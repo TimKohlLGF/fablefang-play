@@ -36,3 +36,9 @@ Het script schrijft bij succes naar Saved/Packages. Deze procedure publiceert ni
     sh Tools/test-native.sh
 
 De laatste opdracht gebruikt een POSIX-shell, C-compiler en C++17-compiler. De C++-test leest de 90 gebouwbestanden met dezelfde decoder als het spel. De vergelijking in Node controleert ook 3.216 kaartwissels en zes partijen met afgevuurde en geannuleerde aanvallen. Het testschema speelt automatisch kaarten en verwacht dat alle 48 partijen eindigen. De uitkomst is geen kwaliteitsoordeel over de tegenstander. De tests controleren geen Unreal-API's, beelden of prestaties.
+
+## Opslagpunt 8 – mobiele patch
+
+De instellingen vragen 4× MSAA en maximaal 60 beelden per seconde. Dit is een doelstelling. Test op een echte telefoon met een druk bord, herhaalde levelwissels en een onderbreking door een andere app. Controleer in het bijzonder de randen van de figuren, hun kleuren tijdens het lopen, de schaduw van de troepen en het effect van het volledig matte materiaal op goud en staal. De webversie blijft ongewijzigd.
+
+De geometrie van troepen wordt tussen gevechten hergebruikt. Na het opruimen blijft maximaal 24 MiB aan modelarrays van recent gebruikte troepen in de cache. De limiet geldt niet voor de hele app of een actief gevecht. Gebouwen worden opnieuw geladen met de kleuren van de gekozen regio. De test Tools/cache.cpp controleert de budgetberekening met synthetische gegevens.

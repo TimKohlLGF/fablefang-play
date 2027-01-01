@@ -1,5 +1,6 @@
 #include "Rush.h"
 #include "RushVM.h"
+#include "RushCache.h"
 #include "Architecture.h"
 #include "ProceduralMeshComponent.h"
 #include "Camera/CameraActor.h"
@@ -44,6 +45,11 @@ struct FRushModel {
    for(int32 J=0;J<Count;J++){N.Add(Normal);C.Emplace(RGB[0],RGB[1],RGB[2],255);}
    for(int32 J=2;J<Count;J++){I.Add(First);I.Add(First+J-1);I.Add(First+J);}
   });
+ }
+ uint64 StorageBytes() const{
+  uint64 Bytes=P.GetAllocatedSize()+N.GetAllocatedSize()+C.GetAllocatedSize()+I.GetAllocatedSize();
+  for(const auto& Delta:D)Bytes+=Delta.GetAllocatedSize();
+  return Bytes;
  }
  bool Load(int32 Id){
   TArray<uint8> B;
@@ -105,10 +111,12 @@ struct FRushSession {
   return Cards.Num()==8&&Eval(TEXT("Rush.valid(")+List(Cards)+TEXT(")"))==TEXT("true");
  }
  TMap<int32,FRushModel> Models;
+ TArray<int32> Recent;
  TMap<int32,FRushPawn> Pawns;
  TArray<UStaticMeshComponent*> Board;
  TArray<FRushShot> Shots;
  TArray<FVector> Scratch;
+ TMap<uint32,TWeakObjectPtr<UMaterialInstanceDynamic>> Tints;
  float Time=0,Debt=0,Width=0,Height=0,HintUntil=0;
  int32 Selected=-1;
  bool SaveFailed=false,Down=false,Menu=true,Paused=false,Fault=false;
@@ -129,6 +137,10 @@ struct FRushSession {
   auto Sun=H->GetWorld()->SpawnActor<ADirectionalLight>();
   Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
   Sun->SetActorRotation(FRotator(-52,32,0));Sun->GetLightComponent()->SetIntensity(3.2f);
+  if(auto Light=Cast<UDirectionalLightComponent>(Sun->GetLightComponent())){
+   Light->SetDynamicShadowCascades(1);Light->SetDynamicShadowDistanceMovableLight(3200.f);
+  }
+  PC->ConsoleCommand(TEXT("t.MaxFPS 60"));
   H->Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Rush.M_Rush"));
   for(auto File:{TEXT("troops.png"),TEXT("remaining.png"),TEXT("premium-realms.png")}){
    TArray<uint8> Data;FFileHelper::LoadFileToArray(Data,*RushPath(File));
@@ -147,13 +159,24 @@ struct FRushSession {
  UStaticMeshComponent* Block(FVector At,FVector Size,FLinearColor Tint,bool Round=false){
   auto M=NewObject<UStaticMeshComponent>(H);
   M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,Round?TEXT("/Engine/BasicShapes/Cylinder.Cylinder"):TEXT("/Engine/BasicShapes/Cube.Cube")));
-  M->SetCollisionEnabled(ECollisionEnabled::NoCollision);M->SetWorldLocation(At);M->SetWorldScale3D(Size*.01);
-  M->RegisterComponent();auto Mat=UMaterialInstanceDynamic::Create(H->Surface,H);Mat->SetVectorParameterValue(TEXT("Tint"),Tint);M->SetMaterial(0,Mat);return M;
+  M->SetCollisionEnabled(ECollisionEnabled::NoCollision);M->SetCastShadow(false);M->SetWorldLocation(At);M->SetWorldScale3D(Size*.01);
+  M->RegisterComponent();auto& Cached=Tints.FindOrAdd(Tint.ToFColor(true).ToPackedARGB());
+  auto Mat=Cached.Get();
+  if(!Mat){Mat=UMaterialInstanceDynamic::Create(H->Surface,H);Mat->SetVectorParameterValue(TEXT("Tint"),Tint);Cached=Mat;}
+  M->SetMaterial(0,Mat);return M;
  }
  void Clear(){
   for(auto& Pair:Pawns){auto& P=Pair.Value;if(P.Skin)P.Skin->DestroyComponent();P.Base->DestroyComponent();}
   for(auto M:Board)M->DestroyComponent();
-  Pawns.Reset();Board.Reset();Shots.Reset();View.Reset();Models.Reset();Selected=-1;Paused=false;Debt=Time=0;HintUntil=0;
+  Pawns.Reset();Board.Reset();Shots.Reset();View.Reset();Tints.Reset();
+  FRushCacheBudget Budget;
+  for(int32 I=Recent.Num()-1;I>=0;--I){
+   const auto* Mesh=Models.Find(Recent[I]);
+   if(!Mesh||Mesh->P.IsEmpty()||!Budget.Keep(Mesh->StorageBytes()))Recent.RemoveAt(I);
+  }
+  for(auto It=Models.CreateIterator();It;++It)if(!Recent.Contains(It.Key()))It.RemoveCurrent();
+  Scratch.Empty();
+  Selected=-1;Paused=false;Debt=Time=0;HintUntil=0;
  }
  void Start(){
   Clear();Menu=false;const int32 Level=H->Progress->Stage;
@@ -161,7 +184,7 @@ struct FRushSession {
   for(int32 Parity=0;Parity<2;Parity++){
    auto Tiles=NewObject<UInstancedStaticMeshComponent>(H);
    Tiles->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
-   Tiles->SetCollisionEnabled(ECollisionEnabled::NoCollision);Tiles->RegisterComponent();
+   Tiles->SetCollisionEnabled(ECollisionEnabled::NoCollision);Tiles->SetCastShadow(false);Tiles->RegisterComponent();
    auto Mat=UMaterialInstanceDynamic::Create(H->Surface,H);
    Mat->SetVectorParameterValue(TEXT("Tint"),Biome[Level/8]*(Parity?.86f:1.f));Tiles->SetMaterial(0,Mat);
    for(int32 Y=0;Y<11;Y++)for(int32 X=0;X<7;X++)if(Y!=5&&(X+Y)%2==Parity)
@@ -189,6 +212,7 @@ struct FRushSession {
    const bool Loaded=Troop?M.Load(P.Id):M.Architecture(H->Progress->Stage/8,Design,P.Side);
    if(!Loaded){Fault=true;return;}
   }
+  if(Troop){Recent.Remove(P.Id);Recent.Add(P.Id);}
   if(P.Fixed)P.Yaw=0;
   auto Skin=P.Skin=NewObject<UProceduralMeshComponent>(H);
   Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);Skin->RegisterComponent();
@@ -289,7 +313,7 @@ struct FRushSession {
    const float Step=FMath::Abs(Wave)*(1-Load-Strike);
    const auto& Walk=M.D[Wave>=0?0:1];
    for(int J=0;J<Scratch.Num();J++)Scratch[J]=M.P[J]+Walk[J]*Step+M.D[2][J]*Load+M.D[3][J]*Strike;
-   P.Skin->UpdateMeshSection(0,Scratch,M.N,TArray<FVector2D>(),M.C,TArray<FProcMeshTangent>());
+   P.Skin->UpdateMeshSection(0,Scratch,TArray<FVector>(),TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>());
   }
  }
  FVector2D Project(FVector V){FVector2D Out(0,0);PC->ProjectWorldLocationToScreen(V,Out);return Out;}
