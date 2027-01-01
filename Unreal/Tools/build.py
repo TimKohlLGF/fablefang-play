@@ -36,7 +36,8 @@ def run(*args):subprocess.run(list(map(str,args)),check=True)
 if a.store:
     if a.package=='Android' and not Path(os.environ.get('BUNDLETOOL_JAR','')).is_file():p.error('Set BUNDLETOOL_JAR to an existing bundletool.jar')
     if not Path('Store/publisher.json').is_file():p.error('Complete Store/publisher.json first, see Store/CONTROLE-NL.md')
-    run(sys.executable,'Tools/publisher.py')
+    # A release must never silently overwrite reviewed privacy or support pages.
+    if not all(Path('Store/public/'+name+'.html').is_file() for name in ['privacy','support']):p.error('Prepare publisher pages with option 10 first')
 if not Path('Store/Play-512.png').exists():run('sh','Tools/artwork.sh')
 run(sys.executable,'Tools/prepare.py')
 run(sys.executable,'Tools/check_store.py',*(['--release'] if a.store else []))

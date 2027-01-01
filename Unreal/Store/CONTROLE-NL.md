@@ -69,3 +69,11 @@ Gebruik de instructies in ../README.md. Controleer bij het eerste opstarten dat 
 - https://dev.epicgames.com/documentation/en-us/unreal-engine/android-development-requirements-for-unreal-engine
 - https://dev.epicgames.com/documentation/en-us/unreal-engine/ios-ipados-and-tvos-development-requirements-for-unreal-engine
 - https://www.unrealengine.com/eula/unrealengine
+
+## 6. Aanvulling bij versie 13
+
+Start vanuit Unreal via Start-Windows.cmd, Start-Mac.command of python3 Tools/start.py. Optie 11 inventariseert de lokale installatie. Optie 10 vult de openbare contact- en winkelgegevens in. Optie 1 test de broninstellingen en gebruikt uitsluitend proefbestanden voor pakketcontrole. Opties 7–9 ondersteunen lokale Android-installatie en de selectie van echte schermopnamen voor Android, iPhone of iPad. Gebruik voor definitieve Apple-validatie een Mac met het daadwerkelijke archief.
+
+Gecontroleerd in de ontwikkelomgeving: 48 gesimuleerde gevechten, 1.920 vergeleken stappen, 3.216 deckwissels, 43 troepen en 90 gebouwen. Met tijdelijke proefbestanden zijn onjuiste ondertekening, ongewenste debugrechten, verlopen profielen, foute schermmaten en een onjuiste geheugenuitlijning getest. Van een echte app is nog geen winkelhandtekening gecontroleerd. De fictieve bestanden dienen uitsluitend voor automatische tests.
+
+Openstaand: de identiteit van de uitgever en geregistreerde app-ID, echte privacy- en supportlinks, ontwikkelaarsaccounts en ondertekening. De Unreal-editor, Android SDK, adb en Xcode waren hier niet beschikbaar. Er zijn geen native screenshots, AAB of IPA gemaakt en geen apps of pagina’s gepubliceerd. Gebruik het stappenplan in README.md in deze mapstructuur. Deel nooit de gehele lokale projectmap na configuratie van productiegegevens.

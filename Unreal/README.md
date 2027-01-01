@@ -99,3 +99,9 @@ Optie 8 bewaart per druk op Enter één Android-opname onder Saved/Screenshots/a
 Controleer via optie 9 één schermgroep per map. Alleen staande, volledige screenshots van de echte Unreal-client. De controle ondersteunt de grote iPhone-groepen en 13-inch iPad, plus Play-telefoons. Controleer in de winkelconsole opnieuw op schermgroep, relevantie, zichtbare privégegevens en aantallen. De tool wijzigt of verstuurt de afbeeldingen niet. Maak bij voorkeur beelden van een gevecht bij de brug, een heldenkracht, een gevecht in een andere regio, deckkeuze en het resultaat met sterren. Gebruik nooit de webdemo als bewijs voor de native app.
 
 Bronnen: https://developer.android.com/tools/adb · https://developer.android.com/tools/zipalign · https://developer.android.com/tools/bundletool · https://developer.android.com/studio/publish/app-signing · https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles
+
+## Opslagpunt 13 · lokaal instellen
+
+Start via Start-Windows.cmd of Start-Mac.command of gebruik python3 Tools/start.py. Optie 11 toont de lokale bouwomgeving en schrijft Saved/Voorbereiding.txt. Het is een inventaris, geen compilatie. Optie 10 vraagt alleen openbare uitgeversgegevens, lokaliseert beide links in het menu en schrijft twee conceptpagina’s in Store/public. Controleer en publiceer die op de gekozen HTTPS-adressen. Een nieuwe invoer via optie 10 vervangt de lokale concepten na bevestiging. De distributiebouw zelf laat de nagekeken pagina’s intact. Een echt ondertekend archief, publieke links, toesteltests en goedkeuring moeten apart worden bevestigd.
+
+Gebruik tijdens tests een schone ontwikkelkopie zonder productiegeheimen. Voor optie 1 zijn Python 3.10+ en Pillow nodig. Indien Java en keytool aanwezig zijn, gebruikt de proef ook de Java-broncodefunctie van een volledig JDK 17+ en tijdelijke proefcertificaten. Deze worden na afloop verwijderd en worden nooit voor River Rush gebruikt.

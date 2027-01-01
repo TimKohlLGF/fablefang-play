@@ -9,7 +9,7 @@ class Tests(unittest.TestCase):
         self.p=Path(self.temp.name)
         os.chdir(self.p)
         pub.root=self.p
-        for d in ['Config','Store','Build']: shutil.copytree(root/d,self.p/d)
+        for d in ['Config','Store','Build']: shutil.copytree(root/d,self.p/d,ignore=shutil.ignore_patterns('*.jks','*.keystore','*.p12','*.mobileprovision','*.p8','publisher.json','public','UBTGenerated'))
         shutil.copy(root/'RiverRush.uproject',self.p)
         (self.p/'Content/Rush').mkdir(parents=True)
         for f in (root/'Content/Rush').glob('*'):
@@ -27,6 +27,20 @@ class Tests(unittest.TestCase):
         self.assertIn('Test &amp; QA',Path('Store/public/privacy.html').read_text(encoding='utf8'))
         for key,bad in [('app_id','com.example.demo'),('support_url','http://test.org'),('build',0),('publisher','')]:
             with self.assertRaises(ValueError):pub.metadata({**self.d,key:bad})
+    def test_interactive(self):
+        from unittest.mock import patch
+        from setup_store import setup
+        path=Path('Store/publisher.json');path.unlink(missing_ok=True)
+        args=[str(self.d[k]) for k in ['publisher','contact_email','app_id','privacy_url','support_url','build']]
+        with patch('builtins.input',side_effect=args+['NEE']):setup()
+        self.assertFalse(path.exists())
+        with patch('builtins.input',side_effect=args+['JA']):setup()
+        self.assertEqual(json.loads(path.read_text()),self.d)
+        source(True)
+        before=Path('Config/DefaultGame.ini').read_bytes()
+        with patch('builtins.input',side_effect=args+['JA']),patch('setup_store.pages',side_effect=OSError('test')):
+            with self.assertRaises(OSError):setup()
+        self.assertEqual(Path('Config/DefaultGame.ini').read_bytes(),before)
     def test_alignment(self):
         buf=bytearray(120);buf[:6]=b'\x7fELF\x02\x01'
         struct.pack_into('<Q',buf,32,64);struct.pack_into('<HH',buf,54,56,1)
