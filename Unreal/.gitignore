@@ -1,0 +1,9 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Content/Rush/
+Content/Materials/
+Source/RiverRush/QJS/
+*.sln
+.vs/
