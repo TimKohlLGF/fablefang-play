@@ -1,5 +1,6 @@
 #include "Rush.h"
 #include "RushVM.h"
+#include "Architecture.h"
 #include "ProceduralMeshComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -33,6 +34,17 @@ struct FRushModel {
  TArray<FVector> P,N,D[4];
  TArray<FColor> C;
  TArray<int32> I;
+ bool Architecture(int32 Region,int32 Id,int32 Side){
+  TArray<uint8> Data;
+  if(!FFileHelper::LoadFileToArray(Data,*RushPath(FString::Printf(TEXT("%d-%d.rrb"),Region,Id))))return false;
+  return RiverBuilding::Decode(Data.GetData(),Data.Num(),Side,[&](const RiverBuilding::Point* V,int Count,const uint8* RGB){
+   int32 First=P.Num();
+   for(int32 J=0;J<Count;J++)P.Emplace(V[J].X,V[J].Y,V[J].Z);
+   FVector Normal=FVector::CrossProduct(P[First+1]-P[First],P[First+2]-P[First]).GetSafeNormal();
+   for(int32 J=0;J<Count;J++){N.Add(Normal);C.Emplace(RGB[0],RGB[1],RGB[2],255);}
+   for(int32 J=2;J<Count;J++){I.Add(First);I.Add(First+J-1);I.Add(First+J);}
+  });
+ }
  bool Load(int32 Id){
   TArray<uint8> B;
   if(!FFileHelper::LoadFileToArray(B,*RushPath(FString::FromInt(Id)+TEXT(".rrm")))||B.Num()<16)return false;
@@ -57,7 +69,7 @@ struct FRushModel {
 };
 struct FRushPawn {
  UProceduralMeshComponent* Skin=nullptr;
- TArray<UStaticMeshComponent*> Trim;
+ bool Fixed=false;
  UStaticMeshComponent* Base=nullptr;
  FVector Pos=FVector::ZeroVector,Goal=FVector::ZeroVector;
  float Yaw=0,Phase=0,PoseAt=-1,HitAt=-1,Start=-1,Life=1;
@@ -129,7 +141,7 @@ struct FRushSession {
   M->RegisterComponent();auto Mat=UMaterialInstanceDynamic::Create(H->Surface,H);Mat->SetVectorParameterValue(TEXT("Tint"),Tint);M->SetMaterial(0,Mat);return M;
  }
  void Clear(){
-  for(auto& Pair:Pawns){auto& P=Pair.Value;if(P.Skin)P.Skin->DestroyComponent();for(auto Part:P.Trim)Part->DestroyComponent();P.Base->DestroyComponent();}
+  for(auto& Pair:Pawns){auto& P=Pair.Value;if(P.Skin)P.Skin->DestroyComponent();P.Base->DestroyComponent();}
   for(auto M:Board)M->DestroyComponent();
   Pawns.Reset();Board.Reset();Shots.Reset();View.Reset();Models.Reset();Selected=-1;Paused=false;Debt=Time=0;HintUntil=0;
  }
@@ -159,28 +171,19 @@ struct FRushSession {
   P.Id=U->GetIntegerField(TEXT("id"));P.Side=U->GetIntegerField(TEXT("side"));P.Flying=U->GetBoolField(TEXT("air"));
   P.Pos=P.Goal;P.Yaw=P.Side?0:180;
   bool Troop=U->GetStringField(TEXT("type"))==TEXT("troop");
-  float S=U->GetBoolField(TEXT("king"))?92:69;
-  P.Base=Block(P.Pos+FVector(0,0,Troop?3:S*.45),Troop?FVector(48,48,5):FVector(S,S,S*.9),Team(P.Side),true);
-  if(!Troop){
-   const FLinearColor Stone(.42,.37,.31),Brass(.94,.56,.14);
-   auto Detail=[&](double X,double Y,double Z,FVector Scale,FLinearColor Color,bool Ring=false){
-    P.Trim.Add(Block(P.Pos+FVector(X,Y,Z)*S,Scale*S,Color,Ring));
-   };
-   Detail(0,0,.1,FVector(1.13,1.13,.19),Stone,true);
-   Detail(0,0,.68,FVector(1.04,1.04,.09),Brass,true);
-   Detail(0,0,.9,FVector(1.08,1.08,.14),Stone,true);
-   for(int32 I=0;I<6;I++)Detail(.42*FMath::Cos(I*PI/3),.42*FMath::Sin(I*PI/3),1.01,FVector(.21,.21,.23),Stone);
-   if(U->GetBoolField(TEXT("king"))){
-    Detail(0,0,1.1,FVector(.48,.48,.41),Team(P.Side),true);
-    Detail(0,0,1.31,FVector(.57,.57,.11),Brass,true);
-   }
-   return;
+  P.Fixed=!Troop;
+  const int32 Design=P.Id?P.Id:U->GetBoolField(TEXT("king"))?0:P.Pos.Y<0?68:69;
+  P.Base=Block(P.Pos+FVector(0,0,1),Troop?FVector(48,48,5):FVector(62,62,4),Team(P.Side),true);
+  auto& M=Models.FindOrAdd(Troop?P.Id:100+Design+P.Side*100);
+  if(!M.P.Num()){
+   const bool Loaded=Troop?M.Load(P.Id):M.Architecture(H->Progress->Stage/8,Design,P.Side);
+   if(!Loaded){Fault=true;return;}
   }
-  auto& M=Models.FindOrAdd(P.Id);if(!M.P.Num()&&!M.Load(P.Id)){Fault=true;return;}
+  if(P.Fixed)P.Yaw=0;
   auto Skin=P.Skin=NewObject<UProceduralMeshComponent>(H);
   Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);Skin->RegisterComponent();
   Skin->CreateMeshSection(0,M.P,M.I,M.N,TArray<FVector2D>(),M.C,TArray<FProcMeshTangent>(),false);
-  Skin->SetMaterial(0,H->Surface);Skin->SetWorldScale3D(FVector(P.Id==7?1.32:.92));
+  Skin->SetMaterial(0,H->Surface);Skin->SetWorldScale3D(FVector(P.Fixed?1.16:P.Id==7?1.32:.92));
   Skin->SetWorldLocationAndRotation(P.Pos,FRotator(0,P.Yaw,0));
  }
  void Apply(const FString& Cmd){
@@ -197,7 +200,7 @@ struct FRushSession {
    if(!P.Base)Spawn(P,U);
   }
   for(auto It=Pawns.CreateIterator();It;++It)if(!Alive.Contains(It.Key())){
-   auto& P=It.Value();for(auto Part:P.Trim)Part->DestroyComponent();P.Base->DestroyComponent();if(P.Skin)P.Skin->DestroyComponent();It.RemoveCurrent();
+   auto& P=It.Value();P.Base->DestroyComponent();if(P.Skin)P.Skin->DestroyComponent();It.RemoveCurrent();
   }
   for(auto& Value:View->GetArrayField(TEXT("events"))){
    auto E=Value->AsObject();const FString Type=E->GetStringField(TEXT("type"));
@@ -223,7 +226,7 @@ struct FRushSession {
   while(Debt>=.1f&&!Fault&&!View->GetBoolField(TEXT("done"))){Debt-=.1f;Apply(TEXT("Rush.tick()"));}
   if(Fault)return;
   for(auto& Pair:Pawns){
-   auto& P=Pair.Value;if(!P.Skin)continue;
+   auto& P=Pair.Value;if(!P.Skin||P.Fixed)continue;
    FVector Dir=P.Goal-P.Pos;
    P.Pos=FMath::VInterpTo(P.Pos,P.Goal,Dt,13);
    if(Dir.SizeSquared()>1)P.Yaw=FMath::FixedTurn(P.Yaw,float(Dir.Rotation().Yaw+180),Dt*610.f);

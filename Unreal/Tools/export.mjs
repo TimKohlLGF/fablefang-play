@@ -14,3 +14,5 @@ for(const c of roster.filter(c=>c?.type==='troop')){
  fs.writeFileSync(out+c.id+'.rrm',Buffer.concat([header,Buffer.from(raw),m.indices?Buffer.from(m.indices.buffer):Buffer.alloc(0)]))
 }
 console.log('Exported',roster.filter(c=>c?.type==='troop').length,'3D models and River Rush rules')
+import {exportArchitecture} from './architecture.mjs'
+exportArchitecture(out)
