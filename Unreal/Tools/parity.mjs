@@ -36,3 +36,25 @@ for(let i=0;i<48;i++){
 assert.throws(()=>Rush.start(0,0,[1,1,1,1,1,1,1,1]))
 assert.throws(()=>Rush.start(0,0,[1,2,3,4,5,6,7,8]))
 console.log('PASS',checked,'deck edits, custom starts and invalid decks')
+const stats={release:0,impact:0,cancelStrike:0,miss:0}
+for(let n=0;n<6;n++){
+ let state=JSON.parse(Rush.start(n*8,n))
+ const flying=new Set()
+ for(let step=0;step<730&&!state.done;step++){
+  if(step%20===0){
+   const card=state.hand.find(c=>c.cost<=state.mana)
+   if(card)Rush.cast(card.id,step%40?1:5,3.8)
+  }
+  state=JSON.parse(Rush.tick())
+  for(const e of state.events){
+   if(Object.hasOwn(stats,e.type))stats[e.type]++
+   if(e.type==='release'&&!e.melee)flying.add(e.key)
+   if(['impact','cancelStrike','miss'].includes(e.type))flying.delete(e.key)
+  }
+  assert.deepEqual(new Set(state.flights.map(f=>f.key)),flying)
+  for(const f of state.flights)assert(f.until>state.pulse&&Number.isFinite(f.x+f.y))
+ }
+ assert(state.done)
+}
+assert(stats.release>0&&stats.impact>0&&stats.cancelStrike>0)
+console.log('PASS confirmed flights',stats)

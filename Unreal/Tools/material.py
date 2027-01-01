@@ -3,6 +3,7 @@ lib=u.MaterialEditingLibrary
 if not u.EditorAssetLibrary.does_asset_exist('/Game/Materials/M_Rush'):
     m=u.AssetToolsHelpers.get_asset_tools().create_asset('M_Rush','/Game/Materials',u.Material,u.MaterialFactoryNew())
     m.set_editor_property('two_sided',True)
+    m.set_editor_property('used_with_instanced_static_meshes',True)
     def node(t,x,y): return lib.create_material_expression(m,t,x,y)
     color=node(u.MaterialExpressionVertexColor,-720,0)
     tint=node(u.MaterialExpressionVectorParameter,-720,200)
@@ -18,3 +19,10 @@ if not u.EditorAssetLibrary.does_asset_exist('/Game/Materials/M_Rush'):
     lib.connect_material_property(glow,'',u.MaterialProperty.MP_EMISSIVE_COLOR)
     lib.recompile_material(m)
     assert u.EditorAssetLibrary.save_loaded_asset(m)
+
+else:
+    m=u.EditorAssetLibrary.load_asset('/Game/Materials/M_Rush')
+    if not m.get_editor_property('used_with_instanced_static_meshes'):
+        m.set_editor_property('used_with_instanced_static_meshes',True)
+        lib.recompile_material(m)
+        assert u.EditorAssetLibrary.save_loaded_asset(m)

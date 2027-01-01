@@ -21,6 +21,10 @@ globalThis.Rush=(()=>{
    stars:g.winner===0?1+g.units.filter(u=>u.type==="tower"&&!u.side&&!u.king&&u.hp>0).length:0,
    mana:p.mana,score:g.crowns,hero:hero&&!p.heroUsed?hero.uid:0,
    hand:T.hand(g,0).map(id=>({id,cost:T.roster[id].cost,name:T.roster[id].names[0]})),
+   flights:(g.strikes||[]).filter(a=>a.released&&!a.melee).map(a=>({
+    key:a.key,uid:a.uid,side:a.side,target:a.target,until:a.impactAt,
+    fixed:!!a.aim,x:a.aim?.x??0,y:a.aim?.y??0
+   })),
    units:g.units.filter(u=>u.hp>0).map(({uid,id,side,x,y,hp,max,king,air,type,freeze})=>({uid,id,side,x,y,hp,max,king,air,type,freeze})),events:error?[]:g.events})
  }
  function cast(id,x,y){

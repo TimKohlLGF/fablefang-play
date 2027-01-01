@@ -74,9 +74,18 @@ struct FRushPawn {
  FVector Pos=FVector::ZeroVector,Goal=FVector::ZeroVector;
  float Yaw=0,Phase=0,PoseAt=-1,HitAt=-1,Start=-1,Life=1;
  int32 Id=0,Side=0;
- bool Flying=false,Moving=false;
+ bool Flying=false,Moving=false,Frozen=false;
+ int32 Focus=0;
+ float Release=-1;
 };
-struct FRushShot {FVector A,B;float Start,End;int32 Side;bool Melee;};
+struct FRushShot {
+ FVector A,B;
+ float Start,End;
+ int32 Side;
+ bool Burst;
+ FString Key;
+ FLinearColor Color;
+};
 struct FRushSession {
  ARushHUD* H;
  APlayerController* PC;
@@ -99,9 +108,10 @@ struct FRushSession {
  TMap<int32,FRushPawn> Pawns;
  TArray<UStaticMeshComponent*> Board;
  TArray<FRushShot> Shots;
+ TArray<FVector> Scratch;
  float Time=0,Debt=0,Width=0,Height=0,HintUntil=0;
  int32 Selected=-1;
- bool Down=false,Menu=true,Paused=false,Fault=false;
+ bool SaveFailed=false,Down=false,Menu=true,Paused=false,Fault=false;
  FString Hint;
  FDelegateHandle Background;
  explicit FRushSession(ARushHUD* Owner):H(Owner),PC(Owner->GetOwningPlayerController()){}
@@ -166,7 +176,7 @@ struct FRushSession {
   const FString Cards=H->Progress->UseCustom?List(H->Progress->Custom):FString(TEXT("null"));
   Apply(FString::Printf(TEXT("Rush.start(%d,%d,%s)"),Level,H->Progress->Deck,*Cards));
  }
- void Save(){UGameplayStatics::SaveGameToSlot(H->Progress,TEXT("RiverRush_v1"),0);}
+ void Save(){SaveFailed=!UGameplayStatics::SaveGameToSlot(H->Progress,TEXT("RiverRush_v1"),0);}
  void Spawn(FRushPawn& P,const FObjRush& U){
   P.Id=U->GetIntegerField(TEXT("id"));P.Side=U->GetIntegerField(TEXT("side"));P.Flying=U->GetBoolField(TEXT("air"));
   P.Pos=P.Goal;P.Yaw=P.Side?0:180;
@@ -196,23 +206,48 @@ struct FRushSession {
   for(auto& Value:View->GetArrayField(TEXT("units"))){
    auto U=Value->AsObject();int32 Key=U->GetIntegerField(TEXT("uid"));Alive.Add(Key);
    auto& P=Pawns.FindOrAdd(Key);P.Goal=Cell(U->GetNumberField(TEXT("x")),U->GetNumberField(TEXT("y")),5);
+   P.Frozen=U->GetNumberField(TEXT("freeze"))>0;
    P.Life=U->GetNumberField(TEXT("hp"))/FMath::Max(1.,U->GetNumberField(TEXT("max")));
    if(!P.Base)Spawn(P,U);
   }
   for(auto It=Pawns.CreateIterator();It;++It)if(!Alive.Contains(It.Key())){
    auto& P=It.Value();P.Base->DestroyComponent();if(P.Skin)P.Skin->DestroyComponent();It.RemoveCurrent();
   }
+  const int32 Pulse=View->GetIntegerField(TEXT("pulse"));
+  const float Now=Time-Debt;
+  TSet<FString> Live;
+  for(auto& Value:View->GetArrayField(TEXT("flights"))){
+   auto E=Value->AsObject();
+   const FString Key=E->GetStringField(TEXT("key"));
+   auto Target=Pawns.Find(E->GetIntegerField(TEXT("target")));
+   bool Fixed=E->GetBoolField(TEXT("fixed"));
+   if(!Fixed&&!Target)continue;
+   FVector End=Fixed?Cell(E->GetNumberField(TEXT("x")),E->GetNumberField(TEXT("y")),35):
+     Target->Goal+FVector(0,0,Target->Flying?67:35);
+   Live.Add(Key);
+   if(auto Existing=Shots.FindByPredicate([&](const FRushShot& S){return S.Key==Key;})){Existing->B=End;continue;}
+   auto Owner=Pawns.Find(E->GetIntegerField(TEXT("uid")));
+   if(!Owner)continue;
+   FVector Source=Owner->Pos+FVector(0,0,Owner->Fixed?72:Owner->Flying?76:46);
+   Shots.Add(FRushShot{Source,End,Now,Now+.1f*(E->GetIntegerField(TEXT("until"))-Pulse),Owner->Side,false,Key,Team(Owner->Side)});
+  }
+  Shots.RemoveAll([&](const FRushShot& F){return !F.Burst&&!Live.Contains(F.Key);});
   for(auto& Value:View->GetArrayField(TEXT("events"))){
    auto E=Value->AsObject();const FString Type=E->GetStringField(TEXT("type"));
    if(Type==TEXT("attack")){
-    auto A=Pawns.Find(E->GetIntegerField(TEXT("uid"))),B=Pawns.Find(E->GetIntegerField(TEXT("target")));
-    if(!A||!B)continue;
-    int32 Pulse=View->GetIntegerField(TEXT("pulse"));
-    A->Start=Time;A->HitAt=Time+.1f*(E->GetIntegerField(TEXT("impactAt"))-Pulse);
-    Shots.Add(FRushShot{A->Pos,B->Goal,Time+.1f*(E->GetIntegerField(TEXT("releaseAt"))-Pulse),A->HitAt,A->Side,E->GetBoolField(TEXT("melee"))});
-   }else if(Type==TEXT("spell")){
-    FVector At=Cell(E->GetNumberField(TEXT("x")),E->GetNumberField(TEXT("y")));
-    Shots.Add(FRushShot{At,At,Time,Time,E->GetIntegerField(TEXT("side")),true});
+    auto A=Pawns.Find(E->GetIntegerField(TEXT("uid")));
+    if(!A)continue;
+    A->Focus=E->GetIntegerField(TEXT("target"));
+    A->Start=Now;A->Release=Now+.1f*(E->GetIntegerField(TEXT("releaseAt"))-Pulse);
+    A->HitAt=E->GetBoolField(TEXT("melee"))?Now+.1f*(E->GetIntegerField(TEXT("impactAt"))-Pulse):A->Release;
+   }else if(Type==TEXT("cancelStrike")){
+    if(auto A=Pawns.Find(E->GetIntegerField(TEXT("uid")))){A->Start=-1;A->Focus=0;}
+   }else if(Type==TEXT("impact")||Type==TEXT("spell")||Type==TEXT("power")||Type==TEXT("restore")||Type==TEXT("chain")){
+    FVector At=Cell(E->GetNumberField(TEXT("x")),E->GetNumberField(TEXT("y")),35);
+    const int32 Side=E->GetIntegerField(TEXT("side"));
+    FLinearColor Color=Type==TEXT("restore")?FLinearColor(.25,1,.48):Type==TEXT("impact")?FLinearColor(1,.75,.22):Team(Side);
+    if(Type==TEXT("impact"))if(auto Victim=Pawns.Find(E->GetIntegerField(TEXT("target"))))if(Victim->Flying)At.Z+=34;
+    Shots.Add(FRushShot{At,At,Now,Now,Side,true,FString(),Color});
    }
   }
   if(View->GetBoolField(TEXT("done"))&&View->GetBoolField(TEXT("won"))){
@@ -228,25 +263,33 @@ struct FRushSession {
   for(auto& Pair:Pawns){
    auto& P=Pair.Value;if(!P.Skin||P.Fixed)continue;
    FVector Dir=P.Goal-P.Pos;
-   P.Pos=FMath::VInterpTo(P.Pos,P.Goal,Dt,13);
-   if(Dir.SizeSquared()>1)P.Yaw=FMath::FixedTurn(P.Yaw,float(Dir.Rotation().Yaw+180),Dt*610.f);
-   bool Walking=Dir.SizeSquared()>.5;
-   P.Phase+=Dt*(P.Flying?10:7);
+   P.Pos+=Dir*(1.-FMath::Exp(-16.f*Dt));
+   const bool Walking=!P.Frozen&&Dir.SizeSquared()>.5;
+   if(P.Start>=0&&Time<P.HitAt+.16f){
+    if(auto Focus=Pawns.Find(P.Focus))Dir=Focus->Pos-P.Pos;
+   }
+   if(!P.Frozen&&Dir.SizeSquared()>1)P.Yaw=FMath::FixedTurn(P.Yaw,float(Dir.Rotation().Yaw+180),Dt*610.f);
+
+   if(!P.Frozen)P.Phase+=Dt*(P.Flying?10:7);
    P.Base->SetWorldLocation(P.Pos+FVector(0,0,2));
    P.Skin->SetWorldLocationAndRotation(P.Pos+FVector(0,0,(P.Flying?34:0)+FMath::Sin(P.Phase)*(P.Flying?4:1)),FRotator(0,P.Yaw,0));
-   bool Attack=P.Start>=0&&Time<P.HitAt+.18f;
-   if(Time-P.PoseAt<(Pawns.Num()>16?.066f:.033f)||(!Walking&&!P.Flying&&!Attack&&!P.Moving))continue;
+   bool Attack=!P.Frozen&&P.Start>=0&&Time<P.HitAt+.18f;
+   if(Time-P.PoseAt<(Attack?.016f:Pawns.Num()>16?.066f:.033f)||(!Walking&&(!P.Flying||P.Frozen)&&!Attack&&!P.Moving))continue;
    P.Moving=Walking||Attack;P.PoseAt=Time;
-   auto& M=Models.FindChecked(P.Id);TArray<FVector> V=M.P;
-   float Wave=Walking||P.Flying?FMath::Sin(P.Phase):0;
-   int I=Wave>=0?0:1;float Weight=FMath::Abs(Wave);
+   const auto& M=Models.FindChecked(P.Id);
+   Scratch.SetNumUninitialized(M.P.Num(),EAllowShrinking::No);
+   const float Wave=!P.Frozen&&(Walking||P.Flying)?FMath::Sin(P.Phase):0;
+   float Load=0,Strike=0;
    if(Attack){
-    float T=(Time-P.Start)/FMath::Max(.1f,P.HitAt-P.Start);
-    I=T<.55f?2:3;
-    Weight=T<.55f?FMath::Sin(T*5.712f):FMath::Clamp(T<1?(T-.55f)/.45f:1-(Time-P.HitAt)/.18f,0.f,1.f);
+    const float Peak=P.Start+(P.Release-P.Start)*.65f;
+    if(Time<Peak)Load=FMath::SmoothStep(P.Start,Peak,Time);
+    else if(Time<P.HitAt){Strike=FMath::SmoothStep(Peak,P.HitAt,Time);Load=1-Strike;}
+    else Strike=1-FMath::SmoothStep(P.HitAt,P.HitAt+.18f,Time);
    }
-   for(int J=0;J<V.Num();J++)V[J]+=M.D[I][J]*Weight;
-   P.Skin->UpdateMeshSection(0,V,M.N,TArray<FVector2D>(),M.C,TArray<FProcMeshTangent>());
+   const float Step=FMath::Abs(Wave)*(1-Load-Strike);
+   const auto& Walk=M.D[Wave>=0?0:1];
+   for(int J=0;J<Scratch.Num();J++)Scratch[J]=M.P[J]+Walk[J]*Step+M.D[2][J]*Load+M.D[3][J]*Strike;
+   P.Skin->UpdateMeshSection(0,Scratch,M.N,TArray<FVector2D>(),M.C,TArray<FProcMeshTangent>());
   }
  }
  FVector2D Project(FVector V){FVector2D Out(0,0);PC->ProjectWorldLocationToScreen(V,Out);return Out;}
@@ -254,30 +297,30 @@ struct FRushSession {
   for(auto& Pair:Pawns){
    auto& P=Pair.Value;auto S=Project(P.Pos+FVector(0,0,P.Flying?128:98));float W=Width*.075f;
    H->DrawRect(FLinearColor::Black,S.X-W/2,S.Y,W,5);
-   H->DrawRect(Team(P.Side),S.X-W/2,S.Y,W*P.Life,4);
+   H->DrawRect(P.Frozen?FLinearColor(.52,.92,1):Team(P.Side),S.X-W/2,S.Y,W*P.Life,4);
   }
   Shots.RemoveAll([&](const FRushShot& F){return Time>F.End+.24f;});
   for(auto& F:Shots){
    if(Time<F.Start)continue;
-   if(Time<F.End&&!F.Melee){
-    float T=(Time-F.Start)/FMath::Max(.01f,F.End-F.Start);
-    auto Path=[&](float U){return Project(FMath::Lerp(F.A,F.B,U)+FVector(0,0,46+190*U*(1-U)));};
+   if(!F.Burst){
+    float T=FMath::Clamp((Time-F.Start)/FMath::Max(.01f,F.End-F.Start),0.f,1.f);
+    auto Path=[&](float U){return Project(FMath::Lerp(F.A,F.B,U)+FVector(0,0,190*U*(1-U)));};
     auto A=Path(FMath::Max(0.f,T-.2f)),B=Path(T);
     H->DrawLine(A.X,A.Y,B.X,B.Y,Team(F.Side),Width*.013f);
     H->DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor::White,Width*.005f);
    }else if(Time>=F.End){
-    auto B=Project(F.B+FVector(0,0,36));float R=(Time-F.End)/.24f;
+    auto B=Project(F.B);float R=(Time-F.End)/.24f;
     for(int I=0;I<10;I++){
      FVector2D D(FMath::Cos(I*.628f),FMath::Sin(I*.628f));D*=Width*.09f;
      auto A=B+D*R,C=B+D*(.38+.62*R);
-     H->DrawLine(A.X,A.Y,C.X,C.Y,FLinearColor(1,.75,.22,1-R),Width*.006f);
+     H->DrawLine(A.X,A.Y,C.X,C.Y,F.Color.CopyWithNewOpacity(1-R),Width*.006f);
     }
    }
   }
  }
  void Frame(float Dt,float W,float Y){
   if(W<=0||Y<=0)return;
-  Width=FMath::Min(W,Y*.68f);Height=Y;
+  Width=FMath::Min(W,Y*.535f);Height=Y;
   const float L=(W-Width)/2,U=Width/390.f;
   Camera->GetCameraComponent()->SetOrthoWidth(780*W/Width);
   float X=0,Z=0;bool Press=false;
@@ -338,6 +381,7 @@ struct FRushSession {
   }
   if(Menu){
    H->DrawRect(Ink,0,0,W,Y);
+   if(SaveFailed)Label(TEXT("Opslaan mislukt. Probeer opnieuw."),W/2,Y*.913,1.05,Gold);
    int Region=Progress->Stage/8;
    if(H->Sheets[2])H->DrawTexture(H->Sheets[2],L,Y*.10,Width,Y*.34,(Region%3)/3.f,(Region/3)/2.f,1.f/3,.5);
    Label(TEXT("RIVER RUSH"),W/2,Y*.39,3.2,Gold);
@@ -368,6 +412,7 @@ struct FRushSession {
   if(Paused||Done){
    H->DrawRect(Ink,L,Y*.3,Width,Y*.40);
    Label(Done?(Won?TEXT("Gewonnen"):TEXT("Einde gevecht")):TEXT("Pauze"),W/2,Y*.37,2,Gold);
+   if(SaveFailed)Label(TEXT("Opslaan mislukt"),W/2,Y*.66,1.04,Gold);
    if(Done&&Won)Label(FString::Printf(TEXT("%d / 3 sterren"),View->GetIntegerField(TEXT("stars"))),W/2,Y*.427,1.2,White);
    if(Btn(!Done?TEXT("Verder"):Won&&Progress->Stage<47?TEXT("Volgend level"):TEXT("Opnieuw"),.5,.5,.65,true)){
     if(Done){if(Won&&Progress->Stage<47)Progress->Stage++;Save();Start();}else Paused=false;

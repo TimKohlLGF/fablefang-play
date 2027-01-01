@@ -6,9 +6,9 @@ Deze aparte ontwikkeltak bevat een eerste native Unreal-client voor de offline R
 
 De export en C-runtime zijn op Linux getest, inclusief 48 volledige gevechten. De vergelijking met de webengine controleert de opstelling, een kaartactie waar betaalbaar en de eerste 40 simulatiestappen per level. De Unreal-module, shader, mobiele verpakking en aanraakbediening zijn nog niet gebouwd of getest op een toestel.
 
-De Unreal-client tekent zelf de wereld, troepen, projectielen en HUD. De spelregels lopen lokaal in QuickJS-NG v0.10.1 zonder browser of netwerk. De 43 modellen bevatten de oorspronkelijke basisvorm en vier bewegingsstanden. De zes standaarddecks en alle 48 tegenstanders gebruiken de webdata. De voortgang in slot RiverRush_v1 bevat level, deck en gewonnen levels. De webopslag wordt niet gewijzigd of geïmporteerd.
+De Unreal-client tekent zelf de wereld, troepen, projectielen en HUD. De spelregels lopen lokaal in QuickJS-NG v0.10.1 zonder browser of netwerk. De 43 modellen bevatten de oorspronkelijke basisvorm en vier bewegingsstanden. De zes standaarddecks en alle 48 tegenstanders gebruiken de webdata. De voortgang in slot RiverRush_v1 bevat level, deck, een eigen kaartenset en de beste sterrenscore per level. Bestaande overwinningen zonder bekende score tellen als één ster. Open Bewerken, tik bovenaan het te vervangen vak aan en kies een kaart op een van de vijf pagina’s. Bewaar activeert je eigen deck. Met de deckknop wissel je tussen de zes standaarddecks en het opgeslagen eigen deck. De webopslag wordt niet gewijzigd of geïmporteerd.
 
-Dit is een prototype. De borden gebruiken eenvoudige geometrie en zes kleurpaletten. Torens en gebouwen hebben nog geen individuele illustraties in de wereld. Online duels, deckbewerking, de andere spelmodi, volledige lokalisatie, stemgeluid, sterren en alle specifieke kaartanimaties van de website zijn nog niet overgezet. De client leest invoer in het HUD en voert de simulatie uit op de game thread. Profielmetingen op echte apparaten zijn nog nodig.
+Dit is een prototype. De borden gebruiken eenvoudige geometrie en zes kleurpaletten. De export haalt de oorspronkelijke geometrie uit forts.js en structures.js voordat de webclient die op het scherm projecteert. Per regio zijn er twaalf gebouwen, twee wachttorens en een kasteel, met twee teamkleuren per model. De afzonderlijke draaiende torenwapens, online duels, de andere spelmodi, volledige lokalisatie, stemgeluid en een deel van de specifieke kaartanimaties moeten nog worden overgezet. De client leest invoer in het HUD en voert de simulatie uit op de game thread. Profielmetingen op echte apparaten zijn nog nodig.
 
 ## Lokaal bouwen
 
@@ -35,4 +35,4 @@ Het script schrijft bij succes naar Saved/Packages. Deze procedure publiceert ni
     node Tools/models.mjs
     sh Tools/test-native.sh
 
-De laatste opdracht gebruikt een POSIX-shell en C-compiler. Het testschema speelt automatisch kaarten en verwacht dat alle 48 partijen eindigen. De uitkomst is geen kwaliteitsoordeel over de tegenstander. De tests controleren geen Unreal-API's, beelden of prestaties.
+De laatste opdracht gebruikt een POSIX-shell, C-compiler en C++17-compiler. De C++-test leest de 90 gebouwbestanden met dezelfde decoder als het spel. De vergelijking in Node controleert ook 3.216 kaartwissels en zes partijen met afgevuurde en geannuleerde aanvallen. Het testschema speelt automatisch kaarten en verwacht dat alle 48 partijen eindigen. De uitkomst is geen kwaliteitsoordeel over de tegenstander. De tests controleren geen Unreal-API's, beelden of prestaties.
