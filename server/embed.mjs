@@ -10,6 +10,8 @@ if(before.split(start).length!==2||before.split(end).length!==2)throw Error('Mis
 const info=read('info.mjs').split('export function infoPage')[0].replace('export const info=', 'const ffInfo=')
 const block=[start,'<script>',info,read('client.js'),read('live-ui.js'),read('ster.mjs').replace('export const Ster','const Ster'),read('ster-ui.js'),tacticsBundle(),read('panel.js').replace('/* ster-menu */',()=>read('ster-menu.js')),'</script>',end].join('\n')
 let after=before.slice(0,before.indexOf(start))+block+before.slice(before.indexOf(end)+end.length)
+const oldHome=after.indexOf('  // ff-rush-home-start')
+if(oldHome>=0)after=after.slice(0,oldHome)+after.slice(after.indexOf('  // ff-rush-home-end\n',oldHome)+'  // ff-rush-home-end\n'.length)
 const bridgeStart='// ff-live-render-start',bridgeEnd='// ff-live-render-end'
 const bridge=[bridgeStart,read('renderer-bridge.js'),read('classic-field.js'),bridgeEnd].join('\n')
 if(after.includes(bridgeStart))after=after.slice(0,after.indexOf(bridgeStart))+bridge+after.slice(after.indexOf(bridgeEnd)+bridgeEnd.length)
@@ -73,13 +75,10 @@ for(const [a,b] of [
  if(!after.includes(b)){if(!after.includes(a))throw Error('Missing River Rush menu anchor '+a);after=after.replace(a,()=>b)}
 }
 after=after.replace('const heroArt=i=>i>=18?window.ffArt(i):art[i<16?i:i+15]', 'const heroArt=i=>window.ffSharedPortrait?.(titleList[i])??(i>=18?window.ffArt(i):art[i<16?i:i+15])')
-// Keep the legacy renderer available for saved data and regression tests only.
+// Restore the full landing navigation. River Rush remains the primary action,
+// but the original story, heroes, modes, rewards and settings remain reachable.
+// Replace the previous generated block, which returned before the real menu.
 const rushHome=`  // ff-rush-home-start
-  {
-   const title=el(main,'div',null,'title')
-   el(title,'h1','Fablefang')
-   el(title,'small','RIVER RUSH')
-   el(main,'div',null,'space')
    const squad=el(main,'div')
    squad.style.cssText='display:flex;justify-content:center;gap:6px;max-width:100%'
    for(const id of [1,2,6,9,18]){
@@ -90,22 +89,28 @@ const rushHome=`  // ff-rush-home-start
     if(window.ffRushFace)paint()
     else window.addEventListener('DOMContentLoaded',paint,{once:true})
    }
-   button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 48 levels')
-   const nav=el(main,'nav')
-   button(nav,'Helden',()=>window.ffOpenMode('deck'))
-   button(nav,'Instellingen',press('prefs'))
-   button(nav,'Hulp',()=>window.ffOpenMode('riverHelp'))
-   verify()
-   if(change)home.scrollTop=0
-   return
-  }
+   title.after(squad)
+   title.querySelector('small').textContent='RIVER RUSH'
+   const spacer=main.querySelector('.space');if(spacer)spacer.style.display='none'
+   const quick=el(main,'div',null,'pair')
+   button(quick,'Levels',()=>window.ffOpenMode('levels'),'','48 River Rush-levels')
+   button(quick,'Kaartendeck',()=>window.ffOpenMode('deck'),'','67 kaarten')
+   const shortcuts=el(main,'nav')
+   button(shortcuts,'Instellingen',press('prefs'))
+   button(shortcuts,'Hulp',()=>window.ffOpenMode('riverHelp'))
+   // Keep all key navigation above the story and event cards on phones.
+   const primary=story.nextElementSibling
+   squad.after(primary)
+   primary.after(quick);quick.after(play);play.after(nav);nav.after(shortcuts)
   // ff-rush-home-end
 `
-const oldHome=after.indexOf('  // ff-rush-home-start')
-if(oldHome>=0)after=after.slice(0,oldHome)+after.slice(after.indexOf('  // ff-rush-home-end\n',oldHome)+'  // ff-rush-home-end\n'.length)
 const anchorHome=after.lastIndexOf("  if(page==='start'){",after.indexOf('window.ffRefreshLanding=()=>render()'))
 if(anchorHome<0)throw Error('Missing landing renderer')
-after=after.slice(0,anchorHome)+rushHome+after.slice(anchorHome)
+const anchorQuick=after.indexOf("  }else{\n   button(main,'‹ Hoofdmenu'",anchorHome)
+if(anchorQuick<0)throw Error('Missing primary home controls')
+after=after.slice(0,anchorQuick)+rushHome+after.slice(anchorQuick)
+// Send the restored online-team menu to its own existing 47-hero editor.
+after=after.replaceAll("['Online team',()=>window.ffOpenMode('heroes')", "['Online team',()=>window.ffOpenMode('team')")
 // A reset at boot has stage -1. Only real campaign levels get a transition.
 after=after.replace('if(clanRun||drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level "', 'if(typeof stage!=="number"||stage<0||!fight||clanRun||drill||expedition>=0)return _origReset.apply(this,arguments);var title = "Level "')
  .replace('if (!sawIntro()) setTimeout(premiumIntro, 200);','// River Rush opens directly on the landing screen.')

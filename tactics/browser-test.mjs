@@ -117,6 +117,9 @@ try{
  await page.mouse.move(arena.x+arena.width/2,arena.y+arena.height*.64,{steps:5});await page.mouse.up()
  await page.waitForFunction(old=>document.querySelector('#ffTacticsHost').shadowRoot.querySelector('.rush .rack').innerText!==old,beforeHand,{timeout:8000})
  assert(await board.evaluate(c=>c===window.stableBattleCanvas),'Playing a card must preserve the live arena canvas')
+ await page.locator('.rush .rack button:enabled').first().tap()
+ await page.getByRole('button',{name:'Cancel',exact:true}).click()
+ assert(await board.evaluate(c=>c===window.stableBattleCanvas),'Cancelling placement cannot rebuild the arena')
  await page.getByRole('button',{name:'Pause',exact:true}).click()
  await page.getByRole('button',{name:'Exit',exact:true}).waitFor()
  await page.screenshot({path:'tactics-pause-'+process.argv[2]+'.png'})
@@ -203,6 +206,24 @@ try{
  assert.deepEqual(visibilityQA.bad,[]);assert.equal(visibilityQA.hud,36);assert(visibilityQA.unique>=30);assert.equal(visibilityQA.positions,4)
  assert(!visibilityQA.normal&&visibilityQA.active&&!visibilityQA.expired,JSON.stringify(visibilityQA))
  console.log('Both factions: opaque living models, no hidden ordinary fighters, dense crowd labels',visibilityQA)
+ const perfQA=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=cv.height=216
+  const q=cv.getContext('2d'),a={tijd:0,walk:1,stride:0,yaw:0,alive:true,quality:0,poseBudget:false}
+  q.save();q.translate(108,105);PaintedArmy.draw(q,1,104,0,a);q.restore()
+  const before=RushRelief.stats()
+  for(let i=0;i<60;i++){
+   a.tijd=i/60;a.yaw=Math.sin(i*.27)*2;a.stride=i*.4
+   q.clearRect(0,0,216,216);q.save();q.translate(108,105);PaintedArmy.draw(q,1,104,0,a);q.restore()
+  }
+  const after=RushRelief.stats(),visible=q.getImageData(0,0,216,216).data.some((v,i)=>i%4===3&&v>170)
+  const budget=BattleBudget.create(),actors=new Map(Array.from({length:40},(_,i)=>[i,{relief:{},tijd:1,poseTime:0,actie:'lopen'}]))
+  for(let i=0;i<32;i++){const t=1000+i*50;budget.begin(t,actors,40);budget.finish(t+35)}
+  return {generated:after.generated-before.generated,visible,quality:budget.level(),allowed:[...actors].filter(([id,a])=>budget.allow(id,a)).length}
+ })
+ assert.equal(perfQA.generated,0,'Rendering a budgeted actor across frames must reuse its shaded relief')
+ assert(perfQA.visible&&perfQA.quality===0&&perfQA.allowed<=2,JSON.stringify(perfQA))
+ console.log('Adaptive render budget',perfQA)
+
  const premiumQA=await page.evaluate(async()=>{
   if(!await TacticsArt.deluxeReady(0))throw Error('Sunwood deluxe image unavailable')
   const cv=document.createElement('canvas');cv.width=cv.height=216;const q=cv.getContext('2d')
@@ -417,7 +438,7 @@ try{
  await home.getByText('River Rush',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#loading').hidden);assert.equal(await page.locator('#ffLogoIntro').count(),0);assert(!await page.getByText('Level 0',{exact:true}).isVisible());await page.waitForFunction(()=>[...document.querySelector('#home').shadowRoot.querySelectorAll('canvas')].filter(c=>c.width===128&&c.getContext('2d')?.getImageData(64,64,1,1).data[3]>0).length>=5,{},{timeout:8000});await page.screenshot({path:'tactics-embedded-home-'+process.argv[2]+'.png'})
  await home.getByText('River Rush',{exact:true}).click();await page.getByRole('button',{name:'Begin battle',exact:true}).click();await page.locator('.rush .board canvas').waitFor()
   await page.goto(url+'/embedded',{waitUntil:'domcontentloaded'})
-  await home.getByText('Helden',{exact:true}).click()
+  await home.getByText('Kaartendeck',{exact:true}).click()
   await page.locator('.deck .rack canvas[data-rig]').first().waitFor()
   assert.equal(await page.locator('.deck .rack canvas[data-rig]').count(),43)
   assert.equal(await home.getByText(/Kasteelduel|Kristalsprint|Arena trainen|Sterfang/).count(),0)

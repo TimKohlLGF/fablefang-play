@@ -3,23 +3,23 @@
 const BattleBudget=(()=>{
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
  function create(){
-  let last=0,avg=16.7,drawAvg=5,quality=2,slow=0,fast=0,lastDraw=0,granted=new Set()
+  let last=0,avg=16.7,drawAvg=5,quality=1,slow=0,fast=0,lastDraw=0,granted=new Set()
   function begin(now,actors,count){
    const delta=last?now-last:16.7;last=now
    if(delta>0&&delta<250){avg=avg*.92+delta*.08
     if(avg>27||drawAvg>22){slow++;fast=0}
     else if(avg<19&&drawAvg<13){fast++;slow=Math.max(0,slow-1)}
     else{slow=Math.max(0,slow-1);fast=0}
-    if(slow>=14&&quality>0){quality--;slow=0}
+    if(slow>=6&&quality>0){quality--;slow=0}
     if(fast>=90&&quality<2){quality++;fast=0}
    }
-   const ranked=[...actors].filter(([,a])=>a.pose&&a.actie!=='verslagen').map(([id,a])=>[id,(a.tijd-(a.poseTime??-1))+(a.actie==='aanval'?.05:0)+(a.actie==='geraakt'?.06:0)])
+   const ranked=[...actors].filter(([,a])=>(a.pose||a.relief)&&a.actie!=='verslagen').map(([id,a])=>[id,(a.tijd-(a.poseTime??-1))+(a.actie==='aanval'?.05:0)+(a.actie==='geraakt'?.06:0)])
    ranked.sort((a,b)=>b[1]-a[1]||a[0]-b[0])
-   const budget=quality===2?Math.max(4,Math.ceil(count*.60)):quality===1?Math.max(3,Math.ceil(count*.37)):Math.max(2,Math.ceil(count*.24))
+   const budget=quality===2?6:quality===1?4:2
    granted=new Set(ranked.slice(0,budget).map(a=>a[0]));lastDraw=now
   }
   function finish(now){const d=now-lastDraw;if(d>=0&&d<160)drawAvg=drawAvg*.9+d*.1}
-  function allow(id,actor){return !actor?.pose||granted.has(id)||(actor.tijd-(actor.poseTime??0))>(quality===0?.34:.24)}
+  function allow(id,actor){return !(actor?.pose||actor?.relief)||granted.has(id)}
   return {begin,finish,allow,level:()=>quality,snapshot:()=>({fps:Math.round(1000/avg),drawMs:Math.round(drawAvg*10)/10,quality})}
  }
  return {create}
@@ -30,17 +30,28 @@ const BattleBudget=(()=>{
 const BattleVisibility=(()=>{
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
  function concealed(u,card,pulse){return card?.invisibility===true&&Number.isFinite(u.invisibleUntilPulse)&&u.invisibleUntilPulse>pulse}
- function place(x,y,size,placed,uid){
-  // Separate overlapping silhouettes without changing world coordinates.
-  const shift=uid%2?1:-1,points=[[0,0],[shift*18,0],[-shift*18,0],[shift*32,0],[-shift*32,0],[0,-19],[0,19],[shift*24,-16],[-shift*24,-16],[shift*24,16],[-shift*24,16],[shift*36,-25],[-shift*36,-25],[shift*36,25],[-shift*36,25]]
+ const offsets=[...[-1,1].map(shift=>{
+  const points=[[0,0],[shift*18,0],[-shift*18,0],[shift*32,0],[-shift*32,0],[0,-19],[0,19],[shift*24,-16],[-shift*24,-16],[shift*24,16],[-shift*24,16],[shift*36,-25],[-shift*36,-25],[shift*36,25],[-shift*36,25]]
   for(const radius of [54,78,101,119])for(let i=0;i<12;i++){const a=i*Math.PI/6;points.push([shift*radius*Math.cos(a),radius*.86*Math.sin(a)])}
-  const r=Math.min(48,size*.46);let best=null
-  for(const [dx,dy] of points){
-   const p={x:clamp(x+dx,Math.max(30,size*.43),560-Math.max(30,size*.43)),y:clamp(y+dy,49+size*.77,811-size*.35),r,uid}
+  return points
+ })]
+ function place(x,y,size,placed,uid){
+  const r=Math.min(48,size*.46),minX=Math.max(30,size*.43),maxX=560-minX,minY=49+size*.77,maxY=811-size*.35
+  let best=null,bestCost=Infinity
+  // Only nearby silhouettes can overlap any candidate. The unchanged cost
+  // function retains the same separation and true world-coordinate tether.
+  const nearby=placed.filter(a=>Math.abs(a.x-clamp(x,minX,maxX))<220&&Math.abs(a.y-clamp(y,minY,maxY))<235)
+  for(const [dx,dy] of offsets[uid%2]){
+   const px=clamp(x+dx,minX,maxX),py=clamp(y+dy,minY,maxY)
+   const shift=Math.hypot(px-x,py-y)*1.12
+   if(shift>=bestCost)continue
    let overlap=0
-   for(const a of placed){const dist=Math.hypot(a.x-p.x,0.80*(a.y-p.y));overlap+=Math.max(0,r+a.r-dist)**2}
-   const cost=overlap*5+Math.hypot(p.x-x,p.y-y)*1.12
-   if(!best||cost<best.cost)best={...p,cost}
+   for(const a of nearby){
+    const sum=r+a.r,dxx=a.x-px,dyy=.80*(a.y-py),d2=dxx*dxx+dyy*dyy
+    if(d2<sum*sum){overlap+=(sum-Math.sqrt(d2))**2;if(overlap*5+shift>=bestCost)break}
+   }
+   const cost=overlap*5+shift
+   if(cost<bestCost){bestCost=cost;best={x:px,y:py,r,uid,cost}}
    if(cost===0)break
   }
   placed.push(best);return best

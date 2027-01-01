@@ -535,21 +535,35 @@ const PaintedArmy=(()=>{
   const facing=a.look||(enemy?-1:1),r=size*.5
   const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
   const h=size*.29-lift-(a.choreo?.air||0)*6
-  const angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
-  // Counter-rotate hips and shoulders in the relief surface as weight shifts.
+  const quality=a.quality??2
+  let angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
+  // Keep the continuous bob, stride, recoil and rotation at display refresh.
+  // Expensive relief raster updates have their own bounded, adaptive cadence.
   const gait=air?Math.sin(5*t+id):walk*Math.sin(step)
-  const pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-(a.reeling||0))))
-  const mesh=RushRelief.view(img,id,angle,facing,pose)
+  let pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-(a.reeling||0))))
+  if(quality<2){angle=2*Math.round(angle/2);angle=Math.max(-2,Math.min(2,angle));pose=quality===0?0:Math.sign(pose)}
+  const key=id+':'+angle+':'+facing+':'+pose
+  const cached=RushRelief.cached(key)
+  const age=t-(a.poseTime??-1)
+  if(cached){
+   if(a.reliefKey!==key){a.relief=cached;a.reliefKey=key}
+   a.poseTime=t
+  }else if(a.poseBudget!==false&&(!a.relief||age>=(quality===2?.055:quality===1?.10:.20))){
+   a.relief=RushRelief.view(img,id,angle,facing,pose);a.reliefKey=key;a.poseTime=t
+  }
+  // An actor always has a shaded sprite, even before its first budgeted pose.
+  if(!a.relief){a.relief=RushRelief.view(img,id,0,1,0);a.reliefKey=id+':0:1:0';a.poseTime=t}
+  const mesh=a.relief
   RushRelief.cast(q,img,-r,h-size,size,size,size*.29)
   q.save()
   q.translate(facing*(hit*4-(a.reeling||0)*4),h)
   q.scale(facing,1)
   q.rotate(.036*walk*Math.sin(step)+hit*.14-(a.reeling||0)*.10)
   if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
-  q.imageSmoothingQuality='high'
+  q.imageSmoothingQuality=quality===2?'high':'medium'
   // Backlit contour follows the actual silhouette even in a melee.
-  q.shadowColor=enemy?'#ff602b':'#38d8ff';q.shadowBlur=5;q.shadowOffsetY=-1.4
-  q.shadowOffsetX=enemy?1.6:-1.6
+  q.shadowColor=enemy?'#ff602b':'#38d8ff';q.shadowBlur=quality===2?5:quality===1?2:0;q.shadowOffsetY=quality? -1.4:0
+  q.shadowOffsetX=quality?(enemy?1.6:-1.6):0
   q.drawImage(mesh,-r,-size,size,size)
   q.restore()
   a.muzzle={x:facing*size*.24,y:h-size*.54}
@@ -608,12 +622,21 @@ const RushRelief=(()=>{
    const k=i*4
    z[i]=19*(1-Math.exp(-z[i]/15))*(.86+(pixels[k]+pixels[k+1]*2+pixels[k+2])*.00032)
   }
-  const field={z,pixels};fields.set(img,field);return field
+  const nx=new Float32Array(z.length),ny=new Float32Array(z.length),nz=new Float32Array(z.length),lum=new Float32Array(z.length),ao=new Float32Array(z.length)
+  for(let i=N+1;i<z.length-N-1;i++){
+   if(!pixels[i*4+3])continue
+   const a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48,l=1/Math.sqrt(1+a*a+b*b)
+   nx[i]=a*l;ny[i]=b*l;nz[i]=l;lum[i]=(pixels[i*4]+2*pixels[i*4+1]+pixels[i*4+2])*.25
+   ao[i]=.88+.12*Math.min(1,z[i]/8)
+  }
+  const field={z,pixels,nx,ny,nz,lum,ao};fields.set(img,field);return field
  }
+ let generated=0,hits=0
+ function cached(key){const v=frames.get(key);if(v){frames.delete(key);frames.set(key,v);hits++}return v}
  function view(img,id,angle,sign,pose=0){
   const key=id+':'+angle+':'+sign+':'+pose
-  if(frames.has(key))return frames.get(key)
-  const {pixels:p,z}=surface(img),cv=document.createElement('canvas')
+  const existing=cached(key);if(existing)return existing
+  generated++;const {pixels:p,z,nx:tx,ny:ty,nz:tz,lum,ao}=surface(img),cv=document.createElement('canvas')
   cv.width=cv.height=N
   const q=cv.getContext('2d'),out=q.createImageData(N,N),d=out.data
 
@@ -626,17 +649,15 @@ const RushRelief=(()=>{
    for(let x=1;x<N-1;x++){
     const i=y*N+x,k=i*4,X=(x-80)*cs+80+sn*z[i]+stride,last=prev;prev=X
     if(!p[k+3])continue
-    let a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48
-    const l=1/Math.sqrt(1+a*a+b*b),nx=(a*cs+sn)*l*sign,ny=b*l,nz=(cs-a*sn)*l
+    const nx=(tx[i]*cs+tz[i]*sn)*sign,ny=ty[i],nz=tz[i]*cs-tx[i]*sn
     // Warm main light, cool reflected light, ambient occlusion and a
     // restrained specular shoulder preserve the original painted palette.
     const keyLight=Math.max(0,.68*nz-.51*nx-.52*ny)
     const bounce=Math.max(0,.57*nz+.72*nx+.39*ny)
-    const luminance=(p[k]+2*p[k+1]+p[k+2])*.25
+    const luminance=lum[i]
     const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),28)*(.09*luminance+6)
     const edge=Math.max(0,1-nz)**2*105
-    const ao=.88+.12*Math.min(1,z[i]/8)
-    const gain=(.59+.60*keyLight+.14*bounce+.05*(1-y/N))*ao
+    const gain=(.59+.60*keyLight+.14*bounce+.05*(1-y/N))*ao[i]
     for(let u=Math.max(0,Math.round(last));u<Math.min(N,Math.round(X));u++){
      const j=(y*N+u)*4
      d[j]=p[k]*(gain+.045*keyLight)+glint*1.12+edge*.42
@@ -647,7 +668,7 @@ const RushRelief=(()=>{
    }
   }
   q.putImageData(out,0,0)
-  if(frames.size>=112)frames.delete(frames.keys().next().value)
+  if(frames.size>=192)frames.delete(frames.keys().next().value)
   frames.set(key,cv);return cv
  }
  const masks=new WeakMap()
@@ -660,5 +681,5 @@ const RushRelief=(()=>{
   q.save();q.translate(0,foot);q.transform(1,0,-.52,-.32,0,0);q.globalAlpha*=.33
   q.drawImage(m,x,y-foot,w,h);q.restore()
  }
- return {view,cast}
+ return {view,cast,cached,stats:()=>({generated,hits,size:frames.size})}
 })()

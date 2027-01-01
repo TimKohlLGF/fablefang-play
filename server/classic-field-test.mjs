@@ -18,8 +18,9 @@ try{
  const home=page.locator('#home')
  await home.getByText('River Rush',{exact:true}).waitFor()
  assert.equal(await home.getByText('Kasteelduel',{exact:true}).count(),0)
- // Exercise the archived engine directly, without exposing it in the lobby.
- await page.evaluate(()=>document.querySelector('#classic').click())
+ // Exercise the original engine from the restored battle menu.
+ await home.getByText('Strijd',{exact:true}).click()
+ await home.getByText('Kasteelduel',{exact:true}).click()
  await page.waitForFunction(()=>document.querySelector('#home').hidden&&document.body.classList.contains('ffClassicFree'),null,{timeout:12000})
  const cv=page.locator('#arena canvas').first(),r=await cv.boundingBox()
  assert(r.width>200&&r.height>300)
