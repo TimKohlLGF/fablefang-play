@@ -16,25 +16,34 @@ const RealmRig3D=(()=>{
   if(meshes.has(id))return meshes.get(id)
   const poses=[0,1,2,3,4].map(p=>pose(id,p)),base=poses[0]
   if(poses.some(p=>p.faces.length!==base.faces.length))throw Error('Nonmatching rig '+id)
-  const count=base.faces.reduce((sum,f)=>sum+(f[1].length-2)*3,0),data=new Float32Array(count*STRIDE)
-  let i=0
+  const count=base.faces.reduce((sum,f)=>sum+(f[1].length-2)*3,0),indexed=HeroSculpt.has(id)&&count<65536,
+   data=new Float32Array(count*STRIDE),indices=indexed?new Uint16Array(count):null,seen=indexed?new WeakMap():null
+  let i=0,index=0
   for(let f=0;f<base.faces.length;f++){
-   const face=base.faces[f],p=face[1],col=face[3]
+   const face=base.faces[f],p=face[1],col=face[3],
+    material=(HeroSculpt.has(id)?HeroSculpt.material(col):undefined)??([0xc79344,0x8597ab,0x657d91,0xedd18c,0xb98942,0x546a82,0x536d82,0xe7ebdf,0xe7e9e3,0x566879,0xcbb17a].includes(col)?.93:[0xf5dfb4,0xe9ddd0,0xc2b7a5,0xede2c9].includes(col)?.02:.11)
    if(poses.some(v=>v.faces[f][1].length!==p.length))throw Error('Nonmatching face '+id)
    for(let j=1;j<p.length-1;j++)for(const k of [0,j,j+1]){
     const v=p[k],n=face[5]?.[k]||face[4],h=-.893*n[1]+.45*n[2],z=.45*n[1]+.893*n[2]
+    if(indexed){
+     let normals=seen.get(v);if(!normals){normals=new Map();seen.set(v,normals)}
+     let colors=normals.get(n);if(!colors){colors=new Map();normals.set(n,colors)}
+     const prior=colors.get(col)
+     if(prior!==undefined){indices[index++]=prior;continue}
+     const next=i/STRIDE;colors.set(col,next);indices[index++]=next
+    }
     data[i++]=v[3];data[i++]=v[4];data[i++]=v[5]
     data[i++]=n[0];data[i++]=h;data[i++]=z
     data[i++]=((col>>16)&255)/255;data[i++]=((col>>8)&255)/255;data[i++]=(col&255)/255
-    data[i++]=[0xc79344,0x8597ab,0x657d91,0xedd18c,0xb98942,0x546a82,0x536d82,0xe7ebdf,0xe7e9e3,0x566879,0xcbb17a].includes(col)?.93:[0xf5dfb4,0xe9ddd0,0xc2b7a5,0xede2c9].includes(col)?.02:.11
+    data[i++]=material
     for(let k2=1;k2<poses.length;k2++){
      const w=poses[k2].faces[f][1][k];data[i++]=w[3]-v[3];data[i++]=w[4]-v[4];data[i++]=w[5]-v[5]
     }
    }
   }
-  const mesh={data,count,muzzles:poses.map(p=>p.muzzle),id};metrics.meshes++;metrics.triangles+=count/3
+  const mesh={data:indexed?data.slice(0,i):data,count,vertices:i/STRIDE,indices,muzzles:poses.map(p=>p.muzzle),id};metrics.meshes++;metrics.triangles+=count/3
   // At most eighteen active CPU/GPU meshes; revisit an evicted card lazily.
-  if(meshes.size>=18){const old=meshes.keys().next().value;meshes.delete(old);const b=buffers.get(old);if(b&&gl)gl.deleteBuffer(b);buffers.delete(old)}
+  if(meshes.size>=18){const old=meshes.keys().next().value;meshes.delete(old);const b=buffers.get(old);if(b&&gl){gl.deleteBuffer(b.vbo);if(b.ibo)gl.deleteBuffer(b.ibo)}buffers.delete(old)}
   meshes.set(id,mesh);return mesh
  }
  function weights(id,a){
@@ -75,6 +84,7 @@ const RealmRig3D=(()=>{
    }`)
    const fs=compile(gl.FRAGMENT_SHADER,`
    precision mediump float;
+   uniform float sculpted;
    varying vec3 normal,albedo,localPos;varying float alpha,metal;
    float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
    void main(){
@@ -82,19 +92,22 @@ const RealmRig3D=(()=>{
     float diffuse=max(0.,dot(n,key)),bounce=max(0.,dot(n,fill)),rim=pow(1.-max(0.,n.z),2.3);
     vec3 halfv=normalize(key+vec3(0.,0.,1.));float shine=pow(max(0.,dot(n,halfv)),mix(13.,48.,metal));
     float grain=hash(floor(localPos*2.15)),fold=sin(localPos.x*.72+localPos.y*.38)*sin(localPos.z*.88+localPos.y*.49);
-    float surfaceGrain=mix(.88+.21*grain+.07*fold,.94+.08*grain,metal);
+    float fabric=sin(localPos.y*5.7+localPos.z*.38)*sin(localPos.x*4.9);
+    float brushed=sin(localPos.y*8.9+localPos.x*.28)*.023;
+    float surfaceGrain=mix(.88+.21*grain+.07*fold,.94+.08*grain,metal)+sculpted*mix(fabric*.045,brushed,metal);
     vec3 base=pow(albedo,vec3(2.05))*surfaceGrain;
     float ao=.62+.38*clamp(localPos.y/55.,0.,1.);ao*=.86+.14*clamp(-n.y*.65+.55,0.,1.);
-    vec3 lit=base*(vec3(.23,.27,.33)+diffuse*vec3(1.43,1.19,.88)+bounce*vec3(.27,.40,.65))*ao;
+    vec3 lit=base*(vec3(.23,.27,.33)+diffuse*mix(vec3(1.43,1.19,.88),vec3(1.62,1.29,.94),sculpted)+bounce*mix(vec3(.27,.40,.65),vec3(.28,.40,.58),sculpted))*ao;
     lit+=mix(vec3(.95,.90,.78),base+.2,metal)*shine*(.10+.85*metal);
     lit+=base*pow(max(0.,dot(n,normalize(vec3(.53,-.30,.80)))),mix(8.,23.,metal))*(.04+metal*.13);
     lit+=rim*mix(vec3(.055,.105,.17),vec3(.28,.39,.47),metal);
+    lit+=sculpted*base*max(0.,dot(n,normalize(vec3(.3,-.87,-.25))))*.22;
     vec3 tone=lit*(1.+lit/2.7)/(1.+lit);
     gl_FragColor=vec4(pow(clamp(tone*1.19,0.,1.),vec3(.5))*alpha,alpha);
    }`)
    program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program)
    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
-   attrib=['p','n','c','d1','d2','d3','d4'].map(n=>gl.getAttribLocation(program,n));uni=Object.fromEntries(['weights','facing','viewport','matrix','origin','size','depth','bob','enemy','opacity','lean'].map(n=>[n,gl.getUniformLocation(program,n)]))
+   attrib=['p','n','c','d1','d2','d3','d4'].map(n=>gl.getAttribLocation(program,n));uni=Object.fromEntries(['weights','facing','viewport','matrix','origin','size','depth','bob','enemy','opacity','lean','sculpted'].map(n=>[n,gl.getUniformLocation(program,n)]))
    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;buffers.clear()})
    cv.addEventListener('webglcontextrestored',()=>{failed=false;ready=false})
    ready=true;return true
@@ -136,11 +149,17 @@ const RealmRig3D=(()=>{
    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniform2f(uni.viewport,W,H)
    for(let i=0;i<batch.items.length;i++){
     const a=batch.items[i],{mesh,m}=a;let b=buffers.get(a.id)
-    if(!b){if(buffers.size>=22){const old=buffers.keys().next().value;gl.deleteBuffer(buffers.get(old));buffers.delete(old)}b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,mesh.data,gl.STATIC_DRAW);buffers.set(a.id,b)}else gl.bindBuffer(gl.ARRAY_BUFFER,b)
+    if(!b){
+     if(buffers.size>=22){const old=buffers.keys().next().value,entry=buffers.get(old);gl.deleteBuffer(entry.vbo);if(entry.ibo)gl.deleteBuffer(entry.ibo);buffers.delete(old)}
+     b={vbo:gl.createBuffer(),ibo:mesh.indices?gl.createBuffer():null}
+     gl.bindBuffer(gl.ARRAY_BUFFER,b.vbo);gl.bufferData(gl.ARRAY_BUFFER,mesh.data,gl.STATIC_DRAW)
+     if(b.ibo){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)}
+     buffers.set(a.id,b)
+    }else{gl.bindBuffer(gl.ARRAY_BUFFER,b.vbo);if(b.ibo)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b.ibo)}
     for(let k=0;k<attrib.length;k++){gl.enableVertexAttribArray(attrib[k]);gl.vertexAttribPointer(attrib[k],k===2?4:3,gl.FLOAT,false,STRIDE*4,k*12+(k>2?4:0))}
     gl.uniform4fv(uni.weights,a.w);gl.uniform2f(uni.facing,Math.cos(a.yaw),Math.sin(a.yaw));gl.uniform4f(uni.matrix,m.a,m.b,m.c,m.d);gl.uniform2f(uni.origin,m.e,m.f)
-    gl.uniform1f(uni.size,a.size);gl.uniform1f(uni.depth,.84-i*1.68/Math.max(1,batch.items.length));gl.uniform1f(uni.bob,a.bob);gl.uniform1f(uni.enemy,a.enemy);gl.uniform1f(uni.opacity,a.opacity);gl.uniform1f(uni.lean,a.lean)
-    gl.drawArrays(gl.TRIANGLES,0,mesh.count);metrics.draws++
+    gl.uniform1f(uni.size,a.size);gl.uniform1f(uni.depth,.84-i*1.68/Math.max(1,batch.items.length));gl.uniform1f(uni.bob,a.bob);gl.uniform1f(uni.enemy,a.enemy);gl.uniform1f(uni.opacity,a.opacity);gl.uniform1f(uni.lean,a.lean);gl.uniform1f(uni.sculpted,HeroSculpt.has(a.id)?1:0)
+    if(b.ibo)gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);else gl.drawArrays(gl.TRIANGLES,0,mesh.count);metrics.draws++
    }
    if(gl.isContextLost())throw Error('Context lost')
    q.save();q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;q.drawImage(cv,0,0,W,H);q.restore();metrics.frames++

@@ -279,20 +279,43 @@ try{
  console.log('Aether Rift: six illuminated canyons, two clear causeways, reduced motion and court scenery',riftQA)
  // The same mesh renderer used in battle, at a larger inspection scale.
  const showcase=await page.evaluate(()=>{
-  const cv=document.createElement('canvas');cv.width=720;cv.height=600;const q=cv.getContext('2d')
-  q.fillStyle='#111f2a';q.fillRect(0,0,720,600)
-  const ids=[1,2,5,7,65,66]
+  const cv=document.createElement('canvas');cv.width=720;cv.height=7*226;const q=cv.getContext('2d')
+  q.fillStyle='#111f2a';q.fillRect(0,0,cv.width,cv.height)
+  const ids=[1,2,5,7,65,66,67]
+  const available=RealmRig3D.available()
+  RealmRig3D.begin(q,1)
   ids.forEach((id,i)=>{
-   const x=(i%3)*240,y=Math.floor(i/3)*290
-   const bg=q.createRadialGradient(x+120,y+110,12,x+120,y+135,156);bg.addColorStop(0,'#52645e');bg.addColorStop(1,'#14212c');
-   q.fillStyle=bg;q.beginPath();q.roundRect(x+6,y+6,228,278,12);q.fill();q.strokeStyle='#b89f72';q.lineWidth=1.5;q.stroke()
-   q.save();q.translate(x+120,y+180);q.fillStyle='#081720a0';q.beginPath();q.ellipse(0,44,74,19,0,0,7);q.fill()
-   RealmRig3D.draw(q,id,id===7?146:152,i%2,{tijd:1.04,yaw:-.31,strike:0,walk:0,alive:true});q.restore()
-   q.fillStyle='#ffe0a6';q.font='700 18px Georgia';q.textAlign='center';q.fillText(Tactics.roster[id].names[0],x+120,y+267)
+   const y=i*226
+   q.fillStyle='#ffe0a6';q.font='700 18px Georgia';q.textAlign='left';q.fillText(Tactics.roster[id].names[0],13,y+20)
+   for(let j=0;j<3;j++){
+    const x=j*240,bg=q.createRadialGradient(x+120,y+92,12,x+120,y+115,136);bg.addColorStop(0,'#52645e');bg.addColorStop(1,'#14212c')
+    q.fillStyle=bg;q.beginPath();q.roundRect(x+6,y+27,228,190,12);q.fill();q.strokeStyle='#b89f72';q.lineWidth=1.5;q.stroke()
+    if(j===0){const img=PaintedArmy.get(id);q.drawImage(img,x+35,y+31,170,170)}
+    else{q.save();q.translate(x+120,y+156);q.fillStyle='#081720a0';q.beginPath();q.ellipse(0,39,67,13,0,0,7);q.fill()
+     RealmRig3D.draw(q,id,id===7?146:152,0,{tijd:1.04,yaw:j===1?-.30:Math.PI-.3,strike:0,walk:0,alive:true});q.restore()}
+   }
   })
+  RealmRig3D.end(q)
   return cv.toDataURL('image/png').split(',')[1]
  })
  writeFileSync('tactics-hero-showcase-'+process.argv[2]+'.png',Buffer.from(showcase,'base64'))
+ const sculptQA=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=224;cv.height=240;const q=cv.getContext('2d'),out=[]
+  for(const id of [1,2,5,7,65,66,67]){
+   const mesh=RealmRig3D.model(id),frames=new Set(),a={alive:true,walk:1,quality:1,tijd:0,stride:0,yaw:0}
+   for(let k=0;k<4;k++){
+    a.tijd=k*.24;a.stride=k*1.41;a.yaw=k*Math.PI/2;a.choreo=BattleMotion.pose(BattleStyle[id].weapon,k*.23,BattleStyle[id].release);a.strike=a.choreo.force
+    q.clearRect(0,0,224,240);q.save();q.translate(112,164);RealmRig3D.draw(q,id,142,0,a);q.restore()
+    const pix=q.getImageData(0,0,224,240).data;let opaque=0;for(let i=3;i<pix.length;i+=4)if(pix[i]>170)opaque++
+    if(opaque<700)throw Error('Missing hero silhouette '+id+' direction '+k)
+    frames.add(cv.toDataURL())
+   }
+   out.push({id,triangles:mesh.count/3,vertices:mesh.vertices,poses:frames.size,indexed:!!mesh.indices})
+  }
+  return out
+ })
+ assert(sculptQA.every(a=>a.poses===4&&a.indexed&&a.vertices<a.triangles*3*.62),JSON.stringify(sculptQA))
+ console.log('Seven card-specific 3D sculptures, indexed geometry and four animated directions',sculptQA)
  const motionQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=256;cv.height=180;const q=cv.getContext('2d')
   const poses=new Set(),projectiles=new Set(),contacts=new Set(),slashes=new Set(),bodyFrames=new Set()

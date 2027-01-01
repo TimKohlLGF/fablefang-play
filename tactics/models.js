@@ -40,16 +40,15 @@ const BattleRig=(()=>{
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
   const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw,curve=a.choreo,weight=curve?.weight||0
   const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
-  const width=[1,1.08,.82,.83,1.32,.78,.85,1.38,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
-  const stature=[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
+  const bespoke=HeroSculpt.has(id),width=bespoke?1:[1,1.08,.82,.83,1.32,.78,.85,1.38,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
+  const stature=bespoke?1:[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
   const yaw=collect?0:(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit+(curve?.twist||0)*.26,C=cos(yaw),S=sin(yaw)
   const bob=-(.55+bounce*.076)*run*cos(phase*2)-(a.reeling||0)*2.5+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16+((curve?.air||0)*12)-Math.abs(weight)*1.5
   const faces=[];a.muzzle=null
   function project(x,h,z){
    x*=width;h*=stature
    const spine=Math.max(0,h-14)
-   z+=spine*(lean*hit*.008+run*.067+(a.charge||0)*.13+weight*.12)
-   x+=spine*(roll*hit*.008+swing*.04+(curve?.roll||0)*.09)
+   if(!bespoke){z+=spine*(lean*hit*.008+run*.067+(a.charge||0)*.13+weight*.12);x+=spine*(roll*hit*.008+swing*.04+(curve?.roll||0)*.09)}
    const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45,x,h,z]}
   function anchor(x,h,z){const p=project(x,h,z);a.muzzle={x:p[0]*size/82,y:p[1]*size/82+size*.29};if(collect)a.meshMuzzle=p.slice(3)}
   function face(p,color,normals=null){
@@ -96,7 +95,8 @@ const BattleRig=(()=>{
   function orb(x,h,z,r,color){
    rounded(x,h-r,z,r,2*r,r,color,.95,0,10)
   }
-  if(flying.has(kind)){
+  if(bespoke){HeroSculpt.sculpt(id,a,{project,face,anchor})}
+  else if(flying.has(kind)){
    const hz=kind==='moth'?11:id===40?4.7:7.3
    const flap=sin(t*hz+id),h=35+flap*4-hit*6+(curve?.air||0)*11,neck=12+hit*9
    rounded(0,h-11,0,13,22,18,coat,.87,0,10)

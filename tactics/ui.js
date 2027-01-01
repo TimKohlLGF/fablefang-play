@@ -401,6 +401,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(!reduced())frame=requestAnimationFrame(pose)
   }
   pose(0)
+  RealmRig3D.warm([2,...saved.filter(i=>C[i]?.type==='troop')])
   el('h1',T.regions[region][lang],title)
   const tabs=el('div');tabs.className='riverTabs'
   btn('rush',()=>{tour=false;rushIntro()},tabs,tour?'':'on')

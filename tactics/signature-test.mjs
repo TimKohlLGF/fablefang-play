@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {roster} from './cards.mjs'
 const read=n=>readFileSync(new URL(n,import.meta.url),'utf8')
-const {Signature,BattleRig,BattleMotion}=new Function(read('motion.js')+read('models.js')+read('signatures.js')+';return {Signature,BattleRig,BattleMotion}')()
+const {Signature,BattleRig,BattleMotion}=new Function(read('motion.js')+read('hero-sculpt.js')+read('models.js')+read('signatures.js')+';return {Signature,BattleRig,BattleMotion}')()
 const sounds=new Set()
 for(let id=0;id<70;id++){
  const sample=Signature.synth(id,'attack')
@@ -72,14 +72,15 @@ console.log('PASS: visual quality adapts and recovers; crowded health indicators
 
 // The production 3D renderer uses matching, closed spatial meshes for each
 // troop. Test all vertex buffers, movement morphs and different depth axes.
-const RealRig=new Function('Tactics',read('motion.js')+read('models.js')+read('rig3d.js')+';return RealmRig3D')({roster})
+const RealRig=new Function('Tactics',read('motion.js')+read('hero-sculpt.js')+read('models.js')+read('rig3d.js')+';return RealmRig3D')({roster})
 const silhouettes=new Set()
 for(const c of roster.filter(c=>c?.type==='troop')){
  const mesh=RealRig.model(c.id),d=mesh.data
- assert(mesh.count>200&&d.length===mesh.count*22&&d.every(Number.isFinite),'Valid triangulated mesh '+c.id)
+ assert(mesh.count>200&&d.length===mesh.vertices*22&&d.every(Number.isFinite),'Valid triangulated mesh '+c.id)
  let lo=Infinity,hi=-Infinity,moving=0,striking=0
  for(let i=0;i<d.length;i+=22){lo=Math.min(lo,d[i+2]);hi=Math.max(hi,d[i+2]);if(Math.abs(d[i+10])+Math.abs(d[i+11])+Math.abs(d[i+12])>.05)moving++;if(Math.abs(d[i+19])+Math.abs(d[i+20])+Math.abs(d[i+21])>.05)striking++}
  assert(hi-lo>10&&moving>20&&striking>20,'Genuine spatial gait & strike morph '+c.id)
+ if([1,2,5,7,65,66,67].includes(c.id)){assert(mesh.indices&&mesh.indices.length===mesh.count&&mesh.indices.every(i=>i<mesh.vertices));assert(mesh.vertices<mesh.count*.62,'Indexed hero uses substantially less vertex memory '+c.id)}
  silhouettes.add(createHash('sha256').update(Buffer.from(d.buffer)).digest('hex'))
 }
 assert.equal(silhouettes.size,43)
