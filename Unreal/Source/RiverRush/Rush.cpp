@@ -70,7 +70,19 @@ struct FRushSession {
  APlayerController* PC;
  ACameraActor* Camera=nullptr;
  void* VM=nullptr;
- FObjRush View;
+ FObjRush View,Collection;
+ TArray<int32> Draft;
+ bool Editing=false;
+ int32 Page=0,Replace=0;
+ FString DeckNotice;
+ FString List(const TArray<int32>& Cards){
+  FString S=TEXT("[");
+  for(int32 I=0;I<Cards.Num();++I){if(I)S+=TEXT(",");S+=FString::FromInt(Cards[I]);}
+  return S+TEXT("]");
+ }
+ bool Valid(const TArray<int32>& Cards){
+  return Cards.Num()==8&&Eval(TEXT("Rush.valid(")+List(Cards)+TEXT(")"))==TEXT("true");
+ }
  TMap<int32,FRushModel> Models;
  TMap<int32,FRushPawn> Pawns;
  TArray<UStaticMeshComponent*> Board;
@@ -102,6 +114,12 @@ struct FRushSession {
   }
   FString Code;VM=rr_open();
   Fault=!H->Surface||!VM||!FFileHelper::LoadFileToString(Code,*RushPath(TEXT("rules.txt")))||Eval(Code)!=TEXT("undefined");
+  if(!Fault){
+   auto Reader=TJsonReaderFactory<>::Create(Eval(TEXT("Rush.collection()")));
+   Fault=!FJsonSerializer::Deserialize(Reader,Collection)||!Collection.IsValid();
+   if(!Valid(H->Progress->Custom)){H->Progress->Custom.Reset();H->Progress->UseCustom=false;}
+   for(auto Tex:H->Sheets)if(!Tex)Fault=true;
+  }
   Background=FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddLambda([this](){if(!Menu)Paused=true;});
  }
  UStaticMeshComponent* Block(FVector At,FVector Size,FLinearColor Tint,bool Round=false){
@@ -133,7 +151,8 @@ struct FRushSession {
    for(int32 J=-4;J<=4;J++)Board.Add(Block(Cell(X,5+J*.13,2),FVector(12,106,7),FLinearColor(.56,.28,.09)));
    for(int32 S:{-1,1})Board.Add(Block(Cell(X+S*.51,5,8),FVector(120,6,12),FLinearColor(.91,.53,.15)));
   }
-  Apply(FString::Printf(TEXT("Rush.start(%d,%d)"),Level,H->Progress->Deck));
+  const FString Cards=H->Progress->UseCustom?List(H->Progress->Custom):FString(TEXT("null"));
+  Apply(FString::Printf(TEXT("Rush.start(%d,%d,%s)"),Level,H->Progress->Deck,*Cards));
  }
  void Save(){UGameplayStatics::SaveGameToSlot(H->Progress,TEXT("RiverRush_v1"),0);}
  void Spawn(FRushPawn& P,const FObjRush& U){
@@ -194,7 +213,9 @@ struct FRushSession {
    }
   }
   if(View->GetBoolField(TEXT("done"))&&View->GetBoolField(TEXT("won"))){
-   H->Progress->Victories|=int64(1)<<H->Progress->Stage;Save();
+   int32 Level=H->Progress->Stage;
+   H->Progress->Victories|=int64(1)<<Level;
+   H->Progress->Stars[Level]=FMath::Max(H->Progress->Stars[Level],View->GetIntegerField(TEXT("stars")));Save();
   }
  }
  void Animate(float Dt){
@@ -273,6 +294,45 @@ struct FRushSession {
   };
   auto Progress=H->Progress;
   if(Fault){Label(TEXT("Controleer spelbestanden en materiaal"),W/2,Y/2,1.1,Gold);return;}
+  if(Editing){
+   H->DrawRect(Ink,0,0,W,Y);
+   const auto& Cards=Collection->GetArrayField(TEXT("cards"));
+   auto Info=[&](int32 Id){return Cards[Id-1]->AsObject();};
+   auto Tile=[&](int32 Id,float Mid,float Row,float Fraction,bool Active){
+    const float D=FMath::Min(Width*Fraction,Y*.106f),A=L+Width*Mid-D/2,B=Y*Row-D/2;
+    const int32 Slot=(Id-1)%36;
+    H->DrawRect(Active?Gold:Team(0),A,B,D,D);
+    H->DrawTexture(H->Sheets[Id>36?1:0],A+2*U,B+2*U,D-4*U,D-4*U,(Slot%6)/6.f,(Slot/6)/6.f,1.f/6,1.f/6);
+    H->DrawRect(Ink,A+2*U,B+2*U,17*U,17*U);
+    Label(FString::FromInt(Info(Id)->GetIntegerField(TEXT("cost"))),A+10*U,B+10*U,1.f,Gold);
+    return Tap&&X>=A&&X<A+D&&Z>=B&&Z<B+D;
+   };
+   int32 Cost=0;
+   for(int32 I=0;I<8;I++){
+    Cost+=Info(Draft[I])->GetIntegerField(TEXT("cost"));
+    if(Tile(Draft[I],(I+.5f)/8,.15f,.118f,I==Replace)){Replace=I;DeckNotice.Reset();}
+   }
+   Label(FString::Printf(TEXT("Mijn deck    %.1f mana"),Cost/8.),W/2,Y*.066,1.52,Gold);
+   Label(FString(TEXT("Vervang "))+Info(Draft[Replace])->GetStringField(TEXT("name")),W/2,Y*.225,1.27,White);
+   for(int32 I=0;I<16&&Page*16+I<Cards.Num();I++){
+    int32 Id=Page*16+I+1;
+    if(Tile(Id,.125f+.25f*(I%4),.316f+.116f*(I/4),.217f,Draft.Contains(Id))){
+     auto Next=Draft;Next[Replace]=Id;
+     if(Valid(Next)){Draft=Next;DeckNotice=Info(Id)->GetStringField(TEXT("name"));}
+     else DeckNotice=Draft.Contains(Id)?TEXT("Deze kaart zit al in je deck"):TEXT("Kies maximaal een held");
+    }
+   }
+   Label(DeckNotice,W/2,Y*.752f,1.18,Gold);
+   int32 Pages=(Cards.Num()+15)/16;
+   if(Btn(TEXT("<"),.18,.815,.18))Page=(Page+Pages-1)%Pages;
+   if(Btn(TEXT(">"),.82,.815,.18))Page=(Page+1)%Pages;
+   Label(FString::Printf(TEXT("%d / %d"),Page+1,Pages),W/2,Y*.815,1.3,White);
+   if(Btn(TEXT("Annuleer"),.258,.916,.43))Editing=false;
+   if(Btn(TEXT("Bewaar"),.742,.916,.43,true)&&Valid(Draft)){
+    Progress->Custom=Draft;Progress->UseCustom=true;Save();Editing=false;
+   }
+   return;
+  }
   if(Menu){
    H->DrawRect(Ink,0,0,W,Y);
    int Region=Progress->Stage/8;
@@ -281,8 +341,21 @@ struct FRushSession {
    if(Btn(TEXT("<"),.15,.52,.14))Progress->Stage=(Progress->Stage+47)%48;
    if(Btn(TEXT(">"),.85,.52,.14))Progress->Stage=(Progress->Stage+1)%48;
    Label(FString::Printf(TEXT("Level %d / 48"),Progress->Stage+1),W/2,Y*.52,1.7,White);
-   if(Progress->Victories&(int64(1)<<Progress->Stage))Label(TEXT("Gewonnen"),W/2,Y*.58,1.1,Gold);
-   if(Btn(FString::Printf(TEXT("Deck %d / 6  >"),Progress->Deck+1),.5,.67,.56))Progress->Deck=(Progress->Deck+1)%6;
+   int32 Total=0;for(int32 Stars:Progress->Stars)Total+=Stars;
+   Label(FString::Printf(TEXT("%d/3 sterren    Totaal %d/144"),Progress->Stars[Progress->Stage],Total),W/2,Y*.586,1.12,Gold);
+   FString Title=Progress->UseCustom?FString(TEXT("Mijn deck >")):FString::Printf(TEXT("Deck %d >"),Progress->Deck+1);
+   if(Btn(Title,.28,.69,.4)){
+    if(Progress->UseCustom){Progress->UseCustom=false;Progress->Deck=0;}
+    else if(Progress->Deck==5&&Progress->Custom.Num()==8)Progress->UseCustom=true;
+    else Progress->Deck=(Progress->Deck+1)%6;
+    Save();
+   }
+   if(Btn(TEXT("Bewerken"),.72,.69,.4)){
+    Draft.Reset();Page=Replace=0;DeckNotice.Reset();
+    if(Progress->UseCustom)Draft=Progress->Custom;
+    else for(auto& Item:Collection->GetArrayField(TEXT("decks"))[Progress->Deck]->AsArray())Draft.Add(int32(Item->AsNumber()));
+    Editing=Valid(Draft);
+   }
    if(Btn(TEXT("Speel"),.5,.82,.72,true)){Save();Start();}return;
   }
   if(!Paused&&!View->GetBoolField(TEXT("done")))Animate(Dt);
@@ -292,6 +365,7 @@ struct FRushSession {
   if(Paused||Done){
    H->DrawRect(Ink,L,Y*.3,Width,Y*.40);
    Label(Done?(Won?TEXT("Gewonnen"):TEXT("Einde gevecht")):TEXT("Pauze"),W/2,Y*.37,2,Gold);
+   if(Done&&Won)Label(FString::Printf(TEXT("%d / 3 sterren"),View->GetIntegerField(TEXT("stars"))),W/2,Y*.427,1.2,White);
    if(Btn(!Done?TEXT("Verder"):Won&&Progress->Stage<47?TEXT("Volgend level"):TEXT("Opnieuw"),.5,.5,.65,true)){
     if(Done){if(Won&&Progress->Stage<47)Progress->Stage++;Save();Start();}else Paused=false;
    }
@@ -331,6 +405,8 @@ void ARushHUD::BeginPlay(){
  Progress=Cast<URushSave>(UGameplayStatics::LoadGameFromSlot(TEXT("RiverRush_v1"),0));
  if(!Progress)Progress=NewObject<URushSave>(this);
  Progress->Stage=FMath::Clamp(Progress->Stage,0,47);Progress->Deck=FMath::Clamp(Progress->Deck,0,5);
+ Progress->Stars.SetNumZeroed(48);
+ for(int32 I=0;I<48;I++)Progress->Stars[I]=FMath::Clamp(Progress->Stars[I],(Progress->Victories&(int64(1)<<I))?1:0,3);
  State=new FRushSession(this);State->Init();
 }
 void ARushHUD::DrawHUD(){

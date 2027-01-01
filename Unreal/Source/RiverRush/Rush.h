@@ -12,6 +12,9 @@ public:
  UPROPERTY(SaveGame) int32 Stage=0;
  UPROPERTY(SaveGame) int32 Deck=0;
  UPROPERTY(SaveGame) int64 Victories=0;
+ UPROPERTY(SaveGame) TArray<int32> Stars;
+ UPROPERTY(SaveGame) TArray<int32> Custom;
+ UPROPERTY(SaveGame) bool UseCustom=false;
 };
 UCLASS()
 class ARushMode : public AGameModeBase {

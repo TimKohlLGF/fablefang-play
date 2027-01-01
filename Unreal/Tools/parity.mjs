@@ -19,3 +19,20 @@ for(let i=0;i<48;i++){
  for(let k=0;k<40;k++){T.pulse(g);compare(Rush.tick())}
 }
 console.log('PASS 48 openings, casts and 1920 simulation steps')
+const library=JSON.parse(Rush.collection())
+assert.equal(library.cards.length,67)
+assert.deepEqual(library.decks,T.decks)
+let checked=0
+for(const preset of T.decks)for(let slot=0;slot<8;slot++)for(const card of library.cards){
+ const d=preset.slice();d[slot]=card.id
+ assert.equal(Rush.valid(d),T.validDeck(d));checked++
+}
+const special=[65,2,3,41,44,52,54,55]
+for(let i=0;i<48;i++){
+ const a=JSON.parse(Rush.start(i,0,special))
+ assert(a.hand.every(c=>special.includes(c.id)))
+ assert.equal(a.stars,0)
+}
+assert.throws(()=>Rush.start(0,0,[1,1,1,1,1,1,1,1]))
+assert.throws(()=>Rush.start(0,0,[1,2,3,4,5,6,7,8]))
+console.log('PASS',checked,'deck edits, custom starts and invalid decks')
