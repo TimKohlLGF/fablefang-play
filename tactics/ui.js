@@ -174,7 +174,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
 .performance canvas{width:32px;height:32px;border-radius:7px;border:1px solid #edc376}
 .performance small{font-size:11px}
 .slotPicker{display:flex;align-items:center;gap:10px}
-.slotPicker select{flex:1;min-width:0;width:68%;font-size:13px}
+.slotPicker select{flex:1;min-width:0;width:68%;font-size:13px;appearance:none;-webkit-appearance:none;color:#ffedc8;background:linear-gradient(45deg,transparent 50%,#f3d9a8 50%) calc(100% - 17px) 50%/6px 6px no-repeat,linear-gradient(135deg,#f3d9a8 50%,transparent 50%) calc(100% - 11px) 50%/6px 6px no-repeat,linear-gradient(145deg,#294b59,#112337);border:1px solid #ba9761;border-radius:10px;padding:12px 30px 12px 12px;box-shadow:inset 0 1px #ffffff30;color-scheme:dark;font-weight:650}.slotPicker select option{background:#142638;color:#ffedc8}
 .mean{color:#ebc0ff;font-size:13px;font-weight:800}
  section.battle.rush .rack button:not(.on) canvas{animation:none!important}
  section.battle.rush .rack button.on canvas{animation:none!important;transform:none}

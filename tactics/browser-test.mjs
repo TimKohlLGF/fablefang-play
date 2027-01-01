@@ -58,6 +58,7 @@ try{
  assert.equal(await page.locator('.slotPicker option').count(),12)
  await page.locator('.slotPicker select').selectOption('11')
  assert.equal(await page.locator('.slotPicker select').inputValue(),'11')
+ assert.equal(await page.locator('.slotPicker select').evaluate(e=>getComputedStyle(e).appearance),'none')
  const matches=await page.evaluate(()=>{
   const root=document.querySelector('#ffTacticsHost').shadowRoot
   const troops=Tactics.roster.filter(c=>c?.type==='troop')

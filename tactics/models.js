@@ -19,7 +19,7 @@ const BattleRig=(()=>{
  const flying=new Set(['moth','falcon','owl','dragon']),beasts=new Set(['ram','tusk','wolf','tiger','lynx','hare'])
  const {sin,cos,PI}=Math,cache=new Map()
  const circles={}
- for(const n of [4,5,6,8,10,12])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
+ for(const n of [4,5,6,8,10,12,16,18])circles[n]=Array.from({length:n},(_,i)=>[cos((i+.5)*2*PI/n),sin((i+.5)*2*PI/n)])
  function shade(color,n){
   const key=color*32+n
   if(!cache.has(key))cache.set(key,'rgb('+[16,8,0].map(b=>Math.min(255,Math.round(((color>>b)&255)*n/16))).join(',')+')')
@@ -68,6 +68,7 @@ const BattleRig=(()=>{
    face(hi.slice().reverse(),color);face(hi,color);face(lo,color)
   }
   function rounded(x,h,z,w,height,depth,color,top=.9,lean=0,n=10){
+   if(collect)n=n===8?12:n===10?16:n===12?18:n
    const rings=[[-.03,.54],[.10,.82],[.25,.98],[.46,1],[.67,.99],[.83,top*.95],[.94,top*.64],[1,top*.18]].map(([f,r])=>
     circles[n].map(([cx,cz])=>project(x+w*r*cx,h+height*f,z+depth*r*cz+lean*f)))
    const normals=rings.map((ring,j)=>ring.map((v,i)=>{
@@ -282,11 +283,14 @@ const BattleRig=(()=>{
    }else if(sign===1){
     const w=move.weapon,tilt=smash?hit*30:hit*16
     if(w==='hammer'||w==='slam'){
-     part(x+3,y,z,2.7,30,2.7,0x684b38,.9,tilt)
-     rounded(x+3,y+21,z+tilt,9,14,11,0x657d91,.82,0,10)
-     part(x+3,y+24,z+tilt,12,8,8,steel,.85,0,0,8)
-     for(const side of [-1,1]){part(x+3+side*9,y+23,z+tilt,3.7,10,8.5,gold,.84,0,0,8);part(x+3+side*10,y+26,z+tilt+8,1.8,4,1.4,0xedd18c,.7,0,0,6)}
-     part(x+3,y+26,z+tilt+9,4,5,1.8,team,.4,0,0,4)
+     const reach=id===65?12:9,shaft=34,xx=x+3+reach,zz=z+tilt
+     part(x+3,y,z,2.7,shaft,2.7,0x684b38,.9,tilt,reach)
+     for(let j=0;j<3;j++)part(x+3+reach*(j+.5)/8,y+3+j*4,z+tilt*(j+.5)/8,3,2,3,j%2?gold:0x493729,.94,0,0,8)
+     rounded(xx,y+shaft-8,zz,10,14,12,0x546a82,.88,0,10)
+     part(xx,y+shaft-4,zz,13,9,9,steel,.85,0,0,8)
+     for(const side of [-1,1]){part(xx+side*10,y+shaft-6,zz,4.2,12,9.5,gold,.82,0,0,8);part(xx+side*12,y+shaft-2,zz+9,1.8,4,1.4,0xedd18c,.7,0,0,6)}
+     part(xx,y+shaft,zz+9,5,5,1.8,team,.4,0,0,4)
+     anchor(xx,y+shaft+5,zz)
     }else if(kind==='pike'||w==='spear'){
      part(x+3,y-6,z,1.8,52,1.8,0x855937,1,tilt)
      part(x+3,y+42,z+tilt,5,14,3,steel,.03,8,0,4);anchor(x+3,y+50,z+tilt+3)
@@ -298,18 +302,19 @@ const BattleRig=(()=>{
     }else{
      part(x+3,y,z,2.5,12,2.5,0x794b38,.9,hit*8)
      part(x+3,y+10,z+hit*8,9,3,3,gold,.68)
-     const blade=w==='stab'?17:kind==='guard'?28:31
-     part(x+3,y+13,z+hit*10,5.1,blade,2.9,steel,.04,5+hit*12,4,4)
-     // Diamond cross-section with a dark fuller and polished edge.
-     part(x+3,y+14,z+hit*10,1.2,blade*.76,3.15,0x566879,.06,5+hit*12,4,4)
-     panel([[x+2,y+14,z+hit*10+2.3],[x+5,y+14,z+hit*10+2.3],[x+7,y+13+blade,z+hit*10+5+hit*12]],0xe7ebdf)
+     const blade=w==='stab'?(fox?24:29):kind==='lion'?42:kind==='guard'?35:36,sweep=kind==='lion'?17:kind==='hood'?15:11,thrust=9+hit*17
+     part(x+3,y+13,z+hit*10,5.1,blade,2.9,steel,.04,thrust,sweep,4)
+     // Long forged diamond blade, fuller, bright edge and a beveled point.
+     part(x+3,y+14,z+hit*10,1.2,blade*.82,3.15,0x536d82,.06,thrust*.82,sweep*.82,4)
+     panel([[x+2,y+14,z+hit*10+2.3],[x+5,y+14,z+hit*10+2.3],[x+3+sweep,y+13+blade,z+hit*10+thrust]],0xe7ebdf)
+     anchor(x+3+sweep,y+13+blade,z+hit*10+thrust)
      part(x+3,y+11,z+hit*8,2,3,2,0xedd18c,.75,0,0,6)
     }
    }
   }
   const head=y+22
   const spellcaster=kind==='mage'||kind==='sage'||kind==='sorceress'
-  const faceWidth=fox?15:kind==='hood'?15:kind==='giant'?17:kind==='lion'?16:17
+  const faceWidth=fox?13.8:kind==='hood'?14:kind==='giant'?16:kind==='lion'?15:16
   rounded(0,head-2,3,faceWidth,23,16,kind==='hood'?coat:fur,.90,0,12)
   // Layered cheek volumes create character-specific facial silhouettes.
   if(fox||['lion','tigerknight','wolfknight','stormcat','bear'].includes(kind))for(const side of [-1,1]){
@@ -317,9 +322,10 @@ const BattleRig=(()=>{
    for(let j=0;j<3;j++)part(side*(13+j*1.4),head+1-j*1.8,8,2.8,6-j*.7,3.7,fur,.12,0,side*(3+j),5)
   }
   if(id===1){
-   for(let i=0;i<9;i++){
-    const a=PI*i/4,xx=16*cos(a),zz=8*sin(a)
-    rounded(xx,head-5+(i%3)*3,zz,8,19,8,0xa95122,.84,0,8)
+   for(let i=0;i<12;i++){
+    const a=2*PI*i/12,xx=16*cos(a),zz=9*sin(a),h=head-6+(i%3)*3
+    rounded(xx,h,zz,7.3,20,7.8,i%2?0xa64e22:0x753617,.86,0,10)
+    part(xx*.96,h+1,zz+1,4,13,4,0xc17a35,.08,-2,xx*.15,6)
    }
    part(0,head+21,4,13,5,12,gold,.82)
    for(let j=-1;j<=1;j++)part(j*8,head+24,6,3,7+2*(j===0),3,gold,.12)
@@ -349,10 +355,11 @@ const BattleRig=(()=>{
   if(id===65){part(0,head+14,3,19,9,16,steel,.8);part(0,head+17,18,4,5,2,gold,.5)}
   if(id===7){
    for(const side of [-1,1]){
-    part(side*15,head+11,4,7,9,7,0xf5dfb4,.7,-3,side*7)
-    part(side*21,head+18,1,5,13,5,0xf5dfb4,.06,-2,side*6)
+    rounded(side*15,head+11,4,6.8,9,6.8,0xa88e6d,.84,-3,10)
+    part(side*18,head+16,2,5.5,9,5.5,0xddd0ac,.86,-4,side*7,10)
+    part(side*25,head+23,-2,4.5,10,4.5,0xf5dfb4,.07,-3,side*3,10)
    }
-   for(let j=-2;j<=2;j++)rounded(j*4,head-7,18,4,17+4*(2-Math.abs(j)),4,0xe9ddd0,.8,0,8)
+   for(let j=-3;j<=3;j++){rounded(j*3.4,head-9+Math.abs(j),17,3.5,18+3*(3-Math.abs(j)),4,j%2?0xe9ddd0:0xc2b7a5,.78,0,10);part(j*3.4,head-12+Math.abs(j),17,3.1,9,3.4,0xe9ddd0,1.05,0,0,8)}
   }
   if(id===4||id===14||id===9||id===33){
    for(let i=0;i<5;i++){
@@ -365,8 +372,10 @@ const BattleRig=(()=>{
     part(side*13,head+20,7,3,9,2,0xf8d2ba,.04,-1,side*3,4)
    }}
   if(kind==='hood'){
-   part(0,head+11,-1,21,19,17,coat,.04,-8,0,8)
-   part(0,head+3,17,13,10,3,0x231c39,.74)
+   rounded(0,head+6,-1,19,22,17,coat,.6,-5,12)
+   part(0,head+21,-2,12,11,12,coat,.05,-9,0,10)
+   part(0,head+3,17,12,10,3,0x231c39,.74)
+   for(const side of [-1,1])part(side*12,head+4,18,2,14,2.7,0x9268c7,.5,-3,side*-2,8)
   }
   if(spellcaster){
    part(0,y-7,0,17,25,11,coat,.74,-2,0,10)
@@ -405,11 +414,12 @@ const BattleRig=(()=>{
    orb(0,head+20,15,2.8,0xc799ff)
   }
   for(const s of [-1,1]){
-   rounded(s*6,head+8,17,id===66?6:3.7,id===66?8:5.2,3,kind==='hood'?ink:0xf9eee4,.86,0,8)
-   rounded(s*6,head+9.1,20,2.65,4.5,2,ink,.85,0,8)
-   rounded(s*6,head+9.6,21,1.7,3.1,1.3,kind==='stone'||kind==='bear'?0x72d9e8:kind==='hood'?0xd8a8ff:0x9e602b,.88,0,8)
-   rounded(s*6,head+9.6,22,1.2,2.4,.85,0x151625,.9,0,8)
-   part(s*6-.75,head+11,22.9,1.1,1.55,.8,0xffffed,.72,0,0,6)
+   const bug=id===66,hood=kind==='hood',ew=bug?5.4:3.05,eh=bug?7.2:3.3,ey=head+8.9
+   rounded(s*5.7,ey,17,ew,eh,2.4,hood?0x34214d:0xede2c9,.86,0,10)
+   rounded(s*5.7,ey+.4,19.1,bug?3.9:1.9,bug?5:2.6,1.5,ink,.85,0,10)
+   rounded(s*5.7,ey+.6,20.2,bug?2.8:1.3,bug?3.2:2,1.1,kind==='stone'||kind==='bear'?0x72d9e8:hood?0xd8a8ff:0x9e602b,.88,0,10)
+   rounded(s*5.7,ey+.7,21,bug?1.8:.8,bug?2.3:1.6,.65,0x151625,.9,0,8)
+   part(s*5.7-.58,ey+1.6,21.8,bug?1.1:.7,bug?1.1:.75,.6,0xffffed,.72,0,0,6)
    // Tapered brows are lowered into a determined expression during attacks.
    const brow=2+Math.max(0,hit)*1.8
    panel([[s*2,head+15-brow,19],[s*10.4,head+16.8,16],[s*11,head+13.8,17],[s*2.5,head+12.6-brow,20]],kind==='hood'?coat:fox?0xa64c26:fur)

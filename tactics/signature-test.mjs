@@ -76,9 +76,9 @@ const RealRig=new Function('Tactics',read('motion.js')+read('models.js')+read('r
 const silhouettes=new Set()
 for(const c of roster.filter(c=>c?.type==='troop')){
  const mesh=RealRig.model(c.id),d=mesh.data
- assert(mesh.count>200&&d.length===mesh.count*21&&d.every(Number.isFinite),'Valid triangulated mesh '+c.id)
+ assert(mesh.count>200&&d.length===mesh.count*22&&d.every(Number.isFinite),'Valid triangulated mesh '+c.id)
  let lo=Infinity,hi=-Infinity,moving=0,striking=0
- for(let i=0;i<d.length;i+=21){lo=Math.min(lo,d[i+2]);hi=Math.max(hi,d[i+2]);if(Math.abs(d[i+9])+Math.abs(d[i+10])+Math.abs(d[i+11])>.05)moving++;if(Math.abs(d[i+18])+Math.abs(d[i+19])+Math.abs(d[i+20])>.05)striking++}
+ for(let i=0;i<d.length;i+=22){lo=Math.min(lo,d[i+2]);hi=Math.max(hi,d[i+2]);if(Math.abs(d[i+10])+Math.abs(d[i+11])+Math.abs(d[i+12])>.05)moving++;if(Math.abs(d[i+19])+Math.abs(d[i+20])+Math.abs(d[i+21])>.05)striking++}
  assert(hi-lo>10&&moving>20&&striking>20,'Genuine spatial gait & strike morph '+c.id)
  silhouettes.add(createHash('sha256').update(Buffer.from(d.buffer)).digest('hex'))
 }

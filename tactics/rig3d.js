@@ -3,7 +3,7 @@
 // subsequent frame interpolates the actual vertices in the GPU, not sprites.
 const RealmRig3D=(()=>{
  const mod=(a,b)=>((a%b)+b)%b,clamp=x=>Math.max(0,Math.min(1,x))
- const meshes=new Map(),buffers=new Map(),metrics={meshes:0,triangles:0,frames:0,draws:0,fallback:0},STRIDE=21
+ const meshes=new Map(),buffers=new Map(),metrics={meshes:0,triangles:0,frames:0,draws:0,fallback:0},STRIDE=22
  let cv,gl,program,attrib,uni,failed=false,scene=null,lastError='',ready=false
  function pose(id,phase){
   const style=BattleStyle[id],kind=BattleRig.styles[id][2],flying=!!Tactics.roster[id].air
@@ -26,6 +26,7 @@ const RealmRig3D=(()=>{
     data[i++]=v[3];data[i++]=v[4];data[i++]=v[5]
     data[i++]=n[0];data[i++]=h;data[i++]=z
     data[i++]=((col>>16)&255)/255;data[i++]=((col>>8)&255)/255;data[i++]=(col&255)/255
+    data[i++]=[0xc79344,0x8597ab,0x657d91,0xedd18c,0xb98942,0x546a82,0x536d82,0xe7ebdf,0xe7e9e3,0x566879,0xcbb17a].includes(col)?.93:[0xf5dfb4,0xe9ddd0,0xc2b7a5,0xede2c9].includes(col)?.02:.11
     for(let k2=1;k2<poses.length;k2++){
      const w=poses[k2].faces[f][1][k];data[i++]=w[3]-v[3];data[i++]=w[4]-v[4];data[i++]=w[5]-v[5]
     }
@@ -52,7 +53,7 @@ const RealmRig3D=(()=>{
    gl=cv.getContext('webgl',{alpha:true,antialias:true,depth:true,premultipliedAlpha:true,preserveDrawingBuffer:false,powerPreference:'high-performance'})
    if(!gl)throw Error('WebGL unavailable')
    const vs=compile(gl.VERTEX_SHADER,`
-   attribute vec3 p,n,c,d1,d2,d3,d4;
+   attribute vec3 p,n,d1,d2,d3,d4;attribute vec4 c;
    uniform vec4 weights;uniform vec2 facing;uniform vec2 viewport;uniform vec4 matrix;uniform vec2 origin;
    uniform float size,depth,bob,enemy,opacity,lean;
    varying vec3 normal,albedo,localPos;varying float alpha,metal;
@@ -68,8 +69,8 @@ const RealmRig3D=(()=>{
     float nx=n.x*facing.x+n.z*facing.y,nz=n.z*facing.x-n.x*facing.y;
     normal=vec3(nx,nz*.45-n.y*.893,nz*.893+n.y*.45);
     vec3 team=vec3(36.,157.,233.)/255.;
-    albedo=distance(c,team)<.008?mix(vec3(.09,.54,.82),vec3(.86,.23,.17),enemy):c;
-    metal=clamp(max(0.,1.-abs(c.r-c.g)*5.)*max(0.,(c.b-.37)*1.6)+max(0.,c.r-c.b-.24)*.55,0.,.93);
+    albedo=distance(c.rgb,team)<.008?mix(vec3(.09,.54,.82),vec3(.86,.23,.17),enemy):c.rgb;
+    metal=c.a;
     localPos=local;alpha=opacity;
    }`)
    const fs=compile(gl.FRAGMENT_SHADER,`
@@ -80,12 +81,14 @@ const RealmRig3D=(()=>{
     vec3 n=normalize(normal),key=normalize(vec3(-.52,-.65,.72)),fill=normalize(vec3(.76,.19,.61));
     float diffuse=max(0.,dot(n,key)),bounce=max(0.,dot(n,fill)),rim=pow(1.-max(0.,n.z),2.3);
     vec3 halfv=normalize(key+vec3(0.,0.,1.));float shine=pow(max(0.,dot(n,halfv)),mix(13.,48.,metal));
-    float grain=hash(floor(localPos*1.6)),fold=sin(localPos.x*.72+localPos.y*.38)*sin(localPos.z*.88+localPos.y*.49);
-    vec3 base=pow(albedo,vec3(2.0))*(.91+.13*grain+.035*fold);
-    float ao=.74+.26*clamp(localPos.y/55.,0.,1.);
-    vec3 lit=base*(vec3(.29,.34,.43)+diffuse*vec3(1.31,1.10,.88)+bounce*vec3(.26,.41,.61))*ao;
-    lit+=mix(vec3(.95,.90,.78),base+.2,metal)*shine*(.11+.55*metal);
-    lit+=rim*mix(vec3(.05,.13,.23),vec3(.28,.39,.47),metal);
+    float grain=hash(floor(localPos*2.15)),fold=sin(localPos.x*.72+localPos.y*.38)*sin(localPos.z*.88+localPos.y*.49);
+    float surfaceGrain=mix(.88+.21*grain+.07*fold,.94+.08*grain,metal);
+    vec3 base=pow(albedo,vec3(2.05))*surfaceGrain;
+    float ao=.62+.38*clamp(localPos.y/55.,0.,1.);ao*=.86+.14*clamp(-n.y*.65+.55,0.,1.);
+    vec3 lit=base*(vec3(.23,.27,.33)+diffuse*vec3(1.43,1.19,.88)+bounce*vec3(.27,.40,.65))*ao;
+    lit+=mix(vec3(.95,.90,.78),base+.2,metal)*shine*(.10+.85*metal);
+    lit+=base*pow(max(0.,dot(n,normalize(vec3(.53,-.30,.80)))),mix(8.,23.,metal))*(.04+metal*.13);
+    lit+=rim*mix(vec3(.055,.105,.17),vec3(.28,.39,.47),metal);
     vec3 tone=lit*(1.+lit/2.7)/(1.+lit);
     gl_FragColor=vec4(pow(clamp(tone*1.19,0.,1.),vec3(.5))*alpha,alpha);
    }`)
@@ -126,7 +129,7 @@ const RealmRig3D=(()=>{
   if(scene?.q!==q)return
   const batch=scene;scene=null;if(!batch.items.length)return
   try{
-   const ratio=batch.quality===0?.85:batch.quality===1?1:1.35,W=q.canvas.width,H=q.canvas.height,width=Math.round(W*ratio),height=Math.round(H*ratio)
+   const ratio=batch.quality===0?.85:batch.quality===1?1.10:1.45,W=q.canvas.width,H=q.canvas.height,width=Math.round(W*ratio),height=Math.round(H*ratio)
    if(cv.width!==width||cv.height!==height){cv.width=width;cv.height=height}
    gl.viewport(0,0,width,height);gl.useProgram(program);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.CULL_FACE);gl.frontFace(gl.CW);gl.cullFace(gl.BACK)
@@ -134,7 +137,7 @@ const RealmRig3D=(()=>{
    for(let i=0;i<batch.items.length;i++){
     const a=batch.items[i],{mesh,m}=a;let b=buffers.get(a.id)
     if(!b){if(buffers.size>=22){const old=buffers.keys().next().value;gl.deleteBuffer(buffers.get(old));buffers.delete(old)}b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,mesh.data,gl.STATIC_DRAW);buffers.set(a.id,b)}else gl.bindBuffer(gl.ARRAY_BUFFER,b)
-    for(let k=0;k<attrib.length;k++){gl.enableVertexAttribArray(attrib[k]);gl.vertexAttribPointer(attrib[k],3,gl.FLOAT,false,STRIDE*4,k*12)}
+    for(let k=0;k<attrib.length;k++){gl.enableVertexAttribArray(attrib[k]);gl.vertexAttribPointer(attrib[k],k===2?4:3,gl.FLOAT,false,STRIDE*4,k*12+(k>2?4:0))}
     gl.uniform4fv(uni.weights,a.w);gl.uniform2f(uni.facing,Math.cos(a.yaw),Math.sin(a.yaw));gl.uniform4f(uni.matrix,m.a,m.b,m.c,m.d);gl.uniform2f(uni.origin,m.e,m.f)
     gl.uniform1f(uni.size,a.size);gl.uniform1f(uni.depth,.84-i*1.68/Math.max(1,batch.items.length));gl.uniform1f(uni.bob,a.bob);gl.uniform1f(uni.enemy,a.enemy);gl.uniform1f(uni.opacity,a.opacity);gl.uniform1f(uni.lean,a.lean)
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);metrics.draws++
