@@ -61,3 +61,9 @@ if a.package:
         if not packages:sys.exit('No exported AAB/IPA. For iOS check the Xcode Organizer archive and export an IPA for verification.')
         for package in packages:
             run(sys.executable,'Tools/check_store.py','--package',package,*(['--bundletool',os.getenv('BUNDLETOOL_JAR','')] if a.package=='Android' else []))
+            if a.package=='Android':
+                cert=os.environ.get('RUSH_UPLOAD_CERT','')
+                if not Path(cert).is_file():sys.exit('Ondertekening nog niet bevestigd. Controleer met Tools/signing.py --package <AAB> --certificate <publiek DER- of PEM-bestand>.')
+                run(sys.executable,'Tools/signing.py','--package',package,'--certificate',cert)
+            else:
+                run(sys.executable,'Tools/signing.py','--package',package)

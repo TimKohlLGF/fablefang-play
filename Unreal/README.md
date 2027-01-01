@@ -71,3 +71,21 @@ De build leest de platformgegevens van de lokale installatie. Stel voor Android 
     python3 Tools/check_store.py --package "/pad/game.ipa"
 
 De controles zijn conservatief. Ze kunnen een pakket tegenhouden dat aanvullende handmatige beoordeling nodig heeft. Een geslaagde structurele controle is geen geldigverklaring van de handtekening, API-redenen, alle apparaatsplits of de winkelvoorwaarden. Test de werkelijke uitgave en vul de winkelverklaringen in voordat je een pakket aanmeldt.
+
+## Opslagpunt 11 · distributiehandtekeningen
+
+Werk vanuit Unreal. Maak geen nieuwe sleutel voor een bestaande vermelding. Gebruik je bestaande uploadcertificaat uit Play Console en zet RUSH_UPLOAD_CERT op het absolute pad van het openbare DER- of PEM-bestand. De Android-distributie controleert na de bouw iedere gesigneerde inhoudsentry met Java 17+ en controleert het ingestelde uploadcertificaat. Controleer dat het opgegeven certificaat het geregistreerde uploadcertificaat is, niet de app signing key. Een AAB kan ook los gecontroleerd worden:
+
+    python3 Tools/signing.py --package /pad/game.aab --certificate /pad/upload.der
+
+Alleen voor een nieuwe app zonder sleutel kun je via een lokale terminal een eigen uploadkeystore aanmaken met keytool. Gebruik een beveiligde privémap buiten dit project, kies zelf sterke wachtwoorden, maak een veilige reservekopie en deel niets in de chat.
+
+    python3 Tools/signing.py --new-android-key ~/privemap/river-rush
+
+Volg de Unreal Distribution Signing-instellingen lokaal. Exporteer het publieke certificaat lokaal met keytool -exportcert -alias river-upload -keystore /pad/river-upload.jks -file /pad/upload.der. Let op dat Unreal wachtwoorden in ini-bestanden kan opslaan. Deel na configuratie nooit je hele werkmap. Gebruik Play App Signing voor distributie. De assistent verstuurt geen sleutels of bestanden.
+
+Gebruik op macOS voor je eigen App Store-export:
+
+    python3 Tools/signing.py --package /pad/game.ipa
+
+De controle gebruikt codesign en security, kijkt naar team, app-ID, vervaldatum en debugrechten van de hoofdapp. Bij afwijkende profielvormen en symlinks volgt handmatige controle in Xcode. TestFlight en validatie van het daadwerkelijke archief blijven noodzakelijk. Lokale proeven met tijdelijke testbestanden kunnen via Tools/test_upload.py en Tools/test_signing.py.
