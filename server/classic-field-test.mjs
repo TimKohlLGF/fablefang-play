@@ -15,7 +15,7 @@ try{
  assert.equal(atlas.length,235)
  assert(atlas.every(a=>a.transparent>1000&&a.opaque>500&&a.corners.every(c=>c<40)),JSON.stringify(atlas.filter(a=>a.transparent<=1000||a.opaque<=500||a.corners.some(c=>c>=40))))
  console.log('All 47 classic heroes × 5 poses: transparent backgrounds')
- const home=page.locator('#home')
+ const home=page.locator('#home').locator('main')
  await home.getByText('River Rush',{exact:true}).waitFor()
  assert.equal(await home.getByText('Kasteelduel',{exact:true}).count(),0)
  // Exercise the original engine from the restored battle menu.

@@ -18,7 +18,7 @@ try{
  const page=await context.newPage()
  const manifest=await (await page.request.get(url+'/manifest.json')).json()
  assert.equal(manifest.display,'standalone');assert.equal(manifest.scope,'./');assert(manifest.icons.some(i=>i.sizes==='512x512'))
- const home=page.locator('#home'),landing=label=>home.getByText(label,{exact:true})
+ const home=page.locator('#home').locator('main'),landing=label=>home.getByText(label,{exact:true})
  await page.goto(url);await landing('River Rush').waitFor()
  assert.equal(await page.locator('#ffTacticsHost').count(),0)
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:90000})
