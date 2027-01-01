@@ -35,15 +35,16 @@ const BattleVisibility=(()=>{
   for(const radius of [54,78,101,119])for(let i=0;i<12;i++){const a=i*Math.PI/6;points.push([shift*radius*Math.cos(a),radius*.86*Math.sin(a)])}
   return points
  })]
- function place(x,y,size,placed,uid){
+ function place(x,y,size,placed,uid,memory=null,dt=0){
   const r=Math.min(48,size*.46),minX=Math.max(30,size*.43),maxX=560-minX,minY=49+size*.77,maxY=811-size*.35
   let best=null,bestCost=Infinity
   // Only nearby silhouettes can overlap any candidate. The unchanged cost
   // function retains the same separation and true world-coordinate tether.
   const nearby=placed.filter(a=>Math.abs(a.x-clamp(x,minX,maxX))<220&&Math.abs(a.y-clamp(y,minY,maxY))<235)
-  for(const [dx,dy] of offsets[uid%2]){
+  const candidates=memory?[[memory.dx,memory.dy],...offsets[uid%2]]:offsets[uid%2]
+  for(const [dx,dy] of candidates){
    const px=clamp(x+dx,minX,maxX),py=clamp(y+dy,minY,maxY)
-   const shift=Math.hypot(px-x,py-y)*1.12
+   const shift=Math.hypot(px-x,py-y)*1.12+(memory?Math.hypot(px-x-memory.dx,py-y-memory.dy)*.16:0)
    if(shift>=bestCost)continue
    let overlap=0
    for(const a of nearby){
@@ -53,6 +54,15 @@ const BattleVisibility=(()=>{
    const cost=overlap*5+shift
    if(cost<bestCost){bestCost=cost;best={x:px,y:py,r,uid,cost}}
    if(cost===0)break
+  }
+  if(memory&&dt>0){
+   const targetX=best.x-x,targetY=best.y-y
+   // Ease the display offset, not the unit's actual battle coordinate.
+   // Where a crowd closes rapidly, accelerate rather than hiding a fighter.
+   const overlap=(px,py)=>nearby.reduce((sum,a)=>sum+Math.max(0,r+a.r-Math.hypot(a.x-px,.8*(a.y-py)))**2,0)
+   let mix=1-Math.exp(-dt*20),px=clamp(x+memory.dx+(targetX-memory.dx)*mix,minX,maxX),py=clamp(y+memory.dy+(targetY-memory.dy)*mix,minY,maxY)
+   if(overlap(px,py)>overlap(best.x,best.y)+r*r*.32){mix=Math.max(mix,.72);px=clamp(x+memory.dx+(targetX-memory.dx)*mix,minX,maxX);py=clamp(y+memory.dy+(targetY-memory.dy)*mix,minY,maxY)}
+   best={...best,x:px,y:py}
   }
   placed.push(best);return best
  }

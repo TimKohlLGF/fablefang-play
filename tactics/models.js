@@ -530,43 +530,65 @@ const PaintedArmy=(()=>{
  function draw(q,id,size,enemy,a={}){
   const img=get(id);if(!img)return false
   const t=a.tijd||0,step=a.stride||0,walk=a.walk||0,hit=a.strike||0
-  const air=Tactics.roster[id].air,dir=Math.sin(a.yaw||0)
+  const air=Tactics.roster[id].air,dir=Math.sin(a.yaw||0),style=BattleStyle[id],recoil=a.reeling||0
+  const oldLook=a.look||(enemy?-1:1),quality=a.quality??2
+  if(a.poseTime>t){a.poseTime=t-.2;a.reliefPrevious=null}
+  if(a.turnAt>t)a.turnAt=undefined
+  if(a.reliefBlendAt>t)a.reliefPrevious=null
   if(Math.abs(dir)>.26)a.look=dir<0?-1:1
   const facing=a.look||(enemy?-1:1),r=size*.5
-  const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
-  const h=size*.29-lift-(a.choreo?.air||0)*6
-  const quality=a.quality??2
+  if(oldLook&&oldLook!==facing){a.turnAt=t}
+  const turn=a.turnAt===undefined?1:Math.max(0,Math.min(1,(t-a.turnAt)/.12))
+  const compression=turn<1?.65+.35*(turn*turn*(3-2*turn)):.90+.10*Math.min(1,Math.abs(dir)*2)
+  const body=BattleMotion.body(style.weapon,a.choreo,walk,step,air,t+id*.16,recoil)
+  const h=size*.29-body.lift-.75*Math.sin(t*2.7+id)-(a.choreo?.air||0)*6
   let angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
-  // Keep the continuous bob, stride, recoil and rotation at display refresh.
-  // Expensive relief raster updates have their own bounded, adaptive cadence.
   const gait=air?Math.sin(5*t+id):walk*Math.sin(step)
-  let pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-(a.reeling||0))))
+  let pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-recoil)))
   if(quality<2){angle=2*Math.round(angle/2);angle=Math.max(-2,Math.min(2,angle));pose=quality===0?0:Math.sign(pose)}
   const key=id+':'+angle+':'+facing+':'+pose
-  const cached=RushRelief.cached(key)
-  const age=t-(a.poseTime??-1)
-  if(cached){
-   if(a.reliefKey!==key){a.relief=cached;a.reliefKey=key}
-   a.poseTime=t
-  }else if(a.poseBudget!==false&&(!a.relief||age>=(quality===2?.055:quality===1?.10:.20))){
-   a.relief=RushRelief.view(img,id,angle,facing,pose);a.reliefKey=key;a.poseTime=t
+  const cached=RushRelief.cached(key),age=t-(a.poseTime??-1)
+  function change(mesh,nextKey){
+   if(a.relief!==mesh&&a.relief&&quality>0&&oldLook===facing){a.reliefPrevious=a.relief;a.reliefBlendAt=t}
+   a.relief=mesh;a.reliefKey=nextKey;a.poseTime=t
   }
-  // An actor always has a shaded sprite, even before its first budgeted pose.
-  if(!a.relief){a.relief=RushRelief.view(img,id,0,1,0);a.reliefKey=id+':0:1:0';a.poseTime=t}
-  const mesh=a.relief
+  if(cached){if(a.reliefKey!==key)change(cached,key);else a.poseTime=t}
+  else if(a.poseBudget!==false&&(!a.relief||age>=(quality===2?.055:quality===1?.10:.20)))change(RushRelief.view(img,id,angle,facing,pose),key)
+  if(!a.relief)change(RushRelief.view(img,id,0,1,0),id+':0:1:0')
+  const mesh=a.relief,blend=a.reliefPrevious&&quality>0?Math.max(0,Math.min(1,(t-a.reliefBlendAt)/.095)):1
+  if(blend>=1||oldLook!==facing)a.reliefPrevious=null
   RushRelief.cast(q,img,-r,h-size,size,size,size*.29)
   q.save()
-  q.translate(facing*(hit*4-(a.reeling||0)*4),h)
-  q.scale(facing,1)
-  q.rotate(.036*walk*Math.sin(step)+hit*.14-(a.reeling||0)*.10)
+  const shift=size*body.sway+hit*4-recoil*4,rotation=body.lean+(a.choreo?.roll||0)*.05
+  q.translate(facing*shift,h)
+  q.scale(facing*compression,1)
+  q.rotate(rotation)
+  q.transform(body.squash,0,body.shear,body.stretch,0,0)
   if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
   q.imageSmoothingQuality=quality===2?'high':'medium'
-  // Backlit contour follows the actual silhouette even in a melee.
-  q.shadowColor=enemy?'#ff602b':'#38d8ff';q.shadowBlur=quality===2?5:quality===1?2:0;q.shadowOffsetY=quality? -1.4:0
-  q.shadowOffsetX=quality?(enemy?1.6:-1.6):0
-  q.drawImage(mesh,-r,-size,size,size)
+  // Continuous body mechanics remain active even when the relief texture
+  // is deliberately reused to protect the frame budget.
+  const baseAlpha=q.globalAlpha,animated=quality===2&&blend===1&&(walk>.26||air||Math.abs(hit)>.2)
+  q.shadowColor=(a.choreo?.load||0)>.55?style.color:enemy?'#ff602b':'#38d8ff'
+  q.shadowBlur=animated?0:quality===2?4:quality===1?2:0
+  q.shadowOffsetY=quality&&!animated?-1.4:0;q.shadowOffsetX=quality&&!animated?(enemy?1.6:-1.6):0
+  if(a.reliefPrevious&&blend<1){q.globalAlpha=baseAlpha*(1-blend);q.drawImage(a.reliefPrevious,-r,-size,size,size);q.globalAlpha=baseAlpha*blend}
+  if(animated){
+   // Four overlapping scan bands counter-rotate the shoulders and hips.
+   // Their offsets are tiny and continuous: the original silhouette stays
+   // recognizable, with weight visibly moving through the body.
+   const N=mesh.height
+   for(let band=0;band<4;band++){
+    const sy=Math.floor(band*N/4),end=Math.ceil((band+1)*N/4)+(band<3?1:0),v=(band+.5)/4
+    const sway=(walk*Math.sin(step+v*2.6)*(1-v)*.025+(a.choreo?.twist||0)*(.62-v)*.055+body.wing*Math.sin(v*Math.PI))*size
+    q.drawImage(mesh,0,sy,mesh.width,end-sy,-r+sway,-size+sy*size/N,size,(end-sy)*size/N)
+   }
+  }else q.drawImage(mesh,-r,-size,size,size)
   q.restore()
-  a.muzzle={x:facing*size*.24,y:h-size*.54}
+  // Weapon tip follows the same transform as the body instead of floating
+  // independently when a fighter leans, lands or recoils.
+  const px=size*.24,py=-size*.54,ux=body.squash*px+body.shear*py,uy=body.stretch*py
+  a.muzzle={x:facing*(shift+compression*(ux*Math.cos(rotation)-uy*Math.sin(rotation))),y:h+ux*Math.sin(rotation)+uy*Math.cos(rotation)}
   return true
  }
  return {get,draw}
@@ -614,10 +636,13 @@ const RushRelief=(()=>{
   const cv=document.createElement('canvas');cv.width=cv.height=N
   const q=cv.getContext('2d',{willReadFrequently:true});q.drawImage(img,0,0,N,N)
   const pixels=q.getImageData(0,0,N,N).data,z=new Float32Array(N*N)
-  // Two chamfer sweeps measure distance to the nearest silhouette edge.
-  for(let i=N+1;i<z.length-N-1;i++)if(i%N&&i%N<N-1&&pixels[i*4+3]>54)
-   z[i]=Math.min(z[i-1]+1,z[i-N]+1,z[i-N-1]+1.414,z[i-N+1]+1.414)
-  for(let i=z.length-N-2;i>N;i--)z[i]=Math.min(z[i],z[i+1]+1,z[i+N]+1,z[i+N+1]+1.414,z[i+N-1]+1.414)
+  // Initialize the opaque interior away from the boundary. The two
+  // chamfer sweeps now recover real relief across armor and clothing,
+  // rather than treating every opaque pixel as one pixel from the edge.
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){const i=y*N+x;if(pixels[i*4+3]>54)z[i]=N*2}
+  for(let i=N+1;i<z.length-N-1;i++)if(z[i]>0)
+   z[i]=Math.min(z[i],z[i-1]+1,z[i-N]+1,z[i-N-1]+1.414,z[i-N+1]+1.414)
+  for(let i=z.length-N-2;i>N;i--)if(z[i]>0)z[i]=Math.min(z[i],z[i+1]+1,z[i+N]+1,z[i+N+1]+1.414,z[i+N-1]+1.414)
   for(let i=0;i<z.length;i++){
    const k=i*4
    z[i]=19*(1-Math.exp(-z[i]/15))*(.86+(pixels[k]+pixels[k+1]*2+pixels[k+2])*.00032)
@@ -627,7 +652,7 @@ const RushRelief=(()=>{
    if(!pixels[i*4+3])continue
    const a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48,l=1/Math.sqrt(1+a*a+b*b)
    nx[i]=a*l;ny[i]=b*l;nz[i]=l;lum[i]=(pixels[i*4]+2*pixels[i*4+1]+pixels[i*4+2])*.25
-   ao[i]=.88+.12*Math.min(1,z[i]/8)
+   ao[i]=.90+.10*Math.min(1,z[i]/8)
   }
   const field={z,pixels,nx,ny,nz,lum,ao};fields.set(img,field);return field
  }
@@ -657,7 +682,7 @@ const RushRelief=(()=>{
     const luminance=lum[i]
     const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),28)*(.09*luminance+6)
     const edge=Math.max(0,1-nz)**2*105
-    const gain=(.59+.60*keyLight+.14*bounce+.05*(1-y/N))*ao[i]
+    const gain=(.65+.56*keyLight+.15*bounce+.05*(1-y/N))*ao[i]
     for(let u=Math.max(0,Math.round(last));u<Math.min(N,Math.round(X));u++){
      const j=(y*N+u)*4
      d[j]=p[k]*(gain+.045*keyLight)+glint*1.12+edge*.42

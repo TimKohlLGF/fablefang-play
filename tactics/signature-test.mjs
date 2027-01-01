@@ -21,7 +21,43 @@ for(const w of Object.keys(BattleMotion.profiles)){
 }
 assert.equal(poses.size,15);console.log('15 separate attack choreography profiles')
 
-const {BattleBudget,BattleHUD}=new Function(read('battle-presentation.js')+';return {BattleBudget,BattleHUD}')()
+// The interpolator must hit the simulation coordinates exactly and never
+// cross outside the segment, even when a new movement arrives mid-frame.
+const first=BattleMotion.segment({x:1,y:3},{x:1.24,y:3.18},100,100)
+const mid=BattleMotion.sample(first,164),next=BattleMotion.segment({x:1.24,y:3.18},{x:1.41,y:3.39},164,100,first)
+assert(Math.hypot(next.from.x-mid.x,next.from.y-mid.y)<1e-10)
+for(const segment of [first,next,BattleMotion.segment({x:5,y:2},{x:4.7,y:2.1},300,130,null,true)]){
+ const start=BattleMotion.sample(segment,segment.start),end=BattleMotion.sample(segment,segment.end)
+ assert.deepEqual([start.x,start.y],[segment.from.x,segment.from.y])
+ assert(Math.hypot(end.x-segment.to.x,end.y-segment.to.y)<1e-9)
+ let last=-1
+ for(let t=0;t<=100;t++){
+  const p=BattleMotion.sample(segment,segment.start+segment.ms*t/100)
+  const dx=segment.to.x-segment.from.x,dy=segment.to.y-segment.from.y,f=((p.x-segment.from.x)*dx+(p.y-segment.from.y)*dy)/(dx*dx+dy*dy)
+  assert(f>=-1e-8&&f<=1+1e-8&&f+1e-8>=last);last=f
+ }
+}
+assert(Math.abs(BattleMotion.turn(3.12,-3.12,.016)-3.12)<.02,'Turns take the shortest angle across ±π')
+const strike={start:100,event:{releasePhase:.4,visualMs:650,releaseAt:3,impactAt:5}}
+assert.equal(BattleMotion.attackFrame(strike,1000).phase,.4,'Windup waits for confirmed release')
+strike.releaseStamp=420
+assert.equal(BattleMotion.attackFrame(strike,420).phase,.4)
+assert.equal(BattleMotion.attackFrame(strike,620).phase,.78)
+strike.impactStamp=715
+assert.equal(BattleMotion.attackFrame(strike,715).phase,.78)
+assert.equal(BattleMotion.attackFrame(strike,900).phase,1)
+strike.canceledAt=900;strike.cancelPhase=.5
+assert.equal(BattleMotion.attackFrame(strike,900).strength,1)
+assert.equal(BattleMotion.attackFrame(strike,1055).strength,0)
+const crouch=BattleMotion.body('hammer',BattleMotion.pose('hammer',.36,.5),1,.8,false,1)
+const swing=BattleMotion.body('hammer',BattleMotion.pose('hammer',.78,.5),1,.8,false,1)
+assert(crouch.stretch<swing.stretch&&crouch.lean!==swing.lean)
+console.log('PASS: continuous bounded movement, shortest-angle turns, confirmed release/contact and canceled strike recovery')
+
+
+const {BattleBudget,BattleHUD,BattleVisibility}=new Function(read('battle-presentation.js')+';return {BattleBudget,BattleHUD,BattleVisibility}')()
+const easing=BattleVisibility.place(280,440,90,[],4,{dx:30,dy:0},.016)
+assert(easing.x>280&&easing.x<310&&easing.y===440,'Crowd offsets ease back without teleporting the model')
 const budget=BattleBudget.create(),actors=new Map(Array.from({length:20},(_,i)=>[i,{pose:{},tijd:1,poseTime:.95,actie:'lopen'}]))
 for(let i=1;i<=80;i++){budget.begin(i*38,actors,20);budget.finish(i*38+28)}
 assert.equal(budget.level(),0);assert(budget.allow(0,actors.get(0)))

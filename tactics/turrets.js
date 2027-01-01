@@ -70,14 +70,17 @@ const TowerTurrets=(()=>{
    cache.set(key,{cv,muzzle});if(cache.size>144)cache.delete(cache.keys().next().value)
   }
   const asset=cache.get(key),scale=size/100,baseY=id===0?-25:-16
-  q.save();q.translate(0,baseY);q.scale(scale,scale);q.drawImage(asset.cv,-58,-62)
+  const exact=turn/24*TAU,residual=Math.atan2(Math.sin(angle-exact),Math.cos(angle-exact))
+  const kick=phase>=release&&phase<release+.23?2.7*Math.sin(Math.PI*clamp((phase-release)/.23)):0
+  const rx=-Math.cos(angle)*kick,ry=-Math.sin(angle)*kick
+  q.save();q.translate(rx,baseY+ry);q.scale(scale,scale);q.rotate(residual);q.drawImage(asset.cv,-58,-62)
   const [x,y]=asset.muzzle
   if(id!==68){
-   const pulse=phase<1?clamp(phase/Math.max(release,.1)):.12+.08*Math.sin(t*3),r=10+12*pulse
+   const idle=.12+.08*Math.sin(t*3),pulse=phase>=1?idle:phase<release?clamp(phase/Math.max(release,.1)):idle+(1-idle)*(1-clamp((phase-release)/Math.max(.05,1-release))),r=10+12*pulse
    const g=q.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,id===69?'#b8ffffb5':'#ffe6a5ba');g.addColorStop(1,'transparent');q.fillStyle=g;q.fillRect(x-r,y-r,r*2,r*2)
   }
   q.restore()
-  return {x:x*scale,y:y*scale+baseY}
+  return {x:rx+(x*Math.cos(residual)-y*Math.sin(residual))*scale,y:baseY+ry+(x*Math.sin(residual)+y*Math.cos(residual))*scale}
  }
  return {draw,render,geometry}
 })()

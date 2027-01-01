@@ -688,27 +688,27 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  let ambient=null,ambientKey='',ambientStamp=0,ambientTerrain=null
  let deluxeRequested=false,terrain=null,terrainRegion=-1,terrainFree=null,paths=new Map(),shots=new Map(),fallen=[],oldUnits=new Map(),batches=[],hpTracks=new Map()
  TacticsArt.ready.then(()=>{terrain=null}).catch(()=>{})
- const arrivals=new Map();let groundMarks=[],dropFlash=null,renderBudget=BattleBudget.create()
+ const arrivals=new Map(),presentation=new Map();let groundMarks=[],dropFlash=null,renderBudget=BattleBudget.create()
  function groundMark(m){groundMarks.push(m);if(groundMarks.length>100)groundMarks.shift()}
  function prepareMotion(previous,g){
   recordStats(previous,g)
   const span=g.rush?660:duration,now=timeNow(),reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const fresh=!previous||previous.match!==g.match||previous.side!==g.side||previous.region!==g.region
-  if(fresh){actors.clear();visible.clear();arrivals.clear();groundMarks=[];dropFlash=null;renderBudget=BattleBudget.create()}
+  if(fresh){actors.clear();visible.clear();arrivals.clear();presentation.clear();groundMarks=[];dropFlash=null;renderBudget=BattleBudget.create()}
   if(g.rush&&!reduced&&!fresh){
    for(const [id,t] of arrivals)if(now-t>720)arrivals.delete(id)
    for(const u of g.units)if(!previous.units.some(v=>v.uid===u.uid))arrivals.set(u.uid,now)
   }
   if(fresh||reduced){paths=new Map();shots=new Map();fallen=[];batches=[];hpTracks=new Map()}
   else{
-   for(const [id,p] of paths)if(p.end<=now||!g.units.some(u=>u.uid===id))paths.delete(id)
-   for(const [id,p] of shots)if(p.end<=now)shots.delete(id)
+   for(const [id,p] of paths)if(p.end+(g.free?140:0)<=now||!g.units.some(u=>u.uid===id))paths.delete(id)
+   for(const [id,p] of shots)if(g.free?(p.canceledAt!==undefined?now>=p.canceledAt+155:p.impactStamp!==undefined?now>=p.impactStamp+Math.max(120,(p.event.visualMs||660)*.22):now>p.end+1600):p.end<=now)shots.delete(id)
    for(const [id,p] of hpTracks)if(p.end<=now)hpTracks.delete(id)
    fallen=fallen.filter(u=>u.end>now);batches=batches.filter(b=>b.end>now)
   }
   const incoming=new Map(),attacks=g.events.some(e=>e.type==='attack'),impact=g.events.some(e=>e.type==='impact')
   oldUnits=new Map((fresh?[]:previous.units).map(u=>[u.uid,u]))
-  if(!reduced&&g.events.some(e=>e.type!=='move'))batches.push({events:g.events,start:now,end:now+Math.max(span,...g.events.map(e=>e.visualMs||0)),span,attacks,impactPlayed:false,heard:new Set()})
+  if(!reduced&&g.events.some(e=>e.type!=='move')){const events=g.events.filter(e=>e.type!=='move');batches.push({events,start:now,end:now+Math.max(span,...events.map(e=>(e.visualMs||0)+(g.free&&e.type==='attack'?1600:0))),span,attacks,impactPlayed:false,heard:new Set()})}
   for(const e of g.events){
    if(e.type==='power'){const hero=g.units.find(u=>u.id===e.id&&u.side===e.side);if(hero){const actor=actors.get(hero.uid);actor?.speel('speciaal');if(actor){actor.specialUntil=now+600;if(g.free&&e.to&&(e.power==='blink'||e.power==='wander'))actor.last={...pos(e.to,g.side)}}}}
    if(e.type==='destroy')actors.get(e.uid)?.speel('verslagen')
@@ -720,17 +720,18 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     incoming.get(e.uid).push(pos(e.to,g.side))
    }
    if(e.type==='cancelStrike'){
-    const a=shots.get(e.uid);if(a?.event.key===e.key)shots.delete(e.uid)
+    const a=shots.get(e.uid);if(a?.event.key===e.key){if(g.free&&!reduced){a.cancelPhase=BattleMotion.attackFrame(a,now).phase;a.canceledAt=now}else shots.delete(e.uid)}
     for(const batch of batches)for(const ev of batch.events)if(ev.key===e.key&&ev.type==='attack')ev.canceled=true
    }
    if(e.type==='release'){
     if(g.free){
+     const activeShot=shots.get(e.uid);if(activeShot?.event.key===e.key)activeShot.releaseStamp=now
      const center=pos(e,g.side),v=visible.get(e.uid),actor=actors.get(e.uid),m=actor?.muzzle||v?.muzzle
      const source=v||{x:center.x*80+40,y:center.y*80+40}
      for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key){
       if(e.aim){ev.lockedTo=e.aim;ev.lockedFrom={x:e.x,y:e.y};ev.arc=e.arc}
       ev.firedAt=now;ev.fromScreen={x:source.x+(ev.melee?0:m?.x||0),y:source.y+(ev.melee?0:m?.y??-23)}
-      ev.flightMs=Math.max(100,(ev.impactAt-ev.releaseAt)*100)
+      ev.flightMs=Math.max(100,(ev.impactAt-ev.releaseAt)*100);batch.end=Math.max(batch.end,now+ev.flightMs+180)
      }
     }
     if(!e.melee&&sound)cues.play(e.id,'release')
@@ -738,6 +739,10 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(e.type==='guard'&&sound)cues.play(e.id,'release')
    if(e.type==='miss'&&sound)cues.play(e.id,'attack')
    if(g.free&&['impact','miss'].includes(e.type)){
+    const activeShot=shots.get(e.uid);if(activeShot?.event.key===e.key)activeShot.impactStamp=now
+    // Contact effects use the last visible body for a targeted hit and the
+    // true world position for an aimed area attack.
+    const hit=visible.get(e.target);if(hit&&!e.arc)e.contactScreen={x:hit.x,y:hit.y-9}
     for(const batch of batches)for(const ev of batch.events)if(ev.type==='attack'&&ev.key===e.key)ev.resolvedAt=now
     const style=Signature.style(e.styleId||e.id),heavy=['slam','hammer','stone','ram','fire'].includes(style.weapon)||e.splash||e.arc
     if(!reduced&&heavy){const z=pos(e,g.side);groundMark({x:z.x*80+40,y:z.y*80+48,start:now,life:3400,radius:e.splash?55:33,seed:e.uid})}
@@ -757,13 +762,19 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
   if(!reduced){
    for(const [id,points] of incoming){
-    // Retarget from the rendered position, keeping motion smooth across updates.
-    if(g.free&&actors.get(id)?.last)points[0]={...actors.get(id).last}
-    paths.set(id,{points,start:now,end:now+(g.rush?100*Math.max(1,(g.units.find(u=>u.uid===id)?.stepAt||g.pulse+1)-g.pulse):span*.56)})
+    const unit=g.units.find(u=>u.uid===id),ms=g.rush?100*Math.max(1,(unit?.stepAt||g.pulse+1)-g.pulse):span*.56
+    if(g.free){
+     const prior=paths.get(id),previous=prior?.ms&&now<=prior.end+55?prior:null
+     const recoil=g.events.some(e=>e.uid===id&&e.type==='recoil')
+     const track=BattleMotion.segment(points[0],points.at(-1),now,recoil?130:ms,previous,recoil)
+     track.points=points;paths.set(id,track)
+    }else paths.set(id,{points,start:now,end:now+ms})
    }
    for(const u of g.units){
-    const before=oldUnits.get(u.uid);if(!before||before.hp===u.hp)continue
-    hpTracks.set(u.uid,{from:before.hp,to:u.hp,start:now+span*(g.free?0:attacks?.76:.06),end:now+span*(g.free?.23:attacks?.95:.3)})
+    const before=oldUnits.get(u.uid);if(g.free&&before&&!incoming.has(u.uid)&&Math.hypot(u.x-before.x,u.y-before.y)>.001){paths.delete(u.uid);const actor=actors.get(u.uid);if(actor){actor.last=pos(u,g.side);actor.walk=0}presentation.delete(u.uid)}
+    if(!before||before.hp===u.hp)continue
+    const prior=hpTracks.get(u.uid),from=g.free&&prior?prior.from+(prior.to-prior.from)*ease(clamp((now-prior.start)/Math.max(1,prior.end-prior.start))):before.hp
+    hpTracks.set(u.uid,{from,to:u.hp,delta:u.hp-before.hp,start:now+span*(g.free?0:attacks?.76:.06),end:now+span*(g.free?.29:attacks?.95:.3)})
    }
   }
  }
@@ -975,12 +986,19 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   if(!reduced()&&visualQuality>0)RealmFX.air(q,game.region,stamp*.001,visualQuality)
   // Spell clouds and bright blasts are behind living fighters; no opaque
   // effect may hide their color, silhouette or health.
-  if(withEffects&&game.free)drawEffects(cv)
+  if(withEffects&&game.free)drawEffects(cv,'back',visualQuality)
   const previousVisible=new Map(visible);visible.clear();const now=timeNow(),units=game.units.concat(fallen.filter(u=>now<u.end))
-  if(actors.size>units.length)for(const id of actors.keys())if(!units.some(u=>u.uid===id))actors.delete(id)
-  for(const u of units.sort((a,b)=>game.free?(Number(!!b.end)-Number(!!a.end)||Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||pos(a,s).y-pos(b,s).y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
+  const ids=new Set(units.map(u=>u.uid)),positions=new Map()
+  for(const id of actors.keys())if(!ids.has(id))actors.delete(id)
+  for(const id of presentation.keys())if(!ids.has(id))presentation.delete(id)
+  for(const u of units){
+   const path=paths.get(u.uid),motion=path?clamp((now-path.start)/Math.max(1,path.end-path.start)):1
+   const point=path&&motion<1?(game.free&&path.ms?BattleMotion.sample(path,now):travel(path.points,motion)):pos(u,s)
+   positions.set(u.uid,{point,motion,path})
+  }
+  for(const u of units.sort((a,b)=>game.free?(Number(!!b.end)-Number(!!a.end)||Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||positions.get(a.uid).point.y-positions.get(b.uid).point.y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
    if(!u.end&&u.side!==s&&BattleVisibility.concealed(u,C[u.id],game.pulse||0))continue
-   const path=paths.get(u.uid),motion=path?clamp((timeNow()-path.start)/(path.end-path.start)):1,p=path&&motion<1?travel(path.points,motion):pos(u,s)
+   const {point:p,motion,path}=positions.get(u.uid)
    if(game.rush&&!reduced()&&u.type==='troop'){
     const a=actors.get(u.uid)
     if(!game.free&&a?.last&&Math.hypot(p.x-a.last.x,p.y-a.last.y)<1.6){
@@ -994,22 +1012,24 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
    }
    const style=Signature.style(Signature.tower(u)),shot=shots.get(u.uid),mark=game.rush&&shot&&previousVisible.get(shot.event.target),
-    aimPoint=shot&&(mark?{x:(mark.x-40)/80,y:(mark.y-40)/80}:pos(shot.event.to,s)),attackPhase=shot?clamp((now-shot.start)/Math.max(1,shot.end-shot.start)):1,tint=u.side===s?'#70c7da':'#e8846f'
+    aimPoint=shot&&(mark?{x:(mark.x-40)/80,y:(mark.y-40)/80}:pos(shot.event.to,s)),attack=game.free&&!reduced()?BattleMotion.attackFrame(shot,now):{phase:shot&&!reduced()?clamp((now-shot.start)/Math.max(1,shot.end-shot.start)):1,strength:1},attackPhase=attack.phase,tint=u.side===s?'#70c7da':'#e8846f'
    let x=p.x*S+40+(u.air?9:0),y=p.y*S+40-(u.air?10:0)
    if(shot&&attackPhase>.10&&attackPhase<1&&u.type==='troop'){
     const end=aimPoint,angle=Math.atan2(end.y-p.y,end.x-p.x),release=shot.event.releasePhase??style.release
-    const curve=BattleMotion.pose(style.weapon,attackPhase,release,shot.event.charge),lunge=style.reach*curve.forward
+    const curve=BattleMotion.pose(style.weapon,attackPhase,release,shot.event.charge),lunge=style.reach*curve.forward*attack.strength
     x+=Math.cos(angle)*lunge;y+=Math.sin(angle)*lunge
-    if(shot.event.melee)y-=style.lift*curve.air
+    if(shot.event.melee)y-=style.lift*curve.air*attack.strength
    }
    const hpt=hpTracks.get(u.uid),hpProgress=hpt?clamp((now-hpt.start)/(hpt.end-hpt.start)):1,hp=hpt?hpt.from+(hpt.to-hpt.from)*ease(hpProgress):u.hp
    const c=u.id?C[u.id]:{id:0,type:'tower',king:u.king,lane:u.lane}
-   const scaleCrowd=game.free&&u.type==='troop'&&units.some(v=>v!==u&&!v.end&&v.type==='troop'&&Math.hypot(u.x-v.x,u.y-v.y)<1.07)?.85:1
+   let poseState=presentation.get(u.uid);if(!poseState){poseState={};presentation.set(u.uid,poseState)}
+   const compact=game.free&&u.type==='troop'&&units.some(v=>v!==u&&!v.end&&v.type==='troop'&&Math.hypot(u.x-v.x,u.y-v.y)<1.07)?.85:1
+   const scaleCrowd=game.free&&!reduced()?(poseState.scale=BattleMotion.easedOffset(poseState.scale??compact,compact,dt,12)):compact
    const size=game.rush&&u.type==='troop'?scaleCrowd*(u.squad?68:c.hero?120:u.max>=19?119:u.max>=13?110:u.air?97:96):u.type==='tower'?(u.king?115:100):u.type==='building'?84:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
    const bob=motion<1?Math.sin(motion*Math.PI*8)*2.5:0
    if(u.type==='tower')y=Math.max(game.free?71:58,Math.min(game.free?812:818,y))
    if(game.free&&u.type==='troop'&&!u.end){
-    const shift=BattleVisibility.place(x,y,size,placed,u.uid)
+    const shift=BattleVisibility.place(x,y,size,placed,u.uid,reduced()?null:poseState.offset,dt);poseState.offset={dx:shift.x-x,dy:shift.y-y}
     // Keep an unobtrusive ground tether to the true position only when
     // crowd separation visibly displaces a fighter.
     if(Math.hypot(shift.x-x,shift.y-y)>22){
@@ -1026,15 +1046,15 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     if(!['speciaal','geraakt','winnen'].includes(actor.actie)&&actor.actie!==action)actor.speel(action)
     const dx=p.x-(actor.last?.x??p.x),dy=p.y-(actor.last?.y??p.y),dist=Math.hypot(dx,dy)
     const target=shot&&attackPhase<1?aimPoint:null
-    const heading=target?Math.atan2(target.x-p.x,target.y-p.y):dist>.001?Math.atan2(dx,dy):actor.yaw
+    const heading=target?Math.atan2(target.x-p.x,target.y-p.y):dist>.001&&!(actor.recoilUntil>now)?Math.atan2(dx,dy):actor.yaw
     actor.yaw??=u.side===s?Math.PI-.3:.3
-    if(heading!==undefined){const turn=heading-actor.yaw;actor.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*13))}
-    actor.stride=(actor.stride||0)+Math.min(.2,dist)*style.stride
+    if(heading!==undefined)actor.yaw=BattleMotion.turn(actor.yaw,heading,dt,target?17:11)
+    actor.stride=(actor.stride||0)+Math.min(.35,dist)*style.stride
     actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
     actor.last={...p}
-    const release=Math.min(.70,shot?.event.releasePhase??style.release)
+    const release=shot?.event.releasePhase??style.release
     const special=game.free&&actor.specialUntil>now?1-(actor.specialUntil-now)/600:null
-    actor.choreo=BattleMotion.pose(style.weapon,special===null?attackPhase:clamp(special),release,shot?.event.charge);actor.strike=actor.choreo.force
+    actor.choreo=BattleMotion.pose(style.weapon,special===null?attackPhase:clamp(special),release,shot?.event.charge);if(special===null&&attack.strength<1)for(const key of ['force','forward','twist','roll','air','load','weight'])actor.choreo[key]*=attack.strength;actor.strike=actor.choreo.force
     actor.charge=shot?.event.charge?Math.sin(attackPhase*Math.PI):0
     actor.detail=units.length>20?.035:units.length>12?.015:0;actor.quality=visualQuality;actor.poseBudget=!game.free||renderBudget.allow(u.uid,actor)
     actor.alive=!u.end&&u.hp>0
@@ -1168,7 +1188,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    drawUnit(q,c,x,y,size,tint,u.side===s?0:1,bob,facing,actor)
    if(u.type==='tower'||u.type==='building'){
     const id=Signature.tower(u),target=attackPhase<1&&aimPoint
-    const bearing=target?Math.atan2(target.y-p.y,target.x-p.x):u.side===s?-Math.PI/2:Math.PI/2
+    const wanted=target?Math.atan2(target.y-p.y,target.x-p.x):u.side===s?-Math.PI/2:Math.PI/2,bearing=game.free&&!reduced()?(poseState.bearing=BattleMotion.turn(poseState.bearing??wanted,wanted,dt,9)):wanted
     q.save();q.translate(x,y)
     if(game.free&&u.type==='tower'){
      const muzzle=TowerTurrets.draw(q,id,bearing,reduced()?1:attackPhase,size,reduced()?0:now*.001,u.side===s?0:1,shot?.event.releasePhase??style.release)
@@ -1187,7 +1207,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(u.guard>0){q.fillStyle='#192637';q.fillRect(x-bw/2,barY-7,bw,4);q.fillStyle='#ffdf86';q.fillRect(x-bw/2,barY-7,bw*u.guard/u.guardMax,4)}
    q.font='bold 14px system-ui';q.textAlign='center';q.strokeStyle='#101923';q.lineWidth=3;q.strokeText(String(Math.round(hp)),x,barY+20);q.fillStyle='#fff7e2';q.fillText(String(Math.round(hp)),x,barY+20)
    }
-   if(hpt&&hpProgress>0&&hpProgress<1&&hpt.from!==hpt.to){q.save();q.globalAlpha=1-hpProgress;q.font='bold 20px system-ui';q.textAlign='center';q.strokeStyle='#111b23';q.lineWidth=3;const text=(hpt.to>hpt.from?'+':'−')+Math.abs(hpt.to-hpt.from);q.strokeText(text,x+23,y-25-hpProgress*20);q.fillStyle=hpt.to>hpt.from?'#a7ffd1':'#ffe6ad';q.fillText(text,x+23,y-25-hpProgress*20);q.restore()}
+   if(hpt&&hpProgress>0&&hpProgress<1&&hpt.from!==hpt.to){q.save();q.globalAlpha=1-hpProgress;q.font='bold 20px system-ui';q.textAlign='center';q.strokeStyle='#111b23';q.lineWidth=3;const text=(hpt.to>hpt.from?'+':'−')+Math.abs(hpt.delta??(hpt.to-hpt.from));q.strokeText(text,x+23,y-25-hpProgress*20);q.fillStyle=hpt.to>hpt.from?'#a7ffd1':'#ffe6ad';q.fillText(text,x+23,y-25-hpProgress*20);q.restore()}
    if(game.rush&&(u.boost||u.silence||u.root||u.freeze)){
     const key=u.freeze?'freeze':u.root?'root':u.silence?'silence':'boost',color={freeze:'#aaf4ff',root:'#aeff79',silence:'#f68deb',boost:'#ffe181'}[key]
     const total=(key==='root'||key==='freeze')?20*u[key]:20,remain=Math.max(0,(u.untilPulse?.[key]||0)-(game.pulse||0))
@@ -1199,6 +1219,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
   if(game.free){
+   if(withEffects)drawEffects(cv,'front',visualQuality)
    const hudRows=BattleHUD.render(q,hud)
    // A final team glyph remains legible above airborne and ground units.
    for(const a of renderedTroops){
@@ -1250,16 +1271,17 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
   if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality)}}
  }
- function drawEffects(cv){
+ function drawEffects(cv,layer='all',quality=2){
   const q=cv.getContext('2d'),s=game.side,now=timeNow()
   for(const batch of batches){if(now>=batch.end)continue;const batchTime=clamp((now-batch.start)/(batch.span||batch.end-batch.start))
   if(!game.free&&batchTime>=.77&&!batch.impactPlayed&&batch.attacks){batch.impactPlayed=true;nativeMessage('pulse','hit')}
   q.save()
   for(const [i,e] of batch.events.entries()){
    if(e.type==='move'||e.canceled)continue
+   if(game.free&&layer==='back'&&e.type==='attack'||game.free&&layer==='front'&&!['attack','impact'].includes(e.type))continue
    q.globalAlpha=1
    const t=e.visualMs?clamp((now-batch.start)/e.visualMs):batchTime
-   if(t>=1)continue
+   if(t>=1&&!(game.free&&e.type==='attack'&&e.firedAt!==undefined&&!e.resolvedAt))continue
    if(e.type==='attack'){
     const style=Signature.style(e.styleId||0),release=e.releasePhase??(game.rush?style.release:.56)
     if(!game.free&&t>=(e.melee?.725:release)&&!batch.heard.has(i)){
@@ -1268,11 +1290,13 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
     if(game.free){
      if(e.resolvedAt||e.firedAt===undefined)continue
-     const f=clamp((now-e.firedAt)/e.flightMs),to=pos(e.lockedTo||e.to,s),v=e.lockedTo?null:visible.get(e.target),
-      end=e.lockedTo?{x:to.x*80+40,y:to.y*80+40}:v?{x:v.x,y:v.y-8}:{x:to.x*80+40,y:to.y*80+32},a=e.fromScreen
-     if(e.lockedTo){q.save();q.strokeStyle=style.color;q.globalAlpha=.6;q.lineWidth=2;q.setLineDash([6,5]);q.beginPath();q.ellipse(end.x,end.y,e.arc*80,e.arc*40,0,0,Math.PI*2);q.stroke();q.restore()}
-     if(e.melee){const v=visible.get(e.uid);BattleFX.melee(q,v||a,end,f,style)}
-     else BattleFX.projectile(q,a,end,f,style,e.uid,e.splash)
+     const f=clamp((now-e.firedAt)/e.flightMs),to=pos(e.lockedTo||e.to,s),v=e.lockedTo?null:visible.get(e.target),a=e.fromScreen
+     const wanted=e.lockedTo?{x:to.x*80+40,y:to.y*80+40}:v?{x:v.x,y:v.y-8}:e.fxEnd||{x:to.x*80+40,y:to.y*80+32}
+     const delta=Math.min(.1,Math.max(0,(now-(e.fxStamp??now))/1000)),end=!e.fxEnd||e.lockedTo?wanted:{x:BattleMotion.easedOffset(e.fxEnd.x,wanted.x,delta,24),y:BattleMotion.easedOffset(e.fxEnd.y,wanted.y,delta,24)}
+     e.fxEnd=end;e.fxStamp=now
+     if(e.lockedTo){q.save();q.strokeStyle=style.color;q.globalAlpha=.49;q.lineWidth=1.6;q.setLineDash([6,5]);q.beginPath();q.ellipse(end.x,end.y,e.arc*80,e.arc*40,0,0,Math.PI*2);q.stroke();q.restore()}
+     if(e.melee){const v=visible.get(e.uid);BattleFX.melee(q,v||a,end,f,style,quality)}
+     else{BattleFX.projectile(q,a,end,f,style,e.uid,e.splash,quality);if(now-e.firedAt<135)BattleFX.flash(q,a,end,(now-e.firedAt)/135,style,quality)}
      continue
     }
     if(t<release)continue
@@ -1350,7 +1374,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     q.fillStyle='#ddffde';q.font='900 17px system-ui';q.textAlign='center';q.fillText('+1',x,y-24-t*23);q.restore()
    }else if(e.type==='impact'){
     const p=clamp(t/.75),at=pos(e,s),x=at.x*80+40,y=at.y*80+40,style=Signature.style(e.styleId),radius=e.splash?68:e.charge?52:34
-    if(game.free){BattleFX.burst(q,x,y,p,style,e.uid,e.splash||e.charge);continue}
+    if(game.free){if(layer==='front'){const contact=e.contactScreen||{x,y:y-8};BattleFX.contact(q,contact.x,contact.y,clamp((now-batch.start)/235),style,e.uid,e.splash||e.charge,quality)}else BattleFX.burst(q,x,y,p,style,e.uid,e.splash||e.charge,quality);continue}
     q.save();q.globalAlpha=1-p
     glow(q,x,y,radius*(.5+p*.65),style.color+'ce')
     q.strokeStyle=style.color;q.lineWidth=4*(1-p)+.5

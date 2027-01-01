@@ -294,7 +294,7 @@ try{
  writeFileSync('tactics-hero-showcase-'+process.argv[2]+'.png',Buffer.from(showcase,'base64'))
  const motionQA=await page.evaluate(()=>{
   const cv=document.createElement('canvas');cv.width=256;cv.height=180;const q=cv.getContext('2d')
-  const poses=new Set(),projectiles=new Set()
+  const poses=new Set(),projectiles=new Set(),contacts=new Set(),slashes=new Set(),bodyFrames=new Set()
   for(const [w] of Object.entries(BattleMotion.profiles)){
    const a=BattleMotion.pose(w,.45,.5),b=BattleMotion.pose(w,.77,.5),c=BattleMotion.pose(w,1,.5)
    if(!Object.values(a).filter(x=>typeof x==='number').every(Number.isFinite)||Math.abs(c.force)>1e-8||Math.abs(c.forward)>1e-8)throw Error('Invalid pose '+w)
@@ -304,6 +304,21 @@ try{
    q.clearRect(0,0,256,180);BattleFX.projectile(q,{x:40,y:100},{x:220,y:95},.67,{weapon:w,lift:20,color:'#ffe6ad'},7)
    if(!q.getImageData(0,0,256,180).data.some((v,i)=>i%4===3&&v>170))throw Error('Blank '+w)
    projectiles.add(cv.toDataURL())
+   q.clearRect(0,0,256,180);BattleFX.flash(q,{x:90,y:95},{x:180,y:80},.25,{weapon:w,color:'#ffe6ad'},2)
+   BattleFX.contact(q,180,80,.23,{weapon:w,color:'#ffe6ad'},7,true,2)
+   if(!q.getImageData(0,0,256,180).data.some((v,i)=>i%4===3&&v>170))throw Error('Missing contact '+w)
+   contacts.add(cv.toDataURL())
+  }
+  for(const w of ['cleave','stab','hammer']){
+   q.clearRect(0,0,256,180);BattleFX.melee(q,{x:85,y:95},{x:170,y:102},.53,{weapon:w,color:'#ffc780'},2)
+   slashes.add(cv.toDataURL())
+  }
+  const actor={alive:true,walk:1,stride:0,yaw:.55,tijd:0,quality:2}
+  for(let i=0;i<8;i++){
+   actor.tijd=i*.11;actor.stride=i*.7;actor.choreo=BattleMotion.pose('cleave',i/8,.43);actor.strike=actor.choreo.force
+   q.clearRect(0,0,256,180);q.save();q.translate(128,115);PaintedArmy.draw(q,1,112,0,actor);q.restore()
+   const pixels=q.getImageData(0,0,256,180).data;if(!pixels.some((v,k)=>k%4===3&&v>170))throw Error('Animated body disappeared')
+   bodyFrames.add(cv.toDataURL())
   }
   const powers=new Set()
   for(const id of [1,5,7,65,66,67]){
@@ -311,10 +326,10 @@ try{
    if(!q.getImageData(0,0,256,180).data.some((v,i)=>i%4===3&&v>170))throw Error('Blank hero effect '+id)
    powers.add(cv.toDataURL())
   }
-  return {poses:poses.size,projectiles:projectiles.size,powers:powers.size}
+  return {poses:poses.size,projectiles:projectiles.size,powers:powers.size,contacts:contacts.size,slashes:slashes.size,bodyFrames:bodyFrames.size}
  })
- assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7);assert.equal(motionQA.powers,6)
- console.log('Distinct motion and projectile families',motionQA)
+ assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7);assert.equal(motionQA.powers,6);assert(motionQA.contacts>0&&motionQA.slashes===3&&motionQA.bodyFrames===8)
+ console.log('Distinct body movement, projectile, slash and contact families',motionQA)
 
  // Run the deployed hero match to completion, then replay its inputs.
  const fastForward=()=>page.evaluate(()=>{
@@ -389,6 +404,28 @@ try{
  assert(crowd.every(id=>visibleCrowd.hud.includes(id)),'Every fighter has a persistent HUD marker')
  await page.screenshot({path:'tactics-two-armies-'+process.argv[2]+'.png'})
  assert.deepEqual(failures,[])
+ // Actual River Rush event flow: drawing a projectile must follow an
+ // engine release, and foreground contact sparks must follow a real impact.
+ await page.emulateMedia({reducedMotion:'no-preference'});await page.goto(url)
+ await page.getByRole('button',{name:'River rush',exact:true}).click()
+ await page.evaluate(()=>{
+  window.fxQA={released:new Set(),impacted:new Set(),projectiles:0,contacts:0,wrong:0,origins:new Map()}
+  const pulse=Tactics.pulse
+  Tactics.pulse=g=>{const r=pulse(g);for(const e of g.events){if(e.type==='release'){fxQA.released.add(e.uid);fxQA.origins.delete(e.uid)}if(e.type==='impact')fxQA.impacted.add(e.uid)}return r}
+  const projectile=BattleFX.projectile
+  BattleFX.projectile=(q,a,b,f,style,seed,...rest)=>{
+   if(fxQA.released.has(seed)){fxQA.projectiles++;const prior=fxQA.origins.get(seed);if(prior&&f>=prior.f&&f<1&&Math.hypot(a.x-prior.x,a.y-prior.y)>.01)fxQA.wrong++;fxQA.origins.set(seed,{x:a.x,y:a.y,f})}
+   return projectile(q,a,b,f,style,seed,...rest)
+  }
+  const contact=BattleFX.contact
+  BattleFX.contact=(q,x,y,t,style,seed,...rest)=>{if(!fxQA.impacted.has(seed))fxQA.wrong++;else if(t<1)fxQA.contacts++;return contact(q,x,y,t,style,seed,...rest)}
+ })
+ await page.getByRole('button',{name:'Begin battle',exact:true}).click()
+ await page.waitForFunction(()=>window.fxQA?.projectiles>1&&window.fxQA?.contacts>0,null,{timeout:22000})
+ const fxQA=await page.evaluate(()=>({projectiles:fxQA.projectiles,contacts:fxQA.contacts,wrong:fxQA.wrong}))
+ assert.equal(fxQA.wrong,0,JSON.stringify(fxQA))
+ await page.screenshot({path:'tactics-contact-'+process.argv[2]+'.png'})
+ console.log('Live strike release/contact alignment',fxQA)
  // Integrated game must boot and expose the same new route.
  // Mirror duel uses the real opening hand and the same deterministic opponent.
  await page.goto(url)

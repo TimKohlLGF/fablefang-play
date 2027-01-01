@@ -4,41 +4,52 @@ const BattleFX=(()=>{
  const clamp=x=>Math.min(1,Math.max(0,x))
  const palettes=[['#ffb861','#493521'],['#bdefff','#41647c'],['#ff9049','#4f282a'],['#a3ffb8','#173c34'],['#ffe2a1','#56462a'],['#f5b5ff','#442965']]
  function ellipse(q,x,y,rx,ry,col){q.fillStyle=col;q.beginPath();q.ellipse(x,y,rx,ry,0,0,Math.PI*2);q.fill()}
- function glow(q,x,y,r,color){const g=q.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');q.fillStyle=g;q.fillRect(x-r,y-r,r*2,r*2)}
+ const glowCache=new Map()
+ function glow(q,x,y,r,color){
+  // Reuse a tiny prefiltered bloom texture: cheaper than rebuilding a
+  // radial gradient for every spark in a crowded melee.
+  if(typeof document!=='undefined'){
+   let image=glowCache.get(color)
+   if(!image){image=document.createElement('canvas');image.width=image.height=80;const c=image.getContext('2d'),g=c.createRadialGradient(40,40,0,40,40,40);g.addColorStop(0,color);g.addColorStop(.24,color);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(0,0,80,80);if(glowCache.size>=64)glowCache.delete(glowCache.keys().next().value);glowCache.set(color,image)}
+   q.drawImage(image,x-r,y-r,2*r,2*r);return
+  }
+  const g=q.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,'transparent');q.fillStyle=g;q.fillRect(x-r,y-r,r*2,r*2)
+ }
  function point(a,b,f,h){return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-4*h*f*(1-f)}}
- function projectile(q,a,b,f,style,seed=1,large=false){
+ function projectile(q,a,b,f,style,seed=1,large=false,quality=2){
   f=clamp(f);const w=style.weapon,h=style.lift||0,c=style.color,rad=large?1.32:1
   const p=point(a,b,f,h),angle=Math.atan2(b.y-a.y-4*h*(1-2*f),b.x-a.x)
-  q.save()
+  q.save();const baseAlpha=q.globalAlpha
   // Trails are tapered, using a fine white core and a colored outer glow.
   if(w!=='bolt'&&w!=='stone'){
-   const trailLength=w==='arrow'||w==='spear'?.14:.24
-   for(let j=0;j<12;j++){
-    const u=f-trailLength*j/12,v=f-trailLength*(j+1)/12;if(v<0)break
-    const a0=point(a,b,u,h),b0=point(a,b,v,h),alpha=(1-j/12)**1.5
-    q.globalAlpha=alpha*.5;q.strokeStyle=c;q.lineWidth=(w==='arrow'||w==='spear'?4:11)*alpha*rad+.5;q.lineCap='round'
+   const trailLength=w==='arrow'||w==='spear'?.19:.28,n=quality===0?5:quality===1?8:12
+   for(let j=0;j<n;j++){
+    const u=f-trailLength*j/n,v=Math.max(0,f-trailLength*(j+1)/n);if(u<=0)break
+    const a0=point(a,b,u,h),b0=point(a,b,v,h),alpha=(1-j/n)**1.45
+    q.globalAlpha=baseAlpha*alpha*.30;q.strokeStyle=c;q.lineWidth=(w==='arrow'||w==='spear'?6:14)*alpha*rad+.8;q.lineCap='round'
     q.beginPath();q.moveTo(a0.x,a0.y);q.lineTo(b0.x,b0.y);q.stroke()
-    q.globalAlpha=alpha*.8;q.strokeStyle='#fff9dc';q.lineWidth=1.5*alpha;q.stroke()
+    q.globalAlpha=baseAlpha*alpha*.83;q.strokeStyle=c;q.lineWidth=(w==='arrow'||w==='spear'?2.8:5.5)*alpha*rad+.3;q.stroke()
+    q.globalAlpha=baseAlpha*alpha*.8;q.strokeStyle='#fff9dc';q.lineWidth=1.25*alpha;q.stroke()
    }
-   q.globalAlpha=1
+   q.globalAlpha=baseAlpha
   }
   if(w==='bolt'){
    q.lineCap='round';q.lineJoin='round';q.beginPath();q.moveTo(a.x,a.y)
-   const n=10
-   for(let j=1;j<=n;j++){const v=f*j/n,k=Math.sin(seed*5+j*17+f*10)*(j===n?0:8),z=point(a,b,v,0);q.lineTo(z.x+k,z.y-k*.6)}
-   q.shadowBlur=12;q.shadowColor=c;q.strokeStyle=c;q.lineWidth=7;q.stroke();q.lineWidth=2;q.strokeStyle='#fff9dc';q.stroke()
+   const n=quality===0?6:10
+   for(let j=1;j<=n;j++){const v=f*j/n,k=Math.sin(seed*5+j*17+f*7)*(j===n?0:7)*Math.sin(j*Math.PI/n),z=point(a,b,v,0);q.lineTo(z.x+k,z.y-k*.6)}
+   q.shadowBlur=quality===2?8:0;q.shadowColor=c;q.strokeStyle=c;q.lineWidth=7;q.stroke();q.lineWidth=2;q.strokeStyle='#fff9dc';q.stroke()
    glow(q,p.x,p.y,25,c);q.restore();return
   }
   // Trajectory particles and a separate, very soft ground shadow.
   ellipse(q,p.x,p.y+22+4*h*f*(1-f),w==='stone'?12:6,3,'#10172260')
   if(['fire','orb','shard','stone'].includes(w)){
-   for(let j=8;j>=1;j--){const u=Math.max(0,f-j*.025),z=point(a,b,u,h);q.globalAlpha=(1-j/9)*.78
+   for(let j=quality===0?4:quality===1?6:8;j>=1;j--){const u=Math.max(0,f-j*.025),z=point(a,b,u,h);q.globalAlpha=baseAlpha*(1-j/9)*.78
     if(w==='fire'){const r=(11-j)*1.25*rad;glow(q,z.x,z.y,r*2,c+'b0');ellipse(q,z.x,z.y,r,r*.75,j%2?'#ff8b38':c)}
     else if(w==='stone'){ellipse(q,z.x,z.y,2+j*.25,1+j*.20,'#b3a38b')}
     else{ellipse(q,z.x+Math.sin(j*seed)*3,z.y+Math.cos(j*2.7)*3,5-j*.42,5-j*.42,j%2?c:'#fff8df')}
    }
   }
-  q.globalAlpha=1;q.translate(p.x,p.y);q.rotate(angle);q.scale(rad,rad)
+  q.globalAlpha=baseAlpha;q.translate(p.x,p.y);q.rotate(angle);q.scale(rad,rad)
   if(w==='arrow'||w==='spear'){
    const l=w==='spear'?31:21
    q.fillStyle='#755134';q.fillRect(-l,-1.7,l+13,3.4)
@@ -59,19 +70,50 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- function melee(q,a,b,f,style){
+ // Flash is localized at the weapon tip, never an arena-wide overlay.
+ function flash(q,a,b,t,style,quality=2){
+  const f=clamp(t);if(f>=1)return
+  const angle=Math.atan2(b.y-a.y,b.x-a.x),c=style.color,l=(1-f)*15
+  q.save();q.translate(a.x,a.y);q.rotate(angle);q.globalAlpha*=Math.sin(Math.PI*(.16+.84*f))*(1-f)
+  glow(q,0,0,18+f*7,c+'c8')
+  q.fillStyle='#fff9dd';q.beginPath();q.moveTo(2,-3);q.lineTo(9+l,0);q.lineTo(2,3);q.lineTo(-4,0);q.closePath();q.fill()
+  if(quality>0){q.strokeStyle=c;q.lineWidth=1.6;for(const sign of [-1,1]){q.beginPath();q.moveTo(0,sign*2);q.lineTo(4+l*.65,sign*(6+f*6));q.stroke()}}
+  q.restore()
+ }
+ function melee(q,a,b,f,style,quality=2){
   f=clamp(f);const range=Math.hypot(b.x-a.x,b.y-a.y),angle=Math.atan2(b.y-a.y,b.x-a.x),c=style.color,w=style.weapon
-  q.save();q.translate(a.x,a.y);q.rotate(angle);q.globalAlpha=Math.sin(f*Math.PI);q.lineCap='round'
+  q.save();q.translate(a.x,a.y);q.rotate(angle);q.globalAlpha*=Math.sin(f*Math.PI);q.lineCap='round'
   if(w==='hammer'||w==='slam'){
-   glow(q,range,0,38,c+'a0');q.strokeStyle=c;q.lineWidth=3.5*(1-f)+1
+   glow(q,range,0,34,c+'a0');q.strokeStyle=c;q.lineWidth=3.5*(1-f)+1
    q.beginPath();q.ellipse(range,2,7+34*f,4+20*f,0,0,Math.PI*2);q.stroke()
-   for(let j=0;j<5;j++){const v=j*2.4,r=7+30*f;ellipse(q,range+Math.cos(v)*r,Math.sin(v)*r*.65,3,2,'#d7c8ab')}
+   q.strokeStyle='#fff4c9';q.lineWidth=1.4;q.beginPath();q.ellipse(range,1,6+27*f,3+15*f,0,0,Math.PI*2);q.stroke()
+   for(let j=0;j<(quality===0?3:6);j++){const v=j*2.4,r=7+30*f;ellipse(q,range+Math.cos(v)*r,Math.sin(v)*r*.65-10*Math.sin(f*Math.PI),3,2,'#d7c8ab')}
   }else if(['ram','pounce','dive','stab','jab'].includes(w)){
-   for(let j=-1;j<=1;j++){q.strokeStyle=j?c:'#fff6dc';q.lineWidth=j?2:5;q.beginPath();q.moveTo(range*f-13,j*10);q.lineTo(range*f+20,j*4);q.stroke()}
+   const reach=range*f
+   q.fillStyle=c+'66';q.beginPath();q.moveTo(reach-26,-11);q.quadraticCurveTo(reach+14,-5,reach+23,0);q.quadraticCurveTo(reach+14,5,reach-26,11);q.closePath();q.fill()
+   for(let j=-1;j<=1;j++){q.strokeStyle=j?c:'#fff6dc';q.lineWidth=j?1.8:4;q.beginPath();q.moveTo(reach-18,j*10);q.lineTo(reach+19,j*4);q.stroke()}
   }else{
-   const r=Math.max(18,range-6),a0=-1.42+f*1.8
-   q.strokeStyle=c;q.lineWidth=10*(1-f)+1;q.beginPath();q.arc(0,0,r,a0-.58,a0+.58);q.stroke()
-   q.strokeStyle='#fff7d9';q.lineWidth=2.5;q.beginPath();q.arc(0,0,r+3,a0-.5,a0+.51);q.stroke()
+   const r=Math.max(18,range-6),a0=-1.52+f*2.15,tail=a0-.68,tip=a0+.48
+   // Layered tapered blade ribbon, a thin bright leading edge and sparks.
+   q.fillStyle=c+'78';q.beginPath();q.arc(0,0,r+8,tail,tip);q.arc(0,0,Math.max(4,r-7),tip,tail,true);q.closePath();q.fill()
+   q.strokeStyle=c;q.lineWidth=5*(1-f)+1.2;q.beginPath();q.arc(0,0,r+4,tail,tip);q.stroke()
+   q.strokeStyle='#fff7d9';q.lineWidth=1.9;q.beginPath();q.arc(0,0,r+7,a0-.36,tip);q.stroke()
+   if(quality>0)for(let j=0;j<3;j++){const a1=tail+j*.43,rr=r+8+f*8;ellipse(q,Math.cos(a1)*rr,Math.sin(a1)*rr,1.8,1.3,'#fff5ce')}
+  }
+  q.restore()
+ }
+ // The main burst remains behind the army. These brief contact sparks sit
+ // above it but under the health indicators so the hit reads immediately.
+ function contact(q,x,y,t,style,seed,large=false,quality=2){
+  const f=clamp(t);if(f>=1)return
+  const c=style.color,r=large?31:20
+  q.save();q.globalAlpha*=1-f
+  if(f<.36){const k=1-f/.36;glow(q,x,y,10+12*k,c+'a8');glow(q,x,y,7+5*k,'#fff4d0d9')}
+  const count=quality===0?3:quality===1?5:7
+  for(let j=0;j<count;j++){
+   const a=j*2.399+seed,dist=5+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.8-9*f
+   q.strokeStyle=j%3===0?'#fff5d5':c;q.lineWidth=1.8*(1-f)+.5
+   q.beginPath();q.moveTo(xx,yy);q.lineTo(xx-Math.cos(a)*(5+5*(1-f)),yy-Math.sin(a)*(5+5*(1-f)));q.stroke()
   }
   q.restore()
  }
@@ -87,7 +129,7 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- function burst(q,x,y,t,style,seed,large=false){
+ function burst(q,x,y,t,style,seed,large=false,quality=2){
   const c=style.color,w=style.weapon,r=large?66:34,heavy=['slam','hammer','stone','ram'].includes(w),flame=w==='fire',f=clamp(t)
   q.save();q.globalAlpha=1-f
   // A fast additive contact flash, followed by a low ground ring and arcs.
@@ -98,14 +140,14 @@ const BattleFX=(()=>{
   q.beginPath();q.ellipse(x,y+9,6+f*r*.84,3+f*r*.42,0,0,Math.PI*2);q.stroke();q.restore()
   if(heavy){
    q.strokeStyle='#cfb58f';q.lineWidth=4*(1-f)+.5;q.beginPath();q.ellipse(x,y+12,9+f*r,5+f*r*.55,0,0,Math.PI*2);q.stroke()
-   for(let j=0;j<(large?14:8);j++){const a=j*2.399+seed,dist=8+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-44*f*(1-f)
+   for(let j=0;j<(quality===0?5:quality===1?8:large?14:8);j++){const a=j*2.399+seed,dist=8+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-44*f*(1-f)
     ellipse(q,xx,y+Math.sin(a)*dist*.65,5,2,'#3032236a')
     q.save();q.translate(xx,yy);q.rotate(j+f*7)
     const dust=q.createLinearGradient(-3,-4,4,4);dust.addColorStop(0,'#e1c69b');dust.addColorStop(.52,'#a89170');dust.addColorStop(1,'#55483b')
     q.fillStyle=dust;q.beginPath();q.moveTo(-4,-2);q.lineTo(1,-4);q.lineTo(4,-1);q.lineTo(2,3);q.lineTo(-4,2);q.closePath();q.fill();q.restore()}
   }else{
    glow(q,x,y,r*(.5+f*.7),c+'de')
-   for(let j=0;j<(large?14:9);j++){const a=j*2.399+seed,dist=7+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-f*(flame?30:10)
+   for(let j=0;j<(quality===0?5:quality===1?8:large?14:9);j++){const a=j*2.399+seed,dist=7+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-f*(flame?30:10)
     if(flame)glow(q,xx,yy,7+8*f,'#ff852b98')
     q.fillStyle=j%3===0?'#fff5cf':c;q.beginPath();q.moveTo(xx,yy);q.lineTo(xx-Math.cos(a)*(9-5*f),yy-Math.sin(a)*(9-5*f));q.lineTo(xx+2,yy-3);q.closePath();q.fill()
    }
@@ -158,6 +200,6 @@ const BattleFX=(()=>{
   }
   q.restore()
  }
- return {projectile,melee,ground,burst,ruin,point,hero}
+ return {projectile,melee,ground,burst,ruin,point,hero,flash,contact}
 })()
 
