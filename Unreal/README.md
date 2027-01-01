@@ -1,4 +1,4 @@
-# River Rush voor Unreal Engine 5.5
+# River Rush voor Unreal Engine 5.8
 
 Deze aparte ontwikkeltak bevat een eerste native Unreal-client voor de offline River Rush-tour. De bestaande webgame in ../tactics blijft de bron voor regels, illustraties en modellen. Open het project vanuit een volledige checkout van deze tak. Alleen de map Unreal downloaden is onvoldoende.
 
@@ -12,10 +12,10 @@ Dit is een prototype. De borden gebruiken eenvoudige geometrie en zes kleurpalet
 
 ## Lokaal bouwen
 
-Installeer Unreal Engine 5.5 met C++-toolchain en de modules voor het gewenste platform, Node.js 20+, Python 3, Git en Pillow. Voer vanuit de map Unreal uit:
+Installeer Unreal Engine 5.8 met C++-toolchain en de modules voor het gewenste platform, Node.js 20+, Python 3, Git en Pillow. Voer vanuit de map Unreal uit:
 
     python3 -m pip install Pillow
-    python3 Tools/build.py --engine "/pad/naar/UE_5.5"
+    python3 Tools/build.py --engine "/pad/naar/UE_5.8"
 
 Het pad bevat de submap Engine. Het script haalt de vastgelegde QuickJS-bronnen op, maakt de modellen en PNG-atlassen, voert de controles uit, bouwt het editordoel en genereert M_Rush in de editor. Met RUSH_QJS kun je een eigen lokale kopie van dezelfde QuickJS-commit gebruiken. De gegenereerde mappen zijn uitgesloten van Git. Open na een geslaagde build RiverRush.uproject, gebruik Play in een staand venster, kies een level en een deck, tik op Speel en tik een kaart en daarna het bord aan.
 
@@ -23,8 +23,8 @@ Het pad bevat de submap Engine. Het script haalt de vastgelegde QuickJS-bronnen 
 
 Stel in de editor de eigen app-identificatie en platforminstellingen in. Configureer voor Android de bij de engine passende SDK/NDK en voor iOS op macOS Xcode, ondertekening en provisioning. Gebruik vervolgens één van deze opdrachten:
 
-    python3 Tools/build.py --engine "/pad/naar/UE_5.5" --package Android
-    python3 Tools/build.py --engine "/pad/naar/UE_5.5" --package IOS
+    python3 Tools/build.py --engine "/pad/naar/UE_5.8" --package Android
+    python3 Tools/build.py --engine "/pad/naar/UE_5.8" --package IOS
 
 Het script schrijft bij succes naar Saved/Packages. Deze procedure publiceert niets. Controleer in de verpakte versie of Content/Rush en de licentietekst aanwezig zijn. Test op ten minste een Android-telefoon en een iPhone het opstarten zonder internet, alle vier kaartvakken, heldenkrachten, projectielen, pauzeren na appwissel, verlenging, overwinning en herstart met opgeslagen voortgang. Meet frame- en geheugenkosten in een druk gevecht.
 
@@ -42,3 +42,32 @@ De laatste opdracht gebruikt een POSIX-shell, C-compiler en C++17-compiler. De C
 De instellingen vragen 4× MSAA en maximaal 60 beelden per seconde. Dit is een doelstelling. Test op een echte telefoon met een druk bord, herhaalde levelwissels en een onderbreking door een andere app. Controleer in het bijzonder de randen van de figuren, hun kleuren tijdens het lopen, de schaduw van de troepen en het effect van het volledig matte materiaal op goud en staal. De webversie blijft ongewijzigd.
 
 De geometrie van troepen wordt tussen gevechten hergebruikt. Na het opruimen blijft maximaal 24 MiB aan modelarrays van recent gebruikte troepen in de cache. De limiet geldt niet voor de hele app of een actief gevecht. Gebouwen worden opnieuw geladen met de kleuren van de gekozen regio. De test Tools/cache.cpp controleert de budgetberekening met synthetische gegevens.
+
+## Opslagpunt 9 en 10 – voorbereiden van de winkels
+
+Begin met [de controlelijst](Store/CONTROLE-NL.md). Nieuw in deze tak zijn UE 5.8 als bouwdoel, een mobiel privacymenu, wissen van lokale gegevens, een distributiestand en controles voor de uiteindelijke pakketten. De editor en mobiele builds zijn nog niet uitgevoerd. Dit is geen directe installatie op je telefoon.
+
+**Snelstart** vanuit de map Unreal met Python 3.10+ en de hierboven genoemde gereedschappen:
+
+    python3 Tools/start.py
+
+De assistent vraagt om de Unreal-map en het gewenste doel, bouwt lokaal en verstuurt niets. Gebruik op Windows eventueel py in plaats van python3. In de ZIP staan de spelbestanden, QuickJS-bronnen en winkelbeelden al klaar. Voor een kale Git-checkout zonder afbeeldingen is sh Tools/artwork.sh nodig met ImageMagick 6 (convert), WebP en DejaVu Serif Bold, bijvoorbeeld in een Linux-shell. Gebruik op Windows bij voorkeur de ZIP. Controleer of Xcode de assetcatalogus onder Build/IOS/Resources daadwerkelijk gebruikt. De grafische voorbeelden mogen vervangen worden door beter bronmateriaal met dezelfde afmetingen.
+
+**Projectcontrole** met voorbereide bestanden:
+
+    python3 Tools/check_store.py
+    python3 Tools/test_store.py
+
+**Vrijgave** na het invullen van Store/publisher.json, publicatie van de gecontroleerde pagina’s en lokale inrichting van de ondertekening:
+
+    python3 Tools/publisher.py
+    python3 Tools/check_store.py --release
+    python3 Tools/build.py --engine "/pad/naar/UE_5.8" --package Android --store
+    python3 Tools/build.py --engine "/pad/naar/UE_5.8" --package IOS --store
+
+De build leest de platformgegevens van de lokale installatie. Stel voor Android ANDROID_HOME en BUNDLETOOL_JAR in op absolute paden. Op macOS verifieert het script xcrun en xcodebuild. De store-stand bouwt Shipping met distributie en verwacht een AAB of IPA. Als Xcode alleen een archief aanmaakt, exporteer via Organizer. Bestaande pakketten controleer je als volgt:
+
+    python3 Tools/check_store.py --package "/pad/game.aab" --bundletool "/pad/bundletool.jar"
+    python3 Tools/check_store.py --package "/pad/game.ipa"
+
+De controles zijn conservatief. Ze kunnen een pakket tegenhouden dat aanvullende handmatige beoordeling nodig heeft. Een geslaagde structurele controle is geen geldigverklaring van de handtekening, API-redenen, alle apparaatsplits of de winkelvoorwaarden. Test de werkelijke uitgave en vul de winkelverklaringen in voordat je een pakket aanmeldt.

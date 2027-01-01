@@ -370,7 +370,7 @@ struct FRushSession {
   };
   auto Progress=H->Progress;
   if(Fault){Label(TEXT("Controleer spelbestanden en materiaal"),W/2,Y/2,1.1,Gold);return;}
-  const bool Back=PC->WasInputKeyJustPressed(EKeys::Escape)||PC->WasInputKeyJustPressed(EKeys::Android_Back);
+  const bool Back=PC->WasInputKeyJustPressed(EKeys::Escape)||PC->WasInputKeyJustPressed(FKey(TEXT("Android_Back")));
   if(Back&&(ConfirmErase||About||Editing||!Menu)){
    if(ConfirmErase)ConfirmErase=false;
    else if(About)About=false;

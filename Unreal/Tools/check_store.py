@@ -13,6 +13,9 @@ def settings():
 def source(release=False):
     c=settings()
     need(json.loads(Path('RiverRush.uproject').read_text())['EngineAssociation']=='5.8','UE 5.8')
+    need(Path('Build/IOS/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json').is_file(),'iOS icon set')
+    for density in ['ldpi','mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi']:
+        need(Path('Build/Android/res/drawable-'+density+'/icon.png').is_file(),'Android icon '+density)
     need(c['BundleIdentifier']==c['PackageName'],'IDs differ')
     need(int(c['TargetSDKVersion'])>=36 and c['SDKAPILevel']=='android-36','Android SDK 36')
     need(c['VersionDisplayName']==c['ProjectVersion']==c['VersionInfo'],'Versions differ')
@@ -31,6 +34,7 @@ def source(release=False):
     rules=Path('Content/Rush/rules.txt').read_text(encoding='utf8')
     need(not re.search(r'\b(fetch|WebSocket|XMLHttpRequest)\b|https?://',rules),'review network access in rules')
     if release:
+        need(Path('Store/publisher.json').is_file(),'Create Store/publisher.json from Store/publisher.example.json and run Tools/publisher.py')
         d=metadata(json.loads(Path('Store/publisher.json').read_text(encoding='utf8')))
         for k,v in config(d).items():need(c[k]==v,'run Tools/publisher.py for '+k)
         for f in ['privacy','support']:need(Path('Store/public/'+f+'.html').is_file(),'Missing page '+f)
@@ -79,9 +83,12 @@ def ios(path,c):
         need(len(infos)==1,'Main app Info.plist')
         prefix=infos[0][:-len('Info.plist')]
         p=plistlib.loads(z.read(infos[0]))
+        need(p.get('CFBundleSupportedPlatforms')==['iPhoneOS'],'Expected device build')
+        need('CFBundleIcons' in p or 'CFBundleIconName' in p,'iOS app icon')
         need(p['CFBundleIdentifier']==c['BundleIdentifier'],'iOS ID')
         need(p['CFBundleShortVersionString']==c['VersionInfo'],'iOS version')
         need(int(p.get('DTXcode','0'))>=2600 and re.match(r'iphoneos(2[6-9]|[3-9]\d)',p.get('DTSDKName','')),'Xcode and SDK 26 or higher')
+        need(not any(k in p for k in ('NSMicrophoneUsageDescription','NSCameraUsageDescription','NSUserTrackingUsageDescription','NSLocationWhenInUseUsageDescription')),'Review unexpected sensitive usage descriptions')
         need(int(p['MinimumOSVersion'].split('.')[0])>=17,'Deployment target')
         for f in ['_CodeSignature/CodeResources','PrivacyInfo.xcprivacy','Assets.car',p['CFBundleExecutable']]:need(prefix+f in files,'Missing '+f)
         for f in files:

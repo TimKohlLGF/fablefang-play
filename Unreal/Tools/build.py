@@ -33,7 +33,10 @@ if a.store:
         sdk=os.getenv('ANDROID_HOME') or os.getenv('ANDROID_SDK_ROOT')
         if not sdk or not (Path(sdk)/'platforms/android-36/android.jar').is_file():p.error('Set ANDROID_HOME to SDK with Android 36')
 def run(*args):subprocess.run(list(map(str,args)),check=True)
-if a.store:run(sys.executable,'Tools/publisher.py')
+if a.store:
+    if a.package=='Android' and not Path(os.environ.get('BUNDLETOOL_JAR','')).is_file():p.error('Set BUNDLETOOL_JAR to an existing bundletool.jar')
+    if not Path('Store/publisher.json').is_file():p.error('Complete Store/publisher.json first, see Store/CONTROLE-NL.md')
+    run(sys.executable,'Tools/publisher.py')
 if not Path('Store/Play-512.png').exists():run('sh','Tools/artwork.sh')
 run(sys.executable,'Tools/prepare.py')
 run(sys.executable,'Tools/check_store.py',*(['--release'] if a.store else []))

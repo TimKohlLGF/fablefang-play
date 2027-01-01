@@ -21,7 +21,7 @@ class Tests(unittest.TestCase):
         pub.root=root;os.chdir(root);self.temp.cleanup()
     def test_release(self):
         Path('Store/publisher.json').unlink(missing_ok=True)
-        with self.assertRaises(FileNotFoundError):source(True)
+        with self.assertRaises(ValueError):source(True)
         pub.metadata(self.d);Path('Store/publisher.json').write_text(json.dumps(self.d))
         pub.apply(self.d);pub.pages(self.d);source(True)
         self.assertIn('Test &amp; QA',Path('Store/public/privacy.html').read_text(encoding='utf8'))
@@ -40,7 +40,7 @@ class Tests(unittest.TestCase):
                 base='Payload/Mock.app/'
                 z.writestr(base+'Info.plist',plistlib.dumps(dict(CFBundleIdentifier=cfg['BundleIdentifier'],
                    CFBundleShortVersionString=cfg['VersionInfo'],DTXcode=v*100,DTSDKName='iphoneos'+str(v)+'.0',
-                   MinimumOSVersion='17.0',CFBundleExecutable='Mock',CFBundleVersion='2')))
+                   CFBundleSupportedPlatforms=['iPhoneOS'],CFBundleIconName='AppIcon',MinimumOSVersion='17.0',CFBundleExecutable='Mock',CFBundleVersion='2')))
                 for f in ['_CodeSignature/CodeResources','Assets.car','Mock']:z.writestr(base+f,b'test')
                 z.write('Build/IOS/Resources/PrivacyInfo.xcprivacy',base+'PrivacyInfo.xcprivacy')
             if v==26:ios('mock.ipa',cfg)
