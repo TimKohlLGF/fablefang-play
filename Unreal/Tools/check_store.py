@@ -10,7 +10,7 @@ def settings():
     c=configparser.ConfigParser(strict=False,interpolation=None);c.optionxform=str
     c.read(['Config/DefaultEngine.ini','Config/DefaultGame.ini'],encoding='utf-8')
     return {k:v for s in c.sections() for k,v in c[s].items()}
-def source(release=False):
+def source(release=False,platform=None):
     c=settings()
     need(json.loads(Path('RiverRush.uproject').read_text())['EngineAssociation']=='5.8','UE 5.8')
     need(Path('Build/IOS/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json').is_file(),'iOS icon set')
@@ -36,6 +36,9 @@ def source(release=False):
     if release:
         need(Path('Store/publisher.json').is_file(),'Create Store/publisher.json from Store/publisher.example.json and run Tools/publisher.py')
         d=metadata(json.loads(Path('Store/publisher.json').read_text(encoding='utf8')))
+        for target in ([platform] if platform else ['Android','IOS']):
+            need(d.get(target.lower()+'_registered') is True,'Bevestig de app-ID voor '+target+' via optie 10.')
+        need(d.get("pages_live") is True,"Controleer en publiceer de pagina’s en bevestig de HTTPS-links via optie 10.")
         for k,v in config(d).items():need(c[k]==v,'run Tools/publisher.py for '+k)
         for f in ['privacy','support']:need(Path('Store/public/'+f+'.html').is_file(),'Missing page '+f)
     print('PASS project settings and packaged source checks. Store acceptance is not tested.')
@@ -100,10 +103,10 @@ def ios(path,c):
 if __name__=='__main__':
     os.chdir(root)
     parser=argparse.ArgumentParser()
-    parser.add_argument('--release',action='store_true');parser.add_argument('--package',type=Path);parser.add_argument('--bundletool')
+    parser.add_argument('--platform',choices=['Android','IOS']);parser.add_argument('--release',action='store_true');parser.add_argument('--package',type=Path);parser.add_argument('--bundletool')
     args=parser.parse_args()
     try:
-        c=source(args.release or args.package)
+        c=source(args.release or args.package,("Android" if args.package.suffix==".aab" else "IOS") if args.package else args.platform)
         if args.package:
             if args.package.suffix=='.aab':android(args.package,args.bundletool,c)
             elif args.package.suffix=='.ipa':ios(args.package,c)

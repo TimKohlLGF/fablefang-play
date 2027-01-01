@@ -405,8 +405,12 @@ struct FRushSession {
     FString Error;FPlatformProcess::LaunchURL(*Url,nullptr,&Error);
     Notice=Error.IsEmpty()?TEXT(""):TEXT("Pagina niet beschikbaar");
    };
-   if(PrivacyURL.StartsWith(TEXT("https://"))&&Btn(TEXT("Privacybeleid"),.5,.48,.72))External(PrivacyURL);
-   if(SupportURL.StartsWith(TEXT("https://"))&&Btn(TEXT("Hulp en contact"),.5,.58,.72))External(SupportURL);
+   if(PrivacyURL.StartsWith(TEXT("https://"))){
+    if(Btn(TEXT("Privacybeleid"),.5,.48,.72))External(PrivacyURL);
+   }else Label(TEXT("Privacy: privacy@timsapp.nl"),W/2,Y*.48,1.15,Gold);
+   if(SupportURL.StartsWith(TEXT("https://"))){
+    if(Btn(TEXT("Hulp en contact"),.5,.58,.72))External(SupportURL);
+   }else Label(TEXT("Spelhulp: help@timsapp.nl"),W/2,Y*.58,1.15,Gold);
    if(Btn(TEXT("Voortgang wissen"),.5,.69,.72))ConfirmErase=true;
    Label(Notice,W/2,Y*.78,1.15,Gold);
    if(Btn(TEXT("Terug"),.5,.88,.72,true))About=false;

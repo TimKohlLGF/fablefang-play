@@ -1,0 +1,13 @@
+{
+  "app_id": "nl.timsapp.riverrush",
+  "publisher": "Timsapp",
+  "contact_email": "support@timsapp.nl",
+  "privacy_email": "privacy@timsapp.nl",
+  "help_email": "help@timsapp.nl",
+  "privacy_url": "https://timsapp.nl/river-rush/privacy.html",
+  "support_url": "https://timsapp.nl/river-rush/support.html",
+  "build": 2,
+  "pages_live": false,
+  "android_registered": false,
+  "ios_registered": false
+}

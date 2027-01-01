@@ -4,5 +4,8 @@
   "contact_email": "",
   "privacy_url": "",
   "support_url": "",
-  "build": 2
+  "build": 2,
+  "android_registered": false,
+  "ios_registered": false,
+  "pages_live": false
 }

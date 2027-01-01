@@ -18,3 +18,8 @@ Je speelt tegen de computer. Je voortgang blijft op je apparaat. Er is geen acco
 
 Concept voor de reviewer
 No login or purchase is required. Select a level with the arrows and tap Speel. Tap a card and then your half of the battlefield. Pauze opens the pause menu. Bewerken opens the deck editor. Privacy en hulp contains the privacy policy, support link and local save deletion. All game rules are bundled with the app and execute locally using an embedded interpreter. No remote game code is loaded.
+
+Contactgegevens Timsapp
+Algemeen: support@timsapp.nl
+Spelhulp: help@timsapp.nl
+Privacy: privacy@timsapp.nl

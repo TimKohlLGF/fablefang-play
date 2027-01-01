@@ -40,7 +40,7 @@ if a.store:
     if not all(Path('Store/public/'+name+'.html').is_file() for name in ['privacy','support']):p.error('Prepare publisher pages with option 10 first')
 if not Path('Store/Play-512.png').exists():run('sh','Tools/artwork.sh')
 run(sys.executable,'Tools/prepare.py')
-run(sys.executable,'Tools/check_store.py',*(['--release'] if a.store else []))
+run(sys.executable,'Tools/check_store.py',*(['--release','--platform',a.package] if a.store else []))
 run('node','Tools/parity.mjs')
 run('node','Tools/models.mjs')
 run(ubt,'RiverRushEditor',host,'Development','-Project='+str(project),'-WaitMutex')

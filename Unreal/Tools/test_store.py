@@ -16,7 +16,7 @@ class Tests(unittest.TestCase):
             if f.suffix=='.txt':shutil.copy(f,self.p/'Content/Rush')
             else:(self.p/'Content/Rush'/f.name).touch()
         self.d=dict(app_id='org.testrunner.rush',publisher='Test & QA',contact_email='qa@example.org',
-          privacy_url='https://sub.example.org/privacy',support_url='https://sub.example.org/support',build=4)
+          privacy_url='https://sub.example.org/privacy',support_url='https://sub.example.org/support',build=4,android_registered=True,ios_registered=True,pages_live=True,help_email="help@example.org",privacy_email="privacy@example.org")
     def tearDown(self):
         pub.root=root;os.chdir(root);self.temp.cleanup()
     def test_release(self):
@@ -27,11 +27,21 @@ class Tests(unittest.TestCase):
         self.assertIn('Test &amp; QA',Path('Store/public/privacy.html').read_text(encoding='utf8'))
         for key,bad in [('app_id','com.example.demo'),('support_url','http://test.org'),('build',0),('publisher','')]:
             with self.assertRaises(ValueError):pub.metadata({**self.d,key:bad})
+    def test_independent(self):
+        for target,other in [('Android','IOS'),('IOS','Android')]:
+            d={**self.d,other.lower()+'_registered':False}
+            Path('Store/publisher.json').write_text(json.dumps(d))
+            pub.apply(d);pub.pages(d);source(True,target)
+            with self.assertRaises(ValueError):source(True,other)
+            d['pages_live']=False
+            Path('Store/publisher.json').write_text(json.dumps(d))
+            pub.apply(d)
+            with self.assertRaises(ValueError):source(True,target)
     def test_interactive(self):
         from unittest.mock import patch
         from setup_store import setup
         path=Path('Store/publisher.json');path.unlink(missing_ok=True)
-        args=[str(self.d[k]) for k in ['publisher','contact_email','app_id','privacy_url','support_url','build']]
+        args=[str(self.d[k]) for k in ['publisher','contact_email','privacy_email','help_email','app_id','privacy_url','support_url','build']]+['JA','JA','JA']
         with patch('builtins.input',side_effect=args+['NEE']):setup()
         self.assertFalse(path.exists())
         with patch('builtins.input',side_effect=args+['JA']):setup()
