@@ -8599,32 +8599,6 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
    const grid=el(block,'div',null,'choices')
    for(const [label,action,detail] of items)button(grid,label,action,'',detail)
   }
-  // ff-rush-home-start
-  {
-   const title=el(main,'div',null,'title')
-   el(title,'h1','Fablefang')
-   el(title,'small','RIVER RUSH')
-   el(main,'div',null,'space')
-   const squad=el(main,'div')
-   squad.style.cssText='display:flex;justify-content:center;gap:6px;max-width:100%'
-   for(const id of [1,2,6,9,18]){
-    const face=el(squad,'canvas');face.width=face.height=128
-    face.style.cssText='visibility:hidden;width:16%;height:auto;aspect-ratio:1;border:1px solid #efc786;border-radius:14px;box-shadow:0 3px 8px #08162688'
-    face.setAttribute('aria-hidden','true')
-    const paint=()=>window.ffRushFace?.(face,id)?.then(()=>{face.style.visibility='visible'})
-    if(window.ffRushFace)paint()
-    else window.addEventListener('DOMContentLoaded',paint,{once:true})
-   }
-   button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 48 levels')
-   const nav=el(main,'nav')
-   button(nav,'Helden',()=>window.ffOpenMode('deck'))
-   button(nav,'Instellingen',press('prefs'))
-   button(nav,'Hulp',()=>window.ffOpenMode('riverHelp'))
-   verify()
-   if(change)home.scrollTop=0
-   return
-  }
-  // ff-rush-home-end
   if(page==='start'){
    const bar=el(main,'header')
    const account=button(bar,'Level '+rank(),press('account'))
@@ -8655,12 +8629,37 @@ dialog[open]:not(#film){overflow-wrap:anywhere}
     const img=el(b,'img');img.src=$('#'+id).src;img.alt=''
     el(b,'span',label)
    }
+  // ff-rush-home-start
+   const squad=el(main,'div')
+   squad.style.cssText='display:flex;justify-content:center;gap:6px;max-width:100%'
+   for(const id of [1,2,6,9,18]){
+    const face=el(squad,'canvas');face.width=face.height=128
+    face.style.cssText='visibility:hidden;width:16%;height:auto;aspect-ratio:1;border:1px solid #efc786;border-radius:14px;box-shadow:0 3px 8px #08162688'
+    face.setAttribute('aria-hidden','true')
+    const paint=()=>window.ffRushFace?.(face,id)?.then(()=>{face.style.visibility='visible'})
+    if(window.ffRushFace)paint()
+    else window.addEventListener('DOMContentLoaded',paint,{once:true})
+   }
+   title.after(squad)
+   title.querySelector('small').textContent='RIVER RUSH'
+   const spacer=main.querySelector('.space');if(spacer)spacer.style.display='none'
+   const quick=el(main,'div',null,'pair')
+   button(quick,'Levels',()=>window.ffOpenMode('levels'),'','48 River Rush-levels')
+   button(quick,'Kaartendeck',()=>window.ffOpenMode('deck'),'','67 kaarten')
+   const shortcuts=el(main,'nav')
+   button(shortcuts,'Instellingen',press('prefs'))
+   button(shortcuts,'Hulp',()=>window.ffOpenMode('riverHelp'))
+   // Keep all key navigation above the story and event cards on phones.
+   const primary=story.nextElementSibling
+   squad.after(primary)
+   primary.after(quick);quick.after(play);play.after(nav);nav.after(shortcuts)
+  // ff-rush-home-end
   }else{
    button(main,'‹ Hoofdmenu',()=>render('start'),'back')
-   if(page==='heroes'){group('Helden',[['Verzameling',press('collection')],['Online team',()=>window.ffOpenMode('heroes')],['Kaartendeck',()=>window.ffOpenMode('deck')],['Smederij',press('ffSmith')]])}else if(page==='fight'){
+   if(page==='heroes'){group('Helden',[['Verzameling',press('collection')],['Online team',()=>window.ffOpenMode('team')],['Kaartendeck',()=>window.ffOpenMode('deck')],['Smederij',press('ffSmith')]])}else if(page==='fight'){
     button(main,'River Rush',()=>window.ffOpenMode("rush"),'gold','Realtime · 3D-helden')
     group('Klassieke realtime arena',[['Kasteelduel',press('classic'),'Vrij plaatsen · kristallen']]);group('Tactiek · per ronde',[['Tactische campagne',()=>window.ffOpenMode('map'),'48 missies'],['Kaartendeck',()=>window.ffOpenMode('deck')],['Arena trainen',()=>window.ffOpenMode('train')],['Eerste gevecht',()=>window.ffOpenMode('learn')],['Arenaregels',()=>window.ffOpenMode('rules')]])
-    group('Tegen spelers',[['Sterfang',()=>window.ffSter(),'Offline of online'],['Online spelen',()=>window.ffOpenMode('cloud'),'Duels en clans'],['Online team',()=>window.ffOpenMode('heroes'),'47 helden'],['Clanbaas',Meta.raid,'Samen of alleen']])
+    group('Tegen spelers',[['Sterfang',()=>window.ffSter(),'Offline of online'],['Online spelen',()=>window.ffOpenMode('cloud'),'Duels en clans'],['Online team',()=>window.ffOpenMode('team'),'47 helden'],['Clanbaas',Meta.raid,'Samen of alleen']])
     group('Uitdagingen',[['Kristalsprint',press('rush')],['Weekuitdaging',press('draft')],['Oefenen',press('practiceDoor')],['Spelschool',schoolMenu]])
    }else{
     group('Mijn avontuur',[[ready?'Kist openen':'Kisten',Meta.chests,slots.filter(Boolean).length+' van 4 plekken bezet'],['Markt',press('store')],[$('#taskText').textContent,missions],['Trofeeën',press('pathBtn'),profile.cups+' trofeeën'],['Smederij',press('ffSmith')],['Verhalenboek',press('ffTales')],['Seizoenspas',()=>window.showBattlePass()],['Spelschool',schoolMenu]])
@@ -11844,21 +11843,35 @@ const PaintedArmy=(()=>{
   const facing=a.look||(enemy?-1:1),r=size*.5
   const lift=air?8+4*Math.sin(t*3+id):walk*4*Math.abs(Math.sin(step))+.75*Math.sin(t*2.7+id)
   const h=size*.29-lift-(a.choreo?.air||0)*6
-  const angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
-  // Counter-rotate hips and shoulders in the relief surface as weight shifts.
+  const quality=a.quality??2
+  let angle=Math.round(Math.max(-3,Math.min(3,dir*facing*2+hit*2+walk*Math.sin(step))))
+  // Keep the continuous bob, stride, recoil and rotation at display refresh.
+  // Expensive relief raster updates have their own bounded, adaptive cadence.
   const gait=air?Math.sin(5*t+id):walk*Math.sin(step)
-  const pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-(a.reeling||0))))
-  const mesh=RushRelief.view(img,id,angle,facing,pose)
+  let pose=Math.round(Math.max(-2,Math.min(2,gait*1.6+hit*2-(a.reeling||0))))
+  if(quality<2){angle=2*Math.round(angle/2);angle=Math.max(-2,Math.min(2,angle));pose=quality===0?0:Math.sign(pose)}
+  const key=id+':'+angle+':'+facing+':'+pose
+  const cached=RushRelief.cached(key)
+  const age=t-(a.poseTime??-1)
+  if(cached){
+   if(a.reliefKey!==key){a.relief=cached;a.reliefKey=key}
+   a.poseTime=t
+  }else if(a.poseBudget!==false&&(!a.relief||age>=(quality===2?.055:quality===1?.10:.20))){
+   a.relief=RushRelief.view(img,id,angle,facing,pose);a.reliefKey=key;a.poseTime=t
+  }
+  // An actor always has a shaded sprite, even before its first budgeted pose.
+  if(!a.relief){a.relief=RushRelief.view(img,id,0,1,0);a.reliefKey=id+':0:1:0';a.poseTime=t}
+  const mesh=a.relief
   RushRelief.cast(q,img,-r,h-size,size,size,size*.29)
   q.save()
   q.translate(facing*(hit*4-(a.reeling||0)*4),h)
   q.scale(facing,1)
   q.rotate(.036*walk*Math.sin(step)+hit*.14-(a.reeling||0)*.10)
   if(!a.alive)q.globalAlpha*=1-(a.nu?.weg||0)
-  q.imageSmoothingQuality='high'
+  q.imageSmoothingQuality=quality===2?'high':'medium'
   // Backlit contour follows the actual silhouette even in a melee.
-  q.shadowColor=enemy?'#ff602b':'#38d8ff';q.shadowBlur=5;q.shadowOffsetY=-1.4
-  q.shadowOffsetX=enemy?1.6:-1.6
+  q.shadowColor=enemy?'#ff602b':'#38d8ff';q.shadowBlur=quality===2?5:quality===1?2:0;q.shadowOffsetY=quality? -1.4:0
+  q.shadowOffsetX=quality?(enemy?1.6:-1.6):0
   q.drawImage(mesh,-r,-size,size,size)
   q.restore()
   a.muzzle={x:facing*size*.24,y:h-size*.54}
@@ -11917,12 +11930,21 @@ const RushRelief=(()=>{
    const k=i*4
    z[i]=19*(1-Math.exp(-z[i]/15))*(.86+(pixels[k]+pixels[k+1]*2+pixels[k+2])*.00032)
   }
-  const field={z,pixels};fields.set(img,field);return field
+  const nx=new Float32Array(z.length),ny=new Float32Array(z.length),nz=new Float32Array(z.length),lum=new Float32Array(z.length),ao=new Float32Array(z.length)
+  for(let i=N+1;i<z.length-N-1;i++){
+   if(!pixels[i*4+3])continue
+   const a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48,l=1/Math.sqrt(1+a*a+b*b)
+   nx[i]=a*l;ny[i]=b*l;nz[i]=l;lum[i]=(pixels[i*4]+2*pixels[i*4+1]+pixels[i*4+2])*.25
+   ao[i]=.88+.12*Math.min(1,z[i]/8)
+  }
+  const field={z,pixels,nx,ny,nz,lum,ao};fields.set(img,field);return field
  }
+ let generated=0,hits=0
+ function cached(key){const v=frames.get(key);if(v){frames.delete(key);frames.set(key,v);hits++}return v}
  function view(img,id,angle,sign,pose=0){
   const key=id+':'+angle+':'+sign+':'+pose
-  if(frames.has(key))return frames.get(key)
-  const {pixels:p,z}=surface(img),cv=document.createElement('canvas')
+  const existing=cached(key);if(existing)return existing
+  generated++;const {pixels:p,z,nx:tx,ny:ty,nz:tz,lum,ao}=surface(img),cv=document.createElement('canvas')
   cv.width=cv.height=N
   const q=cv.getContext('2d'),out=q.createImageData(N,N),d=out.data
 
@@ -11935,17 +11957,15 @@ const RushRelief=(()=>{
    for(let x=1;x<N-1;x++){
     const i=y*N+x,k=i*4,X=(x-80)*cs+80+sn*z[i]+stride,last=prev;prev=X
     if(!p[k+3])continue
-    let a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48
-    const l=1/Math.sqrt(1+a*a+b*b),nx=(a*cs+sn)*l*sign,ny=b*l,nz=(cs-a*sn)*l
+    const nx=(tx[i]*cs+tz[i]*sn)*sign,ny=ty[i],nz=tz[i]*cs-tx[i]*sn
     // Warm main light, cool reflected light, ambient occlusion and a
     // restrained specular shoulder preserve the original painted palette.
     const keyLight=Math.max(0,.68*nz-.51*nx-.52*ny)
     const bounce=Math.max(0,.57*nz+.72*nx+.39*ny)
-    const luminance=(p[k]+2*p[k+1]+p[k+2])*.25
+    const luminance=lum[i]
     const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),28)*(.09*luminance+6)
     const edge=Math.max(0,1-nz)**2*105
-    const ao=.88+.12*Math.min(1,z[i]/8)
-    const gain=(.59+.60*keyLight+.14*bounce+.05*(1-y/N))*ao
+    const gain=(.59+.60*keyLight+.14*bounce+.05*(1-y/N))*ao[i]
     for(let u=Math.max(0,Math.round(last));u<Math.min(N,Math.round(X));u++){
      const j=(y*N+u)*4
      d[j]=p[k]*(gain+.045*keyLight)+glint*1.12+edge*.42
@@ -11956,7 +11976,7 @@ const RushRelief=(()=>{
    }
   }
   q.putImageData(out,0,0)
-  if(frames.size>=112)frames.delete(frames.keys().next().value)
+  if(frames.size>=192)frames.delete(frames.keys().next().value)
   frames.set(key,cv);return cv
  }
  const masks=new WeakMap()
@@ -11969,7 +11989,7 @@ const RushRelief=(()=>{
   q.save();q.translate(0,foot);q.transform(1,0,-.52,-.32,0,0);q.globalAlpha*=.33
   q.drawImage(m,x,y-foot,w,h);q.restore()
  }
- return {view,cast}
+ return {view,cast,cached,stats:()=>({generated,hits,size:frames.size})}
 })()
 
 // ID order follows the immutable catalogue. The keep, ballista and prism are 0,68,69.
@@ -13157,23 +13177,23 @@ const TowerTurrets=(()=>{
 const BattleBudget=(()=>{
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
  function create(){
-  let last=0,avg=16.7,drawAvg=5,quality=2,slow=0,fast=0,lastDraw=0,granted=new Set()
+  let last=0,avg=16.7,drawAvg=5,quality=1,slow=0,fast=0,lastDraw=0,granted=new Set()
   function begin(now,actors,count){
    const delta=last?now-last:16.7;last=now
    if(delta>0&&delta<250){avg=avg*.92+delta*.08
     if(avg>27||drawAvg>22){slow++;fast=0}
     else if(avg<19&&drawAvg<13){fast++;slow=Math.max(0,slow-1)}
     else{slow=Math.max(0,slow-1);fast=0}
-    if(slow>=14&&quality>0){quality--;slow=0}
+    if(slow>=6&&quality>0){quality--;slow=0}
     if(fast>=90&&quality<2){quality++;fast=0}
    }
-   const ranked=[...actors].filter(([,a])=>a.pose&&a.actie!=='verslagen').map(([id,a])=>[id,(a.tijd-(a.poseTime??-1))+(a.actie==='aanval'?.05:0)+(a.actie==='geraakt'?.06:0)])
+   const ranked=[...actors].filter(([,a])=>(a.pose||a.relief)&&a.actie!=='verslagen').map(([id,a])=>[id,(a.tijd-(a.poseTime??-1))+(a.actie==='aanval'?.05:0)+(a.actie==='geraakt'?.06:0)])
    ranked.sort((a,b)=>b[1]-a[1]||a[0]-b[0])
-   const budget=quality===2?Math.max(4,Math.ceil(count*.60)):quality===1?Math.max(3,Math.ceil(count*.37)):Math.max(2,Math.ceil(count*.24))
+   const budget=quality===2?6:quality===1?4:2
    granted=new Set(ranked.slice(0,budget).map(a=>a[0]));lastDraw=now
   }
   function finish(now){const d=now-lastDraw;if(d>=0&&d<160)drawAvg=drawAvg*.9+d*.1}
-  function allow(id,actor){return !actor?.pose||granted.has(id)||(actor.tijd-(actor.poseTime??0))>(quality===0?.34:.24)}
+  function allow(id,actor){return !(actor?.pose||actor?.relief)||granted.has(id)}
   return {begin,finish,allow,level:()=>quality,snapshot:()=>({fps:Math.round(1000/avg),drawMs:Math.round(drawAvg*10)/10,quality})}
  }
  return {create}
@@ -13184,17 +13204,28 @@ const BattleBudget=(()=>{
 const BattleVisibility=(()=>{
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
  function concealed(u,card,pulse){return card?.invisibility===true&&Number.isFinite(u.invisibleUntilPulse)&&u.invisibleUntilPulse>pulse}
- function place(x,y,size,placed,uid){
-  // Separate overlapping silhouettes without changing world coordinates.
-  const shift=uid%2?1:-1,points=[[0,0],[shift*18,0],[-shift*18,0],[shift*32,0],[-shift*32,0],[0,-19],[0,19],[shift*24,-16],[-shift*24,-16],[shift*24,16],[-shift*24,16],[shift*36,-25],[-shift*36,-25],[shift*36,25],[-shift*36,25]]
+ const offsets=[...[-1,1].map(shift=>{
+  const points=[[0,0],[shift*18,0],[-shift*18,0],[shift*32,0],[-shift*32,0],[0,-19],[0,19],[shift*24,-16],[-shift*24,-16],[shift*24,16],[-shift*24,16],[shift*36,-25],[-shift*36,-25],[shift*36,25],[-shift*36,25]]
   for(const radius of [54,78,101,119])for(let i=0;i<12;i++){const a=i*Math.PI/6;points.push([shift*radius*Math.cos(a),radius*.86*Math.sin(a)])}
-  const r=Math.min(48,size*.46);let best=null
-  for(const [dx,dy] of points){
-   const p={x:clamp(x+dx,Math.max(30,size*.43),560-Math.max(30,size*.43)),y:clamp(y+dy,49+size*.77,811-size*.35),r,uid}
+  return points
+ })]
+ function place(x,y,size,placed,uid){
+  const r=Math.min(48,size*.46),minX=Math.max(30,size*.43),maxX=560-minX,minY=49+size*.77,maxY=811-size*.35
+  let best=null,bestCost=Infinity
+  // Only nearby silhouettes can overlap any candidate. The unchanged cost
+  // function retains the same separation and true world-coordinate tether.
+  const nearby=placed.filter(a=>Math.abs(a.x-clamp(x,minX,maxX))<220&&Math.abs(a.y-clamp(y,minY,maxY))<235)
+  for(const [dx,dy] of offsets[uid%2]){
+   const px=clamp(x+dx,minX,maxX),py=clamp(y+dy,minY,maxY)
+   const shift=Math.hypot(px-x,py-y)*1.12
+   if(shift>=bestCost)continue
    let overlap=0
-   for(const a of placed){const dist=Math.hypot(a.x-p.x,0.80*(a.y-p.y));overlap+=Math.max(0,r+a.r-dist)**2}
-   const cost=overlap*5+Math.hypot(p.x-x,p.y-y)*1.12
-   if(!best||cost<best.cost)best={...p,cost}
+   for(const a of nearby){
+    const sum=r+a.r,dxx=a.x-px,dyy=.80*(a.y-py),d2=dxx*dxx+dyy*dyy
+    if(d2<sum*sum){overlap+=(sum-Math.sqrt(d2))**2;if(overlap*5+shift>=bestCost)break}
+   }
+   const cost=overlap*5+shift
+   if(cost<bestCost){bestCost=cost;best={x:px,y:py,r,uid,cost}}
    if(cost===0)break
   }
   placed.push(best);return best
@@ -13426,6 +13457,8 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
 .slotPicker{display:flex;align-items:center;gap:10px}
 .slotPicker select{flex:1;min-width:0;width:68%;font-size:13px}
 .mean{color:#ebc0ff;font-size:13px;font-weight:800}
+ section.battle.rush .rack button:not(.on) canvas{animation:none!important}
+ section.battle.rush .rack button.on canvas{animation:none!important;transform:none}
  `;root.append(polish)
  host.lang=languages[lang];document.body.append(host)
  try{if(typeof dlg!=='undefined'&&dlg.open)dlg.close()}catch{}
@@ -13433,10 +13466,10 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  let storyId=null,game=null,local=null,screen='menu',poll=null,closed=false,level=null,selected=0,orders=[],power=null,priority={},targetMode='',firstTarget=null,busy=false,msg='',lastRound=0,lastEvents='',waiting=null,finishedSaved=false,renderEpoch=0,fxUntil=0,frame=0
  const el=(tag,txt,parent=section)=>{const a=document.createElement(tag);if(txt)a.textContent=txt;parent.append(a);return a}
  const btn=(k,fn,parent=section,cls='')=>{const b=el('button',tr(k),parent);b.className=cls;b.type='button';b.onclick=()=>{feedback('select');fn()};return b}
- const close=()=>{closed=true;cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;onExit()}
+ const close=()=>{closed=true;document.removeEventListener('visibilitychange',onVisibility);cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;onExit()}
  const langSelect=p=>{const s=el('select','',p);s.setAttribute('aria-label','Language / Sprache / Langue / 语言');['English','Deutsch','Français','简体中文'].forEach((n,i)=>s.add(new Option(n,i)));s.value=lang;s.onchange=()=>{lang=+s.value;host.lang=languages[lang];store('language',languages[lang]);window.ffTacticsLanguage=languages[lang];nativeMessage('tacticsLanguage',languages[lang]);stopVoice();rerender()};return s}
  const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):document.title,h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='inspect'?()=>deckEditor(draft):screen==='deck'&&fromRush?()=>{fromRush=false;rushIntro()}:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
- const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='inspect')inspectCard(inspected);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='rushIntro')rushIntro();else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
+ const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='inspect')inspectCard(inspected);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
  function reset(which){if(which!=='battle'){clearInterval(timer);drag=null;replaying=false}if(screen==='story'&&which!=='story')stopVoice();document.title=['rushIntro','deck','inspect'].includes(which)||which==='battle'&&game?.rush?'Fablefang · River Rush':tr('title');screen=which;section.className=which==='battle'?'battle':which==='deck'?'deck':'';cancelAnimationFrame(frame);section.replaceChildren();renderEpoch++}
  const colors=[['#496d40','#81a14f','#538e9c'],['#74929b','#dbede8','#4b7599'],['#875840','#b59464','#476c88'],['#31554c','#678f7d','#3f6b72'],['#8e7750','#baa16a','#61827a'],['#4d456b','#776fa4','#496680']]
 
@@ -13525,11 +13558,6 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
  }
  function menu(){if(client?.classic){close();return}
-  if(!client&&entry!=='archive'){
-   reset('menu');section.className='lobby';controls()
-   const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');el('h1','Fablefang',vista)
-   const m=el('div');m.className='menu';btn('rush',rushIntro,m,'gold');btn('deck',()=>deckEditor(saved.slice()),m);return
-  }
   nextClassic='';reset('menu');section.className='lobby';controls();section.querySelector('header span').remove();const vista=el('div');vista.className='vista';realmArt(region,vista,'crest');const title=tr('title').split(/[:：]/);const logo=el('h1',title[0].trim(),vista);el('small',title[1].trim(),logo);const total=Object.values(progress).reduce((a,b)=>a+b,0);const metric=el('p',tr('completion'));metric.className='status';const bar=el('progress','',metric);bar.max=144;bar.value=total;bar.setAttribute('aria-label',tr('completion'));el('b',total+'/144 ★',metric);if(client?.classic){
    const strip=el('div');strip.className='heritage'
    const heroes=btn('hall',()=>{lineup=client.classic.team();hall()},strip)
@@ -13555,7 +13583,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  }
  function recoveryScreen(code){reset('recovery');controls();el('h1',tr('loginCode'));el('p',tr('saveCode'));const input=el('input');input.readOnly=true;input.value=code;input.setAttribute('aria-label',tr('loginCode'));input.onclick=()=>input.select();btn('savedCode',()=>{recovery='';input.value='';accountDone()},section,'gold')}
  
-  function loginAndClose(){closed=true;cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;login()}
+  function loginAndClose(){closed=true;document.removeEventListener('visibilitychange',onVisibility);cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;login()}
  function rules(){reset('rules');controls();el('h1',tr('rules'));el('p',tr('instructions'));for(const k of ['rule1','rule2','rule3','rule4','rule5','rule6','rule7','rule8','rule9','rule10','rule11','beginnerRules'])el('p',tr(k));btn('back',menu)}
  let draft=[],inspected=1
  function inspectCard(id){
@@ -13635,6 +13663,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   return rules
  }
  function rushIntro(){
+  if(region===0)TacticsArt.deluxeReady(0).catch(()=>{});
   reset('rushIntro');day=Math.floor(Date.now()/86400000);if(variant===3)region=Math.floor((day%48)/8);section.className='riverLobby';controls()
   const hero=el('div');hero.className='riverVista'
   realmArt(region,hero)
@@ -13824,7 +13853,9 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   if(watch)local=JSON.parse(recording.initial)
   stats={byCard:[new Map(),new Map()],cards:[0,0],strikes:[0,0],damage:[0,0]}
   orders=[];power=null;selected=0;msg='';drag=null;targetMode='';firstTarget=null
-  actors.clear();scene=null;pausedAt=0;offset=0;previousFrame=0;game=null;lastEvents='';paused=false;deadline=performance.now()+2000;setGame(T.view(local,0))
+  actors.clear();scene=null;ambientTerrain=null;pausedAt=0;offset=0;previousFrame=0;game=null;lastEvents='';paused=false;deadline=performance.now()+2000;setGame(T.view(local,0))
+  // Do not consume match time while the first arena and hand are being built.
+  deadline=performance.now()+2000
   clearInterval(timer);timer=setInterval(tick,25)
   playRecorded()
  }
@@ -13839,6 +13870,8 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   else{if(buffered){buffered=null;selected=0;msg=''}pausedAt=performance.now();left=Math.max(0,deadline-performance.now());paused=true;drag=null}
   paint()
  }
+ function onVisibility(){if(document.hidden&&screen==='battle'&&game?.rush&&game.state==='playing'&&!paused)pauseRush()}
+ document.addEventListener('visibilitychange',onVisibility)
  function tick(){
   if(closed||screen!=='battle'||!game?.rush||game.state!=='playing'){clearInterval(timer);return}
   if(paused)return
@@ -13849,20 +13882,23 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    const seconds=Math.ceil(((game.round>30?36:30)-game.round)*2+ms/1000)
    clock.classList.toggle('urgent',seconds<=10)
    const clockTitle=tour?'#'+(stageNo+1)+(replaying?' ↻':game.round>30?' +':''):tr(replaying?'replayRush':game.round>30?'sudden':seconds<=10?'finalRush':'rush')
-   clock.textContent=clockTitle+' · '+seconds+'s'+(game.flux||game.round>=21?'  ×2':'')
+   const label=clockTitle+' · '+seconds+'s'+(game.flux||game.round>=21?'  ×2':'')
+   if(clock.textContent!==label)clock.textContent=label
   }
   const meter=section.querySelector('.meter i')
-  if(meter)meter.style.width=Math.min(100,(game.players[0].mana+(1-ms/2000)*(game.flux||game.round>=20?2:1))*10)+'%'
+  const mana=Math.min(10,game.players[0].mana+(1-ms/2000)*(game.flux||game.round>=20?2:1))
+  if(meter){const width=Math.round(mana*100)/10+'%';if(meter.style.width!==width)meter.style.width=width}
   if(busy)return
   if(!replaying){
-   section.querySelectorAll('.rack button.poor').forEach(b=>b.style.setProperty('--charge',Math.min(100,100*(game.players[0].mana+(1-ms/2000)*(game.flux||game.round>=20?2:1))/Number(b.querySelector('.cost').textContent))+'%'))
+   section.querySelectorAll('.rack button.poor').forEach(b=>{const charge=Math.min(100,Math.round(100*mana/Number(b.querySelector('.cost').textContent)))+'%';if(b.style.getPropertyValue('--charge')!==charge)b.style.setProperty('--charge',charge)})
   }
-  const budget=now>deadline+2000?20:5
+  // Yield between catch-up batches so a delayed frame never locks touch input.
+  const budget=now>deadline+2000?20:5,workStart=performance.now()
   for(let i=0;i<budget&&local.state==='playing'&&now>=deadline-1900+(local.pulse%20||0)*100;i++){
    T.pulse(local)
    const boundary=local.pulse%20===0
    if(boundary)deadline+=2000
-   if(!boundary&&!local.events.length&&local.state==='playing'){playRecorded();continue}
+   if(!boundary&&!local.events.length&&local.state==='playing'){playRecorded();if(performance.now()-workStart>8)break;continue}
    const next=T.view(local,0)
    if(next.state!=='playing'){drag=null;lastEvents='';setGame(next);return}
    prepareMotion(game,next);game=next
@@ -13886,6 +13922,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     else{msg=tr(err==='target'?'target':'placement');selectInPlace()}
    }
    playRecorded()
+   if(performance.now()-workStart>8)break
   }
  }
  function instant(command){
@@ -13935,6 +13972,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  const motionPref=window.matchMedia?.('(prefers-reduced-motion: reduce)'),visible=new Map(),actors=new Map(),reduced=()=>!!motionPref?.matches
  const timeNow=()=>game?.rush?(pausedAt||performance.now())-offset:performance.now()
  const duration=1120,clamp=t=>Math.max(0,Math.min(1,t)),ease=t=>t*t*(3-2*t)
+ let ambient=null,ambientKey='',ambientStamp=0,ambientTerrain=null
  let deluxeRequested=false,terrain=null,terrainRegion=-1,terrainFree=null,paths=new Map(),shots=new Map(),fallen=[],oldUnits=new Map(),batches=[],hpTracks=new Map()
  TacticsArt.ready.then(()=>{terrain=null}).catch(()=>{})
  const arrivals=new Map();let groundMarks=[],dropFlash=null,renderBudget=BattleBudget.create()
@@ -14141,35 +14179,47 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   if(game.free&&!reduced())renderBudget.begin(performance.now(),actors,game.units.length)
   const visualQuality=game.free&&!reduced()?renderBudget.level():2
   if(!terrain||terrainRegion!==game.region||terrainFree!==!!game.free){
-   terrain=document.createElement('canvas');terrain.width=560;terrain.height=880;terrainRegion=game.region;terrainFree=!!game.free;landscape(terrain);overlay=document.createElement("canvas");overlay.width=560;overlay.height=880;landscape(overlay,true)
+   terrain=document.createElement('canvas');terrain.width=560;terrain.height=880;terrainRegion=game.region;terrainFree=!!game.free;landscape(terrain);if(!game.free){overlay=document.createElement('canvas');overlay.width=560;overlay.height=880;landscape(overlay,true)}
   }
-  q.drawImage(terrain,0,0)
   const stamp=timeNow(),dt=Math.max(0,Math.min(.08,(stamp-previousFrame)/1000));previousFrame=stamp
-  if(!reduced()){
-   if(!scene||sceneRegion!==game.region){sceneRegion=game.region;scene=Live.arena(sceneRegion)}
-   if(scene.img.naturalWidth){
-    q.save()
-    q.scale(560/836,880/1254);scene.teken(q,dt,!!game.free,visualQuality);q.restore();if(!game.free)q.drawImage(overlay,0,0)
-   }
-  }
-  if(!game.free&&!reduced()){
-   q.save();q.beginPath()
-   for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,412,w,56)
-   q.clip();q.lineCap='round'
-   for(let i=0;i<(visualQuality===0?16:visualQuality===1?27:38);i++){
-    const t=stamp*.001,x=(i*173+t*(21+i%17))%600-35,y=415+i*37%49+2*Math.sin(i+t*2)
-    q.globalAlpha=.32+.27*Math.sin(i+t*3);q.strokeStyle='#fffde4';q.lineWidth=1+i%3
-    q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+7,y-3,x+13+i%15,y);q.stroke()
-   }
-   q.restore()
-  }
-  // The magical trench and gate lights animate independently from terrain.
-  if(game.free)AetherRift.current(q,game.region,stamp*.001,!reduced(),visualQuality)
-  // The decorative rift and relic remain behind all fighters at every quality.
   if(game.free){
+   // Static terrain and decorative animation share one composited layer.
+   // Troops, spell effects, aiming and input still render at display cadence.
    const phase=game.round>30?2:game.flux||game.round>=21?1:0
-   if(phase)AetherRift.lightField(q,game.region,reduced()?0:stamp*.001,phase)
-   AetherRift.draw(q,game.region,stamp*.001,!reduced(),visualQuality,phase)
+   const staticView=reduced(),key=game.region+':'+phase+':'+visualQuality+':'+staticView
+   const interval=staticView?Infinity:visualQuality===0?66:visualQuality===1?45:30
+   if(!ambient){ambient=document.createElement('canvas');ambient.width=560;ambient.height=880}
+   if(ambientTerrain!==terrain||ambientKey!==key||stamp-ambientStamp>=interval){
+    const aq=ambient.getContext('2d')
+    const elapsed=ambientTerrain===terrain?Math.min(.15,Math.max(0,(stamp-ambientStamp)/1000)):0
+    ambientTerrain=terrain;ambientKey=key;ambientStamp=stamp
+    aq.drawImage(terrain,0,0)
+    if(!staticView){
+     if(!scene||sceneRegion!==game.region){sceneRegion=game.region;scene=Live.arena(sceneRegion)}
+     if(scene.img.naturalWidth){aq.save();aq.scale(560/836,880/1254);scene.teken(aq,elapsed,true,visualQuality);aq.restore()}
+    }
+    AetherRift.current(aq,game.region,stamp*.001,!staticView,visualQuality)
+    if(phase)AetherRift.lightField(aq,game.region,staticView?0:stamp*.001,phase)
+    AetherRift.draw(aq,game.region,stamp*.001,!staticView,visualQuality,phase)
+   }
+   q.drawImage(ambient,0,0)
+  }else{
+   q.drawImage(terrain,0,0)
+   if(!reduced()){
+    if(!scene||sceneRegion!==game.region){sceneRegion=game.region;scene=Live.arena(sceneRegion)}
+    if(scene.img.naturalWidth){
+     q.save();q.scale(560/836,880/1254);scene.teken(q,dt,false,visualQuality);q.restore();q.drawImage(overlay,0,0)
+    }
+    q.save();q.beginPath()
+    for(const [x,w] of [[0,72],[168,224],[488,72]])q.rect(x,412,w,56)
+    q.clip();q.lineCap='round'
+    for(let i=0;i<38;i++){
+     const t=stamp*.001,x=(i*173+t*(21+i%17))%600-35,y=415+i*37%49+2*Math.sin(i+t*2)
+     q.globalAlpha=.32+.27*Math.sin(i+t*3);q.strokeStyle='#fffde4';q.lineWidth=1+i%3
+     q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+7,y-3,x+13+i%15,y);q.stroke()
+    }
+    q.restore()
+   }
   }
   if(game.free&&!reduced()){groundMarks=groundMarks.filter(m=>stamp<m.start+m.life);BattleFX.ground(q,groundMarks,stamp,game.region)}
   if(selected&&C[selected]?.type!=='spell'){
@@ -14273,14 +14323,14 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     const special=game.free&&actor.specialUntil>now?1-(actor.specialUntil-now)/600:null
     actor.choreo=BattleMotion.pose(style.weapon,special===null?attackPhase:clamp(special),release,shot?.event.charge);actor.strike=actor.choreo.force
     actor.charge=shot?.event.charge?Math.sin(attackPhase*Math.PI):0
-    actor.detail=units.length>20?.035:units.length>12?.015:0;actor.poseBudget=!game.free||renderBudget.allow(u.uid,actor)
+    actor.detail=units.length>20?.035:units.length>12?.015:0;actor.quality=visualQuality;actor.poseBudget=!game.free||renderBudget.allow(u.uid,actor)
     actor.alive=!u.end&&u.hp>0
     actor.update(dt)
     if(actor.alive&&actor.nu)actor.nu.weg=0
    }else if(game.free&&u.type==='troop'&&!u.end&&BattleRig.styles[c.id]){
     actor=actors.get(u.uid)
     if(!actor){actor=Live.figure(c.id,0,0,size);actor.tijd=u.uid*.63;actors.set(u.uid,actor)}
-    actor.alive=true;actor.yaw??=u.side===s?Math.PI-.3:.3;actor.poseBudget=true
+    actor.alive=true;actor.yaw??=u.side===s?Math.PI-.3:.3;actor.quality=2;actor.poseBudget=true
     if(actor.nu)actor.nu.weg=0
    }
    if(game.rush&&!reduced()){
@@ -14436,7 +14486,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
   if(game.free){
-   BattleHUD.render(q,hud)
+   const hudRows=BattleHUD.render(q,hud)
    // A final team glyph remains legible above airborne and ground units.
    for(const a of renderedTroops){
     if(a.side===s)continue
@@ -14445,8 +14495,8 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     q.beginPath();q.moveTo(-11,-9);q.lineTo(0,-6);q.lineTo(11,-9);q.lineTo(0,3);q.closePath()
     q.stroke();q.fill();q.strokeStyle='#ffdbab';q.lineWidth=1.3;q.stroke();q.restore()
    }
-   cv.dataset.visibleTroops=JSON.stringify(renderedTroops)
-   cv.dataset.visibleHud=JSON.stringify(BattleHUD.layout(hud).map(a=>a.uid))
+   const troopPositions=JSON.stringify(renderedTroops);if(cv.dataset.visibleTroops!==troopPositions)cv.dataset.visibleTroops=troopPositions
+   const hudIds=JSON.stringify(hudRows.map(a=>a.uid));if(cv.dataset.visibleHud!==hudIds)cv.dataset.visibleHud=hudIds
    if(dropFlash){const f=clamp((stamp-dropFlash.start)/430);if(f>=1)dropFlash=null;else{q.save();q.globalAlpha=1-f;q.strokeStyle='#ff8773';q.lineWidth=4-f*2;q.beginPath();q.ellipse(dropFlash.x,dropFlash.y,18+24*f,10+12*f,0,0,Math.PI*2);q.stroke();q.restore()}}
   }
   if(drag?.active&&drag.preview){
@@ -14485,7 +14535,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
    }
   }
-  if(game.free&&!reduced())renderBudget.finish(performance.now())
+  if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality)}}
  }
  function drawEffects(cv){
   const q=cv.getContext('2d'),s=game.side,now=timeNow()
@@ -14743,7 +14793,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   if(game.rush&&e.clientX>=r.left-10&&e.clientX<=r.right+10&&e.clientY>=r.top&&e.clientY<=r.bottom+12){
    selected=d.id;chooseCell(cv,{clientX:Math.max(r.left,Math.min(r.right-1,e.clientX)),clientY:Math.min(r.bottom-1,e.clientY)});return
   }
-  if(game.rush?(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom):(Math.abs(e.clientX-r.left-r.width/2)>=280*k||Math.abs(e.clientY-r.top-r.height/2)>=440*k)){selected=game.rush&&e.clientY>=r.bottom?d.id:0;paint();return}
+  if(game.rush?(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom):(Math.abs(e.clientX-r.left-r.width/2)>=280*k||Math.abs(e.clientY-r.top-r.height/2)>=440*k)){selected=game.rush&&e.clientY>=r.bottom?d.id:0;if(game.rush)selectInPlace();else paint();return}
   selected=d.id;chooseCell(cv,e)
  })
  host.addEventListener('pointercancel',()=>{const active=drag?.active;drag=null;if(active){if(game?.rush&&!paused){msg='';selectInPlace()}else{selected=0;paint()}}})
@@ -14784,14 +14834,14 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     chooseCell(cv,e)
    }
   }
-  drawBoard(cv);TacticsArt.ready.then(()=>{if(cv.isConnected)drawBoard(cv)}).catch(()=>{});if(game.free&&game.region===0&&!deluxeRequested){deluxeRequested=true;TacticsArt.deluxeReady(0).then(loaded=>{if(loaded){terrain=null;if(cv.isConnected)drawBoard(cv)}}).catch(()=>{})}function moving(){return !reduced()&&!(game.rush&&paused)&&cv.isConnected}function animate(){if(!cv.isConnected||closed)return;drawBoard(cv,undefined,true);if(!game.free)drawEffects(cv);if(moving())frame=requestAnimationFrame(animate)}if(moving())frame=requestAnimationFrame(animate)
+  drawBoard(cv);TacticsArt.ready.then(()=>{if(cv.isConnected)drawBoard(cv)}).catch(()=>{});if(game.free&&game.region===0&&!deluxeRequested){deluxeRequested=true;TacticsArt.deluxeReady(0).then(loaded=>{if(loaded){terrain=null;if(cv.isConnected&&(reduced()||paused))drawBoard(cv)}}).catch(()=>{})}function moving(){return !reduced()&&!(game.rush&&paused)&&cv.isConnected}function animate(){if(!cv.isConnected||closed)return;drawBoard(cv,undefined,true);if(!game.free)drawEffects(cv);if(moving())frame=requestAnimationFrame(animate)}if(moving())frame=requestAnimationFrame(animate)
   const info=el('div',msg||(selected?name(selected)+' · '+describe(C[selected]):game.submitted[game.side]?tr('waiting'):game.events.length?tr('turnLog')+' · '+tr('moves')+' '+game.events.filter(e=>e.type==='move').length+' · '+tr('attacks')+' '+game.events.filter(e=>e.type==='attack').length+' · '+tr('spells')+' '+game.events.filter(e=>e.type==='spell').length+' · '+tr('destroyed')+' '+game.events.filter(e=>e.type==='destroy').length:tr('select')));info.className='info';info.setAttribute('role','status');info.classList.add('voice-warning')
   if(game.state==='finished'){
    el('h2',tr(game.winner===null?'draw':game.winner===game.side?'win':'lose'));if(level!==null&&local){const id=level,points=Campaign.score(id,game);el('p',tr('earned')+' · '+'★'.repeat(points)+'☆'.repeat(3-points));el('small',Campaign.objectives[Campaign.records[id].objective][lang]);el('small',Campaign.bonus(id,game)?tr('bonus'):tr('notBonus'));el('small',Campaign.perfect(game)?tr('perfect'):tr('noPerfect'));if(points){const storyText=id===35?Campaign.finale[lang]:Campaign.victory[lang];el('p',storyText);btn('listen',()=>speakText(storyText));if(id<35)btn('nextChapter',()=>{game=null;local=null;level=null;story(id+1,true)},section,'gold')}btn('retryMission',()=>{game=null;local=null;level=null;story(id)});btn('back',()=>{game=null;local=null;level=null;map()})}else{if(game.rush){award();report();btn('rematch',startRush,section,'gold')}btn('back',()=>{game=null;local=null;menu()},section,game.rush?'':'gold')}return
   }
   const p=game.players[game.side],row=el('div');row.className='row';el('span',tr('mana')+' '+Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))+'/10',row);const meter=el('div','',row);meter.className='meter';const bar=el('i','',meter);bar.style.width=(Math.max(0,p.mana-orders.reduce((v,a)=>v+C[a.id].cost,0))*10)+'%';if(!local&&game.until)el('small',Math.max(0,Math.ceil((game.until-Date.now())/1000))+'s',row)
   const rack=el('div');rack.className='rack';renderRack(rack)
-  const nav=el('nav');btn(game.rush?'cancelPlacement':'clear',()=>{buffered=null;orders=[];power=null;priority={};selected=0;targetMode=false;msg='';paint()},nav).disabled=game.submitted[game.side]||busy
+  const nav=el('nav');btn(game.rush?'cancelPlacement':'clear',()=>{buffered=null;orders=[];power=null;priority={};selected=0;targetMode=false;msg='';if(game.rush)selectInPlace();else paint()},nav).disabled=game.submitted[game.side]||busy
   btn('power',heroAction,nav,power?'on':'').disabled=p.heroUsed||game.beginner||game.submitted[game.side]||busy
   if(game.rush){
    if(paused||replaying)for(const b of nav.children)b.disabled=true
@@ -14818,12 +14868,14 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   if(initial){receive(initial);return}
   syncSound()
   if(entry==='play'||(!client&&location.pathname.endsWith('/rush.html')))startRush()
-  else if(entry==='rush'||entry==='riverHelp'||(client?.classic&&['map','train','learn','rules'].includes(entry)))rushIntro()
+  else if(entry==='levels'){tour=true;stageNo=region*8;rushIntro()}
+  else if(entry==='rush'||entry==='riverHelp')rushIntro()
   else if(entry==='map')map()
   else if(entry==='train'||entry==='learn')training(entry==='learn')
   else if(entry==='rules')rules()
   else if(entry==='deck'||entry==='heroes')deckEditor(saved.slice())
-  else if(entry==='cloud')hub()
+  else if(entry==='cloud'&&client?.classic)hub()
+  else if(entry==='team'&&client?.classic){lineup=client.classic.team();hall()}
 
   else menu()
  })
