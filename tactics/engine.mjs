@@ -7,7 +7,10 @@ const inside=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y
 const bound=(v,a,b)=>Math.max(a,Math.min(b,v))
 const exact=v=>Math.round(v*1000000)/1000000
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
-const freeInside=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=-.28&&x<=6.28&&y>=-.28&&y<=10.28
+// The simulator and its visual guides share exact world geometry.
+const rushGeometry=Object.freeze({minX:-.28,maxX:6.28,minY:-.28,maxY:10.28,ownMaxY:4.46,advanceMinY:5.54,advanceMaxY:6.6,assist:.40,towerAssist:1,
+ shapes:Object.freeze({single:Object.freeze({kind:'circle',r:.55}),square2:Object.freeze({kind:'square',r:.95}),square3:Object.freeze({kind:'square',r:1.5}),plus:Object.freeze({kind:'diamond',r:1.6}),line4:Object.freeze({kind:'line',halfWidth:.5,back:.5,front:3.5})})})
+const freeInside=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=rushGeometry.minX&&x<=rushGeometry.maxX&&y>=rushGeometry.minY&&y<=rushGeometry.maxY
 const coordinates=(g,x,y)=>g.free?freeInside(x,y):inside(x,y)
 const metric=(g,a,b)=>g.free?distance(a,b):d(a,b)
 const d=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)
@@ -85,8 +88,8 @@ function freePath(g,u,a,b){
 }
 function freeTerritory(g,s,p){
  const y=s===0?p.y:10-p.y
- if(y<=4.46)return true
- if(y<5.54||y>6.6||g.beginner)return false
+ if(y<=rushGeometry.ownMaxY)return true
+ if(y<rushGeometry.advanceMinY||y>rushGeometry.advanceMaxY||g.beginner)return false
  return enemies(g,s).filter(u=>u.type==='tower'&&!u.king).length<2
 }
 export function placement(g,s,p){
@@ -112,9 +115,13 @@ function assistPlacement(g,s,p){
  if(!placementReason(g,s,p))return {point:cell(p.x,p.y),adjusted:false,reason:null}
  const reason=placementReason(g,s,p)
  if(!g.free||reason!=='occupied')return {point:cell(p.x,p.y),adjusted:false,reason}
- for(const r of [.10,.20,.30,.40]){
+ // Preserve the established mobile exception for wide tower footprints.
+ const tower=active(g).some(v=>v.type==='tower'&&distance(v,p)<radius(v)+.27)
+ const limit=tower?rushGeometry.towerAssist:rushGeometry.assist
+ for(let step=1;step<=Math.round(limit*10);step++){
+  const r=step/10
   const spots=Array.from({length:16},(_,i)=>{const a=i*Math.PI/8;return cell(exact(p.x+r*Math.cos(a)*(s===0?1:-1)),exact(p.y+r*Math.sin(a)*(s===0?1:-1)))})
-  const point=spots.find(v=>placement(g,s,v))
+  const point=spots.find(v=>(v.y>5)===(p.y>5)&&placement(g,s,v))
   if(point)return {point,adjusted:true,reason:null}
  }
  return {point:cell(p.x,p.y),adjusted:false,reason}
@@ -157,12 +164,13 @@ export function validate(g,s,o){
 function area(c,a,p,s,free=false){
  if(free){
   const dx=p.x-a.x,dy=p.y-a.y,dir=s===0?1:-1
-  switch(c.shape){
-   case 'single':return Math.hypot(dx,dy)<=.55
-   case 'square2':return Math.abs(dx)<=.95&&Math.abs(dy)<=.95
-   case 'square3':return Math.abs(dx)<=1.5&&Math.abs(dy)<=1.5
-   case 'plus':return Math.abs(dx)+Math.abs(dy)<=1.6
-   case 'line4':return Math.abs(dx)<=.5&&dy*dir>=-.5&&dy*dir<=3.5
+  const shape=rushGeometry.shapes[c.shape]
+  if(!shape)return false
+  switch(shape.kind){
+   case 'circle':return Math.hypot(dx,dy)<=shape.r
+   case 'square':return Math.abs(dx)<=shape.r&&Math.abs(dy)<=shape.r
+   case 'diamond':return Math.abs(dx)+Math.abs(dy)<=shape.r
+   case 'line':return Math.abs(dx)<=shape.halfWidth&&dy*dir>=-shape.back&&dy*dir<=shape.front
    default:return false
   }
  }
@@ -687,4 +695,4 @@ function openRush(g){
  }
  for(const side of [0,1])spawn(g,roster[2],side,cell(5,side?7:3),{born:0})
 }
-export const Tactics={assistPlacement,placementReason,squadSize,wardSize,formation,combatProfile,attackDistance,freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}
+export const Tactics={rushGeometry,assistPlacement,placementReason,squadSize,wardSize,formation,combatProfile,attackDistance,freeInside,freeTerritory,rushRadius,openRush,pulse,castNow,VERSION,roster,decks,regions,chapterDeck,make,validDeck,hand,next,placement,validate,resolve,view,bot,area}

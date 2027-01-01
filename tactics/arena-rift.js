@@ -182,6 +182,16 @@ const AetherRift=(()=>{
  function court(q,region){
   terraces(q,region)
   const [deep,stone,trim,magic,light,metal]=palettes[region]||palettes[0];
+  // Recessed brass inlays and beveled boundary slabs. Cached scenery only.
+  for(const side of [-1,1]){
+   const x=280+side*264;q.save();q.translate(x,0)
+   const rail=gradient(q,-9,0,9,0,[[0,deep],[.22,stone],[.42,trim],[.58,metal],[.82,deep],[1,deep]])
+   q.fillStyle=rail;q.fillRect(-6,0,12,390);q.fillRect(-6,490,12,390)
+   for(const base of [0,490])for(let y=base+22;y<base+377;y+=43){polygon(q,[[-6,y-2],[6,y-2],[6,y+2],[-6,y+2]],deep+'ca');ellipse(q,0,y+11,3.8,2.4,metal,deep,1)}
+   q.restore()
+  }
+  const g=q.createLinearGradient(0,0,560,880);g.addColorStop(0,trim+'22');g.addColorStop(.44,'transparent');g.addColorStop(1,deep+'22');q.fillStyle=g;q.fillRect(0,0,560,880)
+
   for(const [enemy,yy] of [[true,1],[false,-1]]){
    const team=enemy?'#d67453':'#66c9df',y0=enemy?40:840;
    for(const [x,y,r] of [[280,enemy?71:812,63],[120,y0+160*yy,49],[440,y0+160*yy,49]]){

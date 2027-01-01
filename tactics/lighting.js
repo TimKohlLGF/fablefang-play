@@ -63,7 +63,8 @@ const BattleLight=(()=>{
     // Distinct satin cloth, polished metal, stone and organic surfaces.
     float broad=pow(max(0.0,dot(n,h)),mix(9.0,27.0,metal));
     float spec=pow(max(0.0,dot(n,h)),mix(25.0,66.0,metal))*(0.035+metal*0.55);
-    float secondary=pow(max(0.0,dot(n,h2)),22.0)*metal*0.19;
+    float secondary=pow(max(0.0,dot(n,h2)),18.0)*metal*0.23;
+    float fresnel=pow(1.0-max(0.0,n.z),3.0);
     float weave=sin(local.x*3.1)*sin(local.y*3.5)*0.032*(1.0-metal);
     float textureFactor=0.82+noise*.24+micro*.12+weave;
     vec3 albedo=pow(color,vec3(2.2))*textureFactor;
@@ -71,7 +72,10 @@ const BattleLight=(()=>{
     float underside=0.77+0.23*clamp(-n.y*.65+.55,0.0,1.0);
     float ao=heightShade*underside;
     vec3 lights=vec3(0.24,0.28,0.34)+vec3(1.14,1.04,0.83)*diffuse+vec3(0.24,0.34,0.45)*bounce;
-    vec3 surface=albedo*lights*ao;
+    // Broad environment reflection from the sky and arena floor, giving
+    // capstones, armor and bevels a consistent sense of volume.
+    vec3 environment=mix(vec3(.22,.15,.09),vec3(.39,.55,.69),clamp(-n.y*.5+.5,0.0,1.0));
+    vec3 surface=albedo*lights*ao+albedo*environment*(.075+.125*metal)*fresnel;
     vec3 reflected=mix(vec3(1.0,0.93,0.8),albedo*0.75+0.19,metal);
     vec3 sheen=reflected*(spec+broad*(0.035+metal*.09))+vec3(.39,.67,.91)*secondary;
     float backlight=clamp(dot(n,normalize(vec3(.68,-.72,-.06))),0.,1.);

@@ -569,7 +569,11 @@ const BattlePortrait=(()=>{
   light.addColorStop(0,hue);light.addColorStop(.55,hue+'77');light.addColorStop(1,'#0c101b')
   q.fillStyle='#132237';q.fillRect(0,0,128,128);q.fillStyle=light;q.fillRect(0,0,128,128)
   q.imageSmoothingQuality='high';q.shadowColor='#060a14cc';q.shadowOffsetY=4;q.shadowBlur=6
-  q.drawImage(img,2,1,124,124)
+  // Use the very same shaded character relief as the arena and inspector.
+  const model=RushRelief.view(img,id,0,1,0)
+  q.drawImage(model,2,1,124,124)
+  q.shadowBlur=0;q.shadowOffsetY=0
+  const shade=q.createLinearGradient(0,0,128,128);shade.addColorStop(0,'#fff5cd23');shade.addColorStop(.42,'#ffffff00');shade.addColorStop(1,'#08162244');q.fillStyle=shade;q.fillRect(0,0,128,128)
   portraits.set(id,cv);return cv
  }
 })()
@@ -624,15 +628,20 @@ const RushRelief=(()=>{
     if(!p[k+3])continue
     let a=(z[i-1]-z[i+1])*.48,b=(z[i-N]-z[i+N])*.48
     const l=1/Math.sqrt(1+a*a+b*b),nx=(a*cs+sn)*l*sign,ny=b*l,nz=(cs-a*sn)*l
-    const keyLight=Math.max(0,.66*nz-.57*nx-.5*ny)
-    const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),36)*(.045*p[k]+3)
-    const edge=Math.max(0,1-nz)**2*125
-    const gain=.69+.52*keyLight+.06*(1-y/N)
+    // Warm main light, cool reflected light, ambient occlusion and a
+    // restrained specular shoulder preserve the original painted palette.
+    const keyLight=Math.max(0,.68*nz-.51*nx-.52*ny)
+    const bounce=Math.max(0,.57*nz+.72*nx+.39*ny)
+    const luminance=(p[k]+2*p[k+1]+p[k+2])*.25
+    const glint=Math.pow(Math.max(0,.915*nz-.31*nx-.26*ny),28)*(.09*luminance+6)
+    const edge=Math.max(0,1-nz)**2*105
+    const ao=.88+.12*Math.min(1,z[i]/8)
+    const gain=(.59+.60*keyLight+.14*bounce+.05*(1-y/N))*ao
     for(let u=Math.max(0,Math.round(last));u<Math.min(N,Math.round(X));u++){
      const j=(y*N+u)*4
-     d[j]=p[k]*(gain+.03)+glint+edge*.49
-     d[j+1]=p[k+1]*gain+glint+edge*.81
-     d[j+2]=p[k+2]*(gain-.03)+glint+edge+7
+     d[j]=p[k]*(gain+.045*keyLight)+glint*1.12+edge*.42
+     d[j+1]=p[k+1]*gain+glint+edge*.72+3*bounce
+     d[j+2]=p[k+2]*(gain+.035*bounce)+glint*.81+edge+8*bounce
      d[j+3]=p[k+3]
     }
    }

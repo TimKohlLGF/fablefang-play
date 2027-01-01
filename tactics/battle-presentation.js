@@ -66,8 +66,8 @@ const BattleHUD=(()=>{
     if(!out.some(b=>overlaps(p,b))&&!items.some(b=>b.uid!==a.uid&&!b.tower&&Math.abs(p.x-b.x)<b.size*.27+w/2&&Math.abs(p.y+h/2-b.y+b.size*.33)<b.size*.28)){found=p;break}
    }
    if(!found&&!a.tower&&!a.hero){
-    for(let ring=0;ring<=5&&!found;ring++)for(let k=0;k<8&&!found;k++){
-     const angle=k*Math.PI/4+a.uid*.41
+    for(let ring=0;ring<=8&&!found;ring++)for(let k=0;k<12&&!found;k++){
+     const angle=k*Math.PI/6+a.uid*.41
      const p={...a,x:clamp(x+Math.cos(angle)*ring*15,11,549),y:clamp(home+Math.sin(angle)*ring*13,14,850),home,anchorX:x,w:12,h:7,compact:true}
      if(!out.some(b=>overlaps(p,b)))found=p
     }
@@ -82,9 +82,9 @@ const BattleHUD=(()=>{
   for(const a of rows){
    const {x,y,w,h,tint,hp,max}=a,ratio=clamp(hp/max,0,1),big=a.hero||a.tower
    if(Math.hypot(x-a.anchorX,y-a.home)>10){q.save();q.strokeStyle=tint+'c0';q.lineWidth=1.5;q.beginPath();q.moveTo(a.anchorX,a.home);q.lineTo(x,y);q.stroke();q.restore()}
-   if(a.compact){q.fillStyle='#061322';q.beginPath();q.arc(x,y+3,7,0,Math.PI*2);q.fill();q.fillStyle=tint;q.beginPath();q.arc(x,y+3,4.4,0,Math.PI*2);q.fill();q.strokeStyle='#fff6df';q.lineWidth=1;q.stroke();continue}
+   if(a.compact){q.fillStyle='#061322';q.beginPath();q.arc(x,y+3,7,0,Math.PI*2);q.fill();q.strokeStyle='#50626f';q.lineWidth=2;q.beginPath();q.arc(x,y+3,4.7,0,Math.PI*2);q.stroke();if(ratio){q.strokeStyle=tint;q.beginPath();q.arc(x,y+3,4.7,-Math.PI/2,-Math.PI/2+ratio*Math.PI*2);q.stroke()}continue}
    q.fillStyle='#061322f0';q.beginPath();q.roundRect(x-w/2-2,y-2,w+4,big?11:8,4);q.fill();q.strokeStyle=tint;q.lineWidth=.85;q.stroke()
-   if(ratio>0){const grad=q.createLinearGradient(0,y,0,y+6);grad.addColorStop(0,a.friendly?'#c3fff4':'#ffc2ad');grad.addColorStop(1,tint)
+   if(ratio>0){const grad=q.createLinearGradient(0,y,0,y+6);grad.addColorStop(0,a.friendly?'#e1fff5':'#ffe3bd');grad.addColorStop(.38,tint);grad.addColorStop(1,a.friendly?'#257b9b':'#9a3e34')
     q.fillStyle=grad;q.beginPath();q.roundRect(x-w/2,y,w*ratio,big?7:4,2);q.fill()}
    if(a.guard>0){q.fillStyle='#1f2c3a';q.fillRect(x-w/2,y-6,w,3);q.fillStyle='#ffdc8d';q.fillRect(x-w/2,y-6,w*a.guard/a.guardMax,3)}
    if(big){

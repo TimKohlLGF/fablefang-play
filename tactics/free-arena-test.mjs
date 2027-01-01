@@ -57,3 +57,47 @@ for(let r=0;r<6;r++){
 }
 assert(moves>100&&crosses>0&&attacks>0&&diagonals>0)
 console.log('PASS: precise deployment, free routes, physical crossings, combat and deterministic replays', {moves,crosses,attacks,diagonals})
+
+// The engine is the sole source of truth for the visuals and touch assistance.
+const geometry=T.rushGeometry
+assert.equal(geometry.ownMaxY,4.46);assert.equal(geometry.advanceMinY,5.54)
+for(const side of [0,1]){
+ const g=create(),p={x:3,y:side?10:0},a=T.assistPlacement(g,side,p)
+ assert(a.adjusted&&!a.reason&&T.placement(g,side,a.point))
+ assert(Math.hypot(p.x-a.point.x,p.y-a.point.y)<=geometry.towerAssist+.00001)
+ assert((p.y>5)===(a.point.y>5))
+ const edge={x:0,y:side?5.55:4.45};assert(T.freeTerritory(g,side,edge))
+ const water={x:0,y:5};assert.equal(T.assistPlacement(g,side,water).reason,'territory')
+ g.units=g.units.filter(u=>!(u.type==='tower'&&u.side!==side&&!u.king&&u.lane==='left'))
+ assert(T.freeTerritory(g,side,{x:6,y:side?4.1:5.9}))
+ assert(!T.freeTerritory(g,side,{x:6,y:side?3:7}))
+ for(const c of T.roster.filter(c=>c?.type==='spell')){
+  const shape=geometry.shapes[c.shape];assert(shape)
+  const base={x:3,y:5},dir=side?-1:1
+  assert(T.area(c,base,base,side,true))
+  if(shape.kind==='line'){
+   assert(T.area(c,base,{x:3,y:5+(shape.front-.01)*dir},side,true))
+   assert(!T.area(c,base,{x:3,y:5+(shape.front+.01)*dir},side,true))
+   assert(!T.area(c,base,{x:3,y:5-(shape.back+.01)*dir},side,true))
+  }else{
+   assert(T.area(c,base,{x:3+shape.r-.01,y:5},side,true))
+   assert(!T.area(c,base,{x:3+shape.r+.01,y:5},side,true))
+  }
+ }
+}
+assert.equal(T.roster.filter(Boolean).length,67)
+let completed=0,used=new Set()
+for(let n=0;n<48;n++){
+ const region=Math.floor(n/8),j=n%8,deck=T.chapterDeck(j<6?region*6+j:36+2*region+j-6)
+ assert(T.validDeck(deck));deck.forEach(c=>used.add(c))
+ const game=T.make(T.decks[region],deck,region,13007+n*8191);T.openRush(game)
+ for(let tick=0;tick<720&&game.state==='playing';tick++){
+  if(tick%20===0){const plan=T.bot(game,0);if(plan.cards.length){const one={round:game.round,cards:plan.cards.slice(0,1)};if(!T.validate(game,0,one))assert.equal(T.castNow(game,one),null)}}
+  T.pulse(game)
+  assert(game.units.every(u=>Number.isFinite(u.x)&&Number.isFinite(u.y)&&u.hp>0))
+  assert(game.players.every(p=>p.mana>=0&&p.mana<=10&&T.validDeck(p.deck)))
+ }
+ assert.equal(game.state,'finished');completed++
+}
+assert.equal(completed,48)
+console.log('PASS: shared spell geometry, mirrored banks, tower touch assist and all 48 River Rush levels', {completed,opponentCardCoverage:used.size})
