@@ -286,7 +286,7 @@ try{
    const bg=q.createRadialGradient(x+120,y+110,12,x+120,y+135,156);bg.addColorStop(0,'#52645e');bg.addColorStop(1,'#14212c');
    q.fillStyle=bg;q.beginPath();q.roundRect(x+6,y+6,228,278,12);q.fill();q.strokeStyle='#b89f72';q.lineWidth=1.5;q.stroke()
    q.save();q.translate(x+120,y+180);q.fillStyle='#081720a0';q.beginPath();q.ellipse(0,44,74,19,0,0,7);q.fill()
-   PaintedArmy.draw(q,id,id===7?146:152,i%2,{tijd:1.04,yaw:-.31,strike:0,walk:0,alive:true});q.restore()
+   RealmRig3D.draw(q,id,id===7?146:152,i%2,{tijd:1.04,yaw:-.31,strike:0,walk:0,alive:true});q.restore()
    q.fillStyle='#ffe0a6';q.font='700 18px Georgia';q.textAlign='center';q.fillText(Tactics.roster[id].names[0],x+120,y+267)
   })
   return cv.toDataURL('image/png').split(',')[1]
@@ -330,6 +330,30 @@ try{
  })
  assert.equal(motionQA.poses,15);assert.equal(motionQA.projectiles,7);assert.equal(motionQA.powers,6);assert(motionQA.contacts>0&&motionQA.slashes===3&&motionQA.bodyFrames===8)
  console.log('Distinct body movement, projectile, slash and contact families',motionQA)
+ const gpuQA=await page.evaluate(()=>{
+  const cv=document.createElement('canvas');cv.width=360;cv.height=260;const q=cv.getContext('2d'),poses=new Set()
+  const supported=RealmRig3D.available(),before=RealmRig3D.status()
+  for(let k=0;k<8;k++){
+   q.clearRect(0,0,360,260)
+   RealmRig3D.begin(q,1)
+   for(const [i,id] of [1,2,7].entries()){
+    const style=BattleStyle[id];q.save();q.translate(60+i*120,160)
+    const a={tijd:k*.13,stride:k*.72,walk:1,yaw:k*Math.PI/4,alive:true,choreo:BattleMotion.pose(style.weapon,k/8,style.release)}
+    a.strike=a.choreo.force;RealmRig3D.draw(q,id,105,i%2,a);q.restore()
+    if(!a.muzzle||!Number.isFinite(a.muzzle.x+a.muzzle.y))throw Error('Missing 3D weapon anchor')
+   }
+   RealmRig3D.end(q)
+   const p=q.getImageData(0,0,360,260).data
+   for(let col=0;col<3;col++){let opaque=0;for(let y=0;y<260;y++)for(let x=col*120;x<(col+1)*120;x++)if(p[(y*360+x)*4+3]>170)opaque++;if(opaque<240)throw Error('Blank 3D model '+col+' at '+k)}
+   poses.add(cv.toDataURL())
+  }
+  const after=RealmRig3D.status()
+  return {supported,poses:poses.size,frames:after.frames-before.frames,draws:after.draws-before.draws,error:after.lastError,gpu:after.gpu}
+ })
+ assert.equal(gpuQA.poses,8)
+ if(gpuQA.supported){assert(gpuQA.gpu,JSON.stringify(gpuQA));assert.equal(gpuQA.frames,8);assert.equal(gpuQA.draws,24)}
+ console.log('3D meshes, full yaw, animation and one composited GPU surface',gpuQA)
+
 
  // Run the deployed hero match to completion, then replay its inputs.
  const fastForward=()=>page.evaluate(()=>{
@@ -422,6 +446,7 @@ try{
  })
  await page.getByRole('button',{name:'Begin battle',exact:true}).click()
  await page.waitForFunction(()=>window.fxQA?.projectiles>1&&window.fxQA?.contacts>0,null,{timeout:22000})
+ assert(['gpu','cpu'].includes(await board.getAttribute('data-rig3d')),'The live board uses the 3D renderer')
  const fxQA=await page.evaluate(()=>({projectiles:fxQA.projectiles,contacts:fxQA.contacts,wrong:fxQA.wrong}))
  assert.equal(fxQA.wrong,0,JSON.stringify(fxQA))
  await page.screenshot({path:'tactics-contact-'+process.argv[2]+'.png'})

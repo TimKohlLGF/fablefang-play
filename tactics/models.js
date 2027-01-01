@@ -35,14 +35,14 @@ const BattleRig=(()=>{
   [-34,24,16,19,38],[31,-12,9,17,35],[-51,38,7,7,77],[47,-13,-23,14,52],[52,35,17,22,38],[-81,16,3,6,64],
   [19,41,12,23,32],[-22,-26,14,10,55],[13,44,6,11,63],[-36,35,-19,16,72]]
  gait[65]=[58,29,-16,11,65];gait[66]=[-38,36,14,25,27];gait[67]=[35,-20,11,13,59]
- function render(q,id,size,enemy,a,forceCanvas=false){
+ function render(q,id,size,enemy,a,forceCanvas=false,collect=false){
   const [fur,coat,kind]=styles[id],fox=kind==='fox',gold=0xc79344,steel=0x8597ab,ink=0x302a33,team=enemy?0xe34844:0x249de9
   const t=a.tijd,phase=a.stride||0,run=a.walk||0,swing=sin(phase)*run,raw=a.strike||0
   const [twist,lean,roll,bounce,load]=gait[id],hit=raw<0?raw*load/50:raw,curve=a.choreo,weight=curve?.weight||0
   const move=BattleStyle[id],smash=move.weapon==='hammer'||move.weapon==='slam'
   const width=[1,1.08,.82,.83,1.32,.78,.85,1.38,1.15,1.26,.98,.85,1.12,.83,1.38,.83,.88,1,.95,1.06,.79,1.13,.77,1,.99,1,.83,.87,.9,1.21,.74,.91,.86,1.33,1,.79,1.12,.95,.98,1.24,1][id]??(id===65?1.18:id===66?.82:.87)
   const stature=[1,1.08,.94,1.12,1.03,1.17,1.15,1.20,.94,1.15,1,1.10,1.03,1.12,1.11,.94,.77,1,1.04,1.04,1.14,.91,.88,1,1.13,1,1.19,1.02,1.16,.96,1,.94,1.05,1.12,1,1.17,1.05,.91,1.08,.95,1][id]??1.07
-  const yaw=(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit+(curve?.twist||0)*.26,C=cos(yaw),S=sin(yaw)
+  const yaw=collect?0:(a.yaw??(enemy?.38:PI-.38))+(.05+bounce*.004)*swing+twist*.011*hit+(curve?.twist||0)*.26,C=cos(yaw),S=sin(yaw)
   const bob=-(.55+bounce*.076)*run*cos(phase*2)-(a.reeling||0)*2.5+.95*sin((2+move.stride*.11)*t+id)-(smash?5:1.5)*hit*hit+ (a.nu?.y||0)*-.16+((curve?.air||0)*12)-Math.abs(weight)*1.5
   const faces=[];a.muzzle=null
   function project(x,h,z){
@@ -51,11 +51,11 @@ const BattleRig=(()=>{
    z+=spine*(lean*hit*.008+run*.067+(a.charge||0)*.13+weight*.12)
    x+=spine*(roll*hit*.008+swing*.04+(curve?.roll||0)*.09)
    const d=z*C-x*S;return [x*C+z*S,d*.45-h*.893,d*.893+h*.45,x,h,z]}
-  function anchor(x,h,z){const p=project(x,h,z);a.muzzle={x:p[0]*size/82,y:p[1]*size/82+size*.29}}
+  function anchor(x,h,z){const p=project(x,h,z);a.muzzle={x:p[0]*size/82,y:p[1]*size/82+size*.29};if(collect)a.meshMuzzle=p.slice(3)}
   function face(p,color,normals=null){
    const [u,v,w]=p,dx=v[0]-u[0],dy=v[1]-u[1],dz=v[2]-u[2],ex=w[0]-u[0],ey=w[1]-u[1],ez=w[2]-u[2]
    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex
-   if(nz<=0)return
+   if(!collect&&nz<=0)return
    const mag=Math.hypot(nx,ny,nz)||1,n=[nx/mag,ny/mag,nz/mag]
    const light=(-.48*nx-.66*ny+.57*nz)/mag
    faces.push([p.reduce((s,v)=>s+v[2],0)/p.length,p,shade(color,Math.max(7,Math.round(11.5+7.5*light))),color,n,normals])
@@ -437,6 +437,7 @@ const BattleRig=(()=>{
   if(!a.muzzle)anchor(0,head+7,19)
 
   }
+  if(collect)return {faces,muzzle:a.meshMuzzle||[0,38,12]}
   q.save();q.translate(0,size*.29);q.scale(size/82,size/82)
   // Living actors cannot inherit a defeated animation's opacity.
   q.globalAlpha*=a.alive?1:1-(a.nu?.weg||0);q.rotate(a.alive&&a.actie==='verslagen'?0:a.nu?.rot||0)
@@ -448,7 +449,7 @@ const BattleRig=(()=>{
  // Store one pose per active actor. Keep movement at display refresh rate
  // and redraw immediately on turning, attacking, landing or changing action.
  function draw(q,id,size,enemy,a){
-  if(!a){render(q,id,size,enemy,{tijd:0});return}
+  if(!a){render(q,id,size,enemy,{tijd:0,alive:true});return}
   if(!a.pose){
    a.pose=document.createElement('canvas')
    // Supersample silhouettes for smoother edges on Retina screens.
@@ -458,7 +459,7 @@ const BattleRig=(()=>{
   }
   const age=a.tijd-(a.poseTime??-1)
   const interval=a.actie==='rust'&&!flying.has(styles[id][2])?.095:.033+(a.detail||0)
-  if((a.poseBudget!==false||a.poseTime===undefined)&&(age>=interval||a.poseAction!==a.actie||a.poseSize!==size||a.poseAlive!==a.alive||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
+  if((a.poseBudget!==false||a.poseTime===undefined)&&(age<0||age>=interval||a.poseAction!==a.actie||a.poseSize!==size||a.poseAlive!==a.alive||Math.abs((a.poseYaw||0)-(a.yaw||0))>.12||Math.abs((a.poseStrike||0)-(a.strike||0))>.35)){
    const ctx=a.pose.getContext('2d')
    ctx.setTransform(1.5,0,0,1.5,144,154.5);ctx.clearRect(-96,-103,192,192)
    render(ctx,id,size,enemy,a,a.forceCanvas)
@@ -600,16 +601,13 @@ const BattlePortrait=(()=>{
   const cv=document.createElement('canvas');cv.width=cv.height=128
   const q=cv.getContext('2d'),img=PaintedArmy.get(id)
   if(!img)return cv
-  const hue=BattleStyle[id].color
-  const light=q.createRadialGradient(65,49,5,64,62,88)
-  light.addColorStop(0,hue);light.addColorStop(.55,hue+'77');light.addColorStop(1,'#0c101b')
-  q.fillStyle='#132237';q.fillRect(0,0,128,128);q.fillStyle=light;q.fillRect(0,0,128,128)
-  q.imageSmoothingQuality='high';q.shadowColor='#060a14cc';q.shadowOffsetY=4;q.shadowBlur=6
-  // Use the very same shaded character relief as the arena and inspector.
-  const model=RushRelief.view(img,id,0,1,0)
-  q.drawImage(model,2,1,124,124)
-  q.shadowBlur=0;q.shadowOffsetY=0
-  const shade=q.createLinearGradient(0,0,128,128);shade.addColorStop(0,'#fff5cd23');shade.addColorStop(.42,'#ffffff00');shade.addColorStop(1,'#08162244');q.fillStyle=shade;q.fillRect(0,0,128,128)
+  const card=Tactics.roster[id]
+  CardFinish.paint(q,card,()=>{
+   // Use the original hand-painted character, not a generic icon. The
+   // same model identity and equipment are animated on the field.
+   q.imageSmoothingQuality='high';q.shadowColor='#030916c0';q.shadowOffsetY=4;q.shadowBlur=6
+   q.drawImage(img,3,0,122,122);q.shadowBlur=0;q.shadowOffsetY=0
+  })
   portraits.set(id,cv);return cv
  }
 })()

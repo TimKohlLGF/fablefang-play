@@ -64,6 +64,12 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  section.deck .rack button canvas{width:100%;height:82px;flex:0 0 82px;object-fit:contain;background:#101827;border-radius:8px}
  section.deck .rack .card-label{display:grid;place-items:center;min-height:26px;width:100%;line-height:1.12;font-size:11px;white-space:normal;overflow-wrap:anywhere}
  section.deck .rack button .cost{top:3px;left:3px}
+ .rack button[data-card-kind]{isolation:isolate;position:relative}
+ .rack button[data-card-kind] .cost{border:1.5px solid #ffe6bc;background:radial-gradient(circle at 35% 18%,#efd4ff,#9664e0 43%,#4b246e 77%,#22153d);box-shadow:0 2px 3px #020510b0,inset 0 1px 2px #fff9}
+ .rack button[data-card-kind] canvas{outline:1px solid #ffffff20;outline-offset:-1px}
+ .rack button[data-card-kind] .card-label{text-shadow:0 1px 2px #030714,0 0 6px #030714;background:linear-gradient(180deg,#121d2be6,#080f1cee);border-top:1px solid #f3d9a64a}
+ .rack button[data-card-kind].on .card-label{color:#fff3d4}
+ .rack button[data-card-kind]:active:not(:disabled){filter:brightness(1.11)}
  .rack button[data-card-kind]{--accent:#78a7c7;--material:#183044}.rack button[data-card-kind=hero]{--accent:#e7bf73;--material:#63462d}.rack button[data-card-kind=air]{--accent:#8dddeb;--material:#14546b}.rack button[data-card-kind=spell]{--accent:#c6a0fa;--material:#573c82}.rack button[data-card-kind=building]{--accent:#9ddaab;--material:#2e5949}
  section.deck .rack button[data-card-kind]{border-color:var(--accent);background:linear-gradient(148deg,var(--material),#101828 85%);box-shadow:inset 0 1px #fff5d88c,0 3px 0 #070c17,0 5px 8px #0308166e}
  section.deck .rack button[data-card-kind].on{background:linear-gradient(155deg,#ffdf94,#b97d37);color:#251808;border-color:#fff1b7}
@@ -189,9 +195,11 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  const portraits=new Map()
  function art(c){
   const cv=document.createElement('canvas');cv.width=128;cv.height=128;
-  if(c.type==='building'){const q=cv.getContext('2d');const bg=q.createRadialGradient(64,58,8,64,64,90);bg.addColorStop(0,BattleStyle[c.id].color);bg.addColorStop(1,'#111a2b');q.fillStyle=bg;q.fillRect(0,0,128,128);q.save();q.translate(64,80);ArenaStructure.draw(q,c.id,region,0,116);q.restore();return cv}
   if(BattleRig.styles[c.id]){cv.dataset.rig=String(c.id);const q=cv.getContext('2d');const draw=()=>{q.clearRect(0,0,128,128);q.drawImage(BattlePortrait(c.id),0,0)};draw();TacticsArt.ready.then(draw).catch(()=>{});return cv}
-  const draw=()=>{const q=cv.getContext('2d');if(!TacticsArt.card(q,c,0,0,128,128,0))drawToken(q,c,64,64,50,'#d7ad64')};
+  const draw=()=>{const q=cv.getContext('2d');q.clearRect(0,0,128,128);CardFinish.paint(q,c,()=>{
+   if(c.type==='building'){q.save();q.translate(64,85);ArenaStructure.draw(q,c.id,0,0,121);q.restore()}
+   else if(!TacticsArt.card(q,c,5,5,118,118,0))drawToken(q,c,64,64,48,'#d7ad64')
+  })};
   draw();TacticsArt.ready.then(draw).catch(()=>{});return cv
  }
  function realmArt(r,parent,cls='realm-art'){
@@ -316,10 +324,10 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    const bg=q.createRadialGradient(240,130,15,240,160,260);bg.addColorStop(0,style.color+'7c');bg.addColorStop(.58,'#263947');bg.addColorStop(1,'#0b1725');q.fillStyle=bg;q.fillRect(0,0,480,320)
    q.save();q.fillStyle='#10202999';q.beginPath();q.ellipse(240,251,103,30,0,0,Math.PI*2);q.fill()
    q.lineWidth=2;q.strokeStyle=style.color+'9c';q.beginPath();q.ellipse(240,251,94,26,0,0,Math.PI*2);q.stroke();q.restore()
-   actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=-.48+(mode==='walkPose'?Math.sin(t*1.12)*.64:Math.sin(t*.65)*.20)
+   actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=reduced()?-.48:mode==='walkPose'?t*.65-.48:mode==='restPose'?t*.45-.48:-.48+Math.sin(t*.65)*.20
    actor.choreo=BattleMotion.pose(style.weapon,p,style.release);actor.strike=actor.choreo.force;actor.actie=mode==='walkPose'?'lopen':mode==='attackPose'?'aanval':'rust'
    q.save();q.translate(240,198)
-   if(c.type==='troop')PaintedArmy.draw(q,id,209,0,actor)
+   if(c.type==='troop')RealmRig3D.draw(q,id,209,0,actor)
    else if(c.type==='building'){ArenaStructure.draw(q,id,region,0,166);RealmFX.mount(q,id,t,p,-.3,style.color)}
    else{TacticsArt.card(q,c,-65,-100,130,130,0)}
    q.restore()
@@ -389,7 +397,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   let lastPose=-100
   function pose(t){
    if(!face.isConnected||closed)return
-   if(t-lastPose>=85){lastPose=t;ctx.clearRect(-120,-165,240,240);PaintedArmy.draw(ctx,lead,211,1,{tijd:t/1000,yaw:-.32+.25*Math.sin(t*.0016),alive:true})}
+   if(t-lastPose>=85){lastPose=t;ctx.clearRect(-120,-165,240,240);RealmRig3D.draw(ctx,lead,211,1,{tijd:t/1000,yaw:-.32+.25*Math.sin(t*.0016),alive:true,quality:1})}
    if(!reduced())frame=requestAnimationFrame(pose)
   }
   pose(0)
@@ -564,6 +572,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  function launchRush(watch){
   buffered=null;replaying=watch;cursor=0
   if(watch)local=JSON.parse(recording.initial)
+  RealmRig3D.warm([2,...local.players.flatMap(p=>p.deck)])
   stats={byCard:[new Map(),new Map()],cards:[0,0],strikes:[0,0],damage:[0,0]}
   orders=[];power=null;selected=0;msg='';drag=null;targetMode='';firstTarget=null
   actors.clear();scene=null;ambientTerrain=null;pausedAt=0;offset=0;previousFrame=0;game=null;lastEvents='';paused=false;deadline=performance.now()+2000;setGame(T.view(local,0))
@@ -877,7 +886,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
   if(c.type==='building'&&game.free){ArenaStructure.draw(q,c.id,game.region,side,size);q.restore();return}
   if(BattleRig.styles[c.id]){
-   if(!PaintedArmy.draw(q,c.id,size,side,actor||{}))BattleRig.draw(q,c.id,size,side,actor);q.restore();return
+   RealmRig3D.draw(q,c.id,size,side,actor||{tijd:0,alive:true,yaw:side?.35:Math.PI-.35,quality:1});q.restore();return
   }
   if(c.type==='building'&&!actor&&Live.keys[c.id]){
    if(!portraits.has(c.id))portraits.set(c.id,Live.figure(c.id,0,0,size))
@@ -899,7 +908,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   q.drawImage(ghostCache.get(key),x-108,y-108)
  }
  function drawBoard(cv,phase=clamp(1-(fxUntil-timeNow())/duration),withEffects=false){
-  const q=cv.getContext('2d'),s=game.side,S=80,hud=[],placed=[],renderedTroops=[]
+  const q=cv.getContext('2d'),s=game.side,S=80,hud=[],placed=[],renderedTroops=[],post=[]
   if(game.free&&!reduced())renderBudget.begin(performance.now(),actors,game.units.length)
   const visualQuality=game.free&&!reduced()?renderBudget.level():2
   if(!terrain||terrainRegion!==game.region||terrainFree!==!!game.free){
@@ -996,6 +1005,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    const point=path&&motion<1?(game.free&&path.ms?BattleMotion.sample(path,now):travel(path.points,motion)):pos(u,s)
    positions.set(u.uid,{point,motion,path})
   }
+  RealmRig3D.begin(q,visualQuality)
   for(const u of units.sort((a,b)=>game.free?(Number(!!b.end)-Number(!!a.end)||Number(a.type==='troop')-Number(b.type==='troop')||Number(a.air)-Number(b.air)||positions.get(a.uid).point.y-positions.get(b.uid).point.y||a.uid-b.uid):pos(a,s).y-pos(b,s).y||Number(a.air)-Number(b.air))){
    if(!u.end&&u.side!==s&&BattleVisibility.concealed(u,C[u.id],game.pulse||0))continue
    const {point:p,motion,path}=positions.get(u.uid)
@@ -1200,13 +1210,14 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    if(game.free&&u.emberAt){const f=reduced()?0:now*.006;q.save();for(let j=0;j<3;j++){const ex=x+(j-1)*11,ey=y-8-7*Math.sin(f+j);glow(q,ex,ey,16,'#ff9b3885');q.fillStyle='#ffcb6b';q.beginPath();q.ellipse(ex,ey,3.8,7.5,Math.sin(f+j)*.5,0,Math.PI*2);q.fill()}q.restore()}
    if(game.free){
     hud.push({uid:u.uid,x,y,size,tint,hp,max:u.max,guard:u.guard,guardMax:u.guardMax,tower:u.type==='tower',king:u.king,hero:!!c.hero,label:c.hero?c.names[lang].split(' ')[0]:'',squad:!!u.squad,friendly:u.side===s,priority:u.king?6:u.type==='tower'?5:c.hero?4:hp<u.max?2:u.squad?0:1})
-   }else{
+   }else{post.push(()=>{
    const barY=Math.min(856,y+size*.39),fraction=clamp(hp/u.max),bw=u.king?60:48
    q.fillStyle='#0c1520';q.beginPath();q.roundRect(x-bw/2-2,barY-2,bw+4,10,4);q.fill()
    const health=q.createLinearGradient(0,barY,0,barY+6);health.addColorStop(0,u.side===s?'#b9f4f4':'#ffb19a');health.addColorStop(1,tint);q.fillStyle=health;if(fraction>0){q.beginPath();q.roundRect(x-bw/2,barY,bw*fraction,6,2);q.fill()}
    if(u.guard>0){q.fillStyle='#192637';q.fillRect(x-bw/2,barY-7,bw,4);q.fillStyle='#ffdf86';q.fillRect(x-bw/2,barY-7,bw*u.guard/u.guardMax,4)}
    q.font='bold 14px system-ui';q.textAlign='center';q.strokeStyle='#101923';q.lineWidth=3;q.strokeText(String(Math.round(hp)),x,barY+20);q.fillStyle='#fff7e2';q.fillText(String(Math.round(hp)),x,barY+20)
-   }
+   })}
+   const statusPaint=()=>{
    if(hpt&&hpProgress>0&&hpProgress<1&&hpt.from!==hpt.to){q.save();q.globalAlpha=1-hpProgress;q.font='bold 20px system-ui';q.textAlign='center';q.strokeStyle='#111b23';q.lineWidth=3;const text=(hpt.to>hpt.from?'+':'−')+Math.abs(hpt.delta??(hpt.to-hpt.from));q.strokeText(text,x+23,y-25-hpProgress*20);q.fillStyle=hpt.to>hpt.from?'#a7ffd1':'#ffe6ad';q.fillText(text,x+23,y-25-hpProgress*20);q.restore()}
    if(game.rush&&(u.boost||u.silence||u.root||u.freeze)){
     const key=u.freeze?'freeze':u.root?'root':u.silence?'silence':'boost',color={freeze:'#aaf4ff',root:'#aeff79',silence:'#f68deb',boost:'#ffe181'}[key]
@@ -1215,11 +1226,15 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     q.beginPath();q.arc(x,y,33,-Math.PI/2,Math.PI*(2*clamp(remain/total)-.5));q.stroke()
     q.fillStyle=color;q.font='bold 20px system-ui';q.fillText(u.freeze?'❄':u.root?'⌁':u.silence?'×':'↑',x-24,y-25);q.restore()
    }
+   }
+   post.push(statusPaint)
    if(!game.rush&&(u.freeze||u.root)){q.strokeStyle='#c7f5ff';q.lineWidth=3;q.beginPath();q.arc(x,y,30,0,Math.PI*2);q.stroke()}
    if(u.king&&!u.awake){q.strokeStyle='#091322';q.fillStyle='#e6d9ac';q.font='bold 19px Georgia';q.strokeText('Z',x+30,y-25);q.fillText('Z',x+30,y-25)}
   }
+  RealmRig3D.end(q);cv.dataset.rig3d=RealmRig3D.status().gpu?'gpu':'cpu'
+  if(game.free&&withEffects)drawEffects(cv,'front',visualQuality)
+  for(const paint of post)paint()
   if(game.free){
-   if(withEffects)drawEffects(cv,'front',visualQuality)
    const hudRows=BattleHUD.render(q,hud)
    // A final team glyph remains legible above airborne and ground units.
    for(const a of renderedTroops){
@@ -1269,7 +1284,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     }
    }
   }
-  if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality)}}
+  if(game.free&&!reduced()){renderBudget.finish(performance.now());if(stamp-(Number(cv.dataset.sampledAt)||0)>500){cv.dataset.sampledAt=String(stamp);cv.dataset.renderQuality=String(visualQuality);cv.dataset.frameRate=String(renderBudget.snapshot().fps)}}
  }
  function drawEffects(cv,layer='all',quality=2){
   const q=cv.getContext('2d'),s=game.side,now=timeNow()

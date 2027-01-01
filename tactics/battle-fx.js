@@ -104,12 +104,33 @@ const BattleFX=(()=>{
  }
  // The main burst remains behind the army. These brief contact sparks sit
  // above it but under the health indicators so the hit reads immediately.
+ // Lighted 3D fragments are projected from ballistic XYZ trajectories.
+ // The three faces of each shard turn independently; ground shadows follow
+ // their landing position instead of sticking to the character.
+ function fragments(q,x,y,f,c,seed,r,quality,solid=false){
+  if(quality===0)return
+  const n=quality===2?9:5
+  for(let i=0;i<n;i++){
+   const angle=i*2.399+seed,progress=1-(1-f)**2,dist=r*(.45+.55*Math.abs(Math.sin(seed+i*1.7)))*progress,
+    xx=x+Math.cos(angle)*dist,ground=y+Math.sin(angle)*dist*.52,h=(12+i%4*5)*4*f*(1-f),yy=ground-h,
+    side=2.2+(i%3)*.65,turn=angle+f*7.5
+   q.save();q.globalAlpha*=(1-f)*.94
+   if(solid)ellipse(q,xx,ground,side*1.3,side*.5,'#18262b85')
+   q.translate(xx,yy);q.rotate(turn)
+   const top=[0,-side*1.6],left=[-side,side*.7],right=[side,side*.7],front=[0,side*1.5]
+   for(const [a,b,d,col] of [[top,left,front,'#fff2cb'],[top,right,front,c],[left,right,front,solid?'#5c5960':c+'99']]){
+    q.beginPath();q.moveTo(...a);q.lineTo(...b);q.lineTo(...d);q.closePath();q.fillStyle=col;q.fill()
+   }
+   q.restore()
+  }
+ }
  function contact(q,x,y,t,style,seed,large=false,quality=2){
   const f=clamp(t);if(f>=1)return
   const c=style.color,r=large?31:20
   q.save();q.globalAlpha*=1-f
   if(f<.36){const k=1-f/.36;glow(q,x,y,10+12*k,c+'a8');glow(q,x,y,7+5*k,'#fff4d0d9')}
   const count=quality===0?3:quality===1?5:7
+  fragments(q,x,y,f,c,seed,r*1.28,quality,['slam','hammer','stone','ram'].includes(style.weapon))
   for(let j=0;j<count;j++){
    const a=j*2.399+seed,dist=5+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.8-9*f
    q.strokeStyle=j%3===0?'#fff5d5':c;q.lineWidth=1.8*(1-f)+.5
@@ -138,6 +159,16 @@ const BattleFX=(()=>{
   q.beginPath();q.ellipse(x,y+9,8+f*r*1.1,4+f*r*.55,0,0,Math.PI*2);q.stroke()
   q.strokeStyle='#fff0c8';q.globalAlpha=(1-f)*.5;q.lineWidth=1
   q.beginPath();q.ellipse(x,y+9,6+f*r*.84,3+f*r*.42,0,0,Math.PI*2);q.stroke();q.restore()
+  if(quality>0){
+   const radius=7+f*r*1.1,wall=8*(1-f),steps=quality===2?22:14
+   // A beveled, ground-aligned expanding pressure wave.
+   q.save();q.globalAlpha=(1-f)*.48
+   for(let i=0;i<steps;i++){
+    const a=i/steps*Math.PI*2,b=(i+1)/steps*Math.PI*2
+    const px=x+Math.cos(a)*radius,py=y+9+Math.sin(a)*radius*.5,nx=x+Math.cos(b)*radius,ny=y+9+Math.sin(b)*radius*.5
+    q.fillStyle=i%2?c:'#fff4cd';q.beginPath();q.moveTo(px,py);q.lineTo(nx,ny);q.lineTo(nx,ny-wall);q.lineTo(px,py-wall);q.closePath();q.fill()
+   }q.restore()
+  }
   if(heavy){
    q.strokeStyle='#cfb58f';q.lineWidth=4*(1-f)+.5;q.beginPath();q.ellipse(x,y+12,9+f*r,5+f*r*.55,0,0,Math.PI*2);q.stroke()
    for(let j=0;j<(quality===0?5:quality===1?8:large?14:8);j++){const a=j*2.399+seed,dist=8+f*r,xx=x+Math.cos(a)*dist,yy=y+Math.sin(a)*dist*.65-44*f*(1-f)

@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {roster} from './cards.mjs'
 const read=n=>readFileSync(new URL(n,import.meta.url),'utf8')
 const {Signature,BattleRig,BattleMotion}=new Function(read('motion.js')+read('models.js')+read('signatures.js')+';return {Signature,BattleRig,BattleMotion}')()
@@ -68,3 +69,19 @@ const laid=BattleHUD.layout(crowded);assert(laid.some(a=>a.uid===0)&&laid.some(a
 assert(laid.every(a=>a.y>=14&&a.y<=856&&a.x>0&&a.x<560))
 for(let i=0;i<laid.length;i++)for(let j=i+1;j<laid.length;j++){const a=laid[i],b=laid[j];assert(Math.abs(a.x-b.x)>=(a.w+b.w)/2+4||Math.abs(a.y-b.y)>=(a.h+b.h)/2+3)}
 console.log('PASS: visual quality adapts and recovers; crowded health indicators remain separate')
+
+// The production 3D renderer uses matching, closed spatial meshes for each
+// troop. Test all vertex buffers, movement morphs and different depth axes.
+const RealRig=new Function('Tactics',read('motion.js')+read('models.js')+read('rig3d.js')+';return RealmRig3D')({roster})
+const silhouettes=new Set()
+for(const c of roster.filter(c=>c?.type==='troop')){
+ const mesh=RealRig.model(c.id),d=mesh.data
+ assert(mesh.count>200&&d.length===mesh.count*21&&d.every(Number.isFinite),'Valid triangulated mesh '+c.id)
+ let lo=Infinity,hi=-Infinity,moving=0,striking=0
+ for(let i=0;i<d.length;i+=21){lo=Math.min(lo,d[i+2]);hi=Math.max(hi,d[i+2]);if(Math.abs(d[i+9])+Math.abs(d[i+10])+Math.abs(d[i+11])>.05)moving++;if(Math.abs(d[i+18])+Math.abs(d[i+19])+Math.abs(d[i+20])>.05)striking++}
+ assert(hi-lo>10&&moving>20&&striking>20,'Genuine spatial gait & strike morph '+c.id)
+ silhouettes.add(createHash('sha256').update(Buffer.from(d.buffer)).digest('hex'))
+}
+assert.equal(silhouettes.size,43)
+assert(RealRig.status().cache<=18)
+console.log('PASS: 43 distinct volumetric troop meshes, stable topology, gait and weapon morphs')
