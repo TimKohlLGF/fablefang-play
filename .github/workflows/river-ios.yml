@@ -1,0 +1,42 @@
+name: River Rush iOS
+on:
+  push:
+    branches: [river-rush-ios]
+    paths: ['ios/**','tactics/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: river-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ios
+            tactics
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RiverRush-unsigned
+          path: ios/output/RiverRush-unsigned.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RiverRush-Simulator
+          path: ios/output/RiverRush-Simulator.zip
+          if-no-files-found: error
+      - run: bash ios/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-check
+          path: ios/output/*.png
