@@ -1,0 +1,78 @@
+name: River Rush Play bundle verification
+on:
+  push:
+    branches: [river-rush-ios]
+    paths: ['.github/workflows/river-bundle.yml']
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Android build run ID from this repository
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build || '53245903336' }}
+          name: RiverRush-Android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Fetch Google bundletool and verify the release digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jar=bundletool-all-1.18.3.jar
+          gh api repos/google/bundletool/releases/tags/1.18.3 > release.json
+          digest=$(jq -r --arg jar "$jar" '.assets[]|select(.name==$jar)|.digest' release.json)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          curl -fsSL --retry 3 "https://github.com/google/bundletool/releases/download/1.18.3/$jar" -o tool.jar
+          echo "${digest#sha256:}  tool.jar" | sha256sum -c -
+      - name: Validate release AAB and derive a test-only universal APK
+        run: |
+          set -euo pipefail
+          aab=RiverRush-unsigned.aab
+          sha256sum "$aab" > checksums.txt
+          java -jar tool.jar validate --bundle="$aab" | tee validation.txt
+          java -jar tool.jar dump manifest --bundle="$aab" --module=base > manifest.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root=ET.parse("manifest.xml").getroot()
+          android="{http://schemas.android.com/apk/res/android}"
+          assert root.get('package')=='nl.timsapp.riverrush'
+          assert root.find('uses-sdk').get(android+'targetSdkVersion')=='36'
+          assert root.find('application').get(android+'debuggable','false')=='false'
+          assert not root.findall('uses-permission')
+          PY
+          keytool -genkeypair -keystore "$RUNNER_TEMP/temporary.jks" -alias local -keyalg RSA -keysize 2048 -validity 2 -dname "CN=River Rush Test" -storepass android -keypass android
+          java -jar tool.jar build-apks --bundle="$aab" --output=test.apks --mode=universal --ks="$RUNNER_TEMP/temporary.jks" --ks-key-alias=local --ks-pass=pass:android --key-pass=pass:android
+          unzip -p test.apks universal.apk > RiverRush-test.apk
+          unzip -p "$aab" base/assets/game.html > bundled-game.html
+          unzip -p RiverRush-test.apk assets/game.html | cmp - bundled-game.html
+          sha256sum RiverRush-test.apk bundled-game.html >> checksums.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-validation
+          path: |
+            manifest.xml
+            checksums.txt
+            validation.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RiverRush-Android
+          path: RiverRush-test.apk
+          retention-days: 1
+  launch:
+    needs: verify-bundle
+    uses: ./.github/workflows/river-device.yml
+    with:
+      build: ${{ format('{0}', github.run_id) }}
