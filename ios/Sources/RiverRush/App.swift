@@ -16,7 +16,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-final class GameController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
+final class GameController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var web: WKWebView!
     override var prefersStatusBarHidden: Bool { true }
     private var game: URL {
@@ -28,10 +28,11 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
     }
     override func loadView() {
         let config = WKWebViewConfiguration()
-        config.userContentController.add(self, name: "support")
+
         config.allowsInlineMediaPlayback = true
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
+        web.uiDelegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.bounces = false
         web.isOpaque = false
@@ -49,19 +50,12 @@ final class GameController: UIViewController, WKNavigationDelegate, WKScriptMess
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(action.request.url?.standardizedFileURL == game.standardizedFileURL ? .allow : .cancel)
     }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, presentedViewController == nil else { return }
-        let info = UIAlertController(title: "River Rush · Timsapp", message: "Deze offline versie bewaart je spelvoortgang en instellingen op dit apparaat. De game verstuurt ze niet naar Timsapp.\n\nSupport\nsupport@timsapp.nl\nhelp@timsapp.nl\n\nPrivacy\nprivacy@timsapp.nl", preferredStyle: .alert)
-        info.addAction(UIAlertAction(title: "Sluiten", style: .cancel))
-        info.addAction(UIAlertAction(title: "Spelgegevens wissen…", style: .destructive) { [weak self] _ in
-            let check = UIAlertController(title: "Alle voortgang, decks en instellingen definitief wissen?", message: nil, preferredStyle: .alert)
-            check.addAction(UIAlertAction(title: "Annuleren", style: .cancel))
-            check.addAction(UIAlertAction(title: "Wissen", style: .destructive) { _ in
-                self?.web.evaluateJavaScript("localStorage.clear();location.reload()", completionHandler: nil)
-            })
-            self?.present(check, animated: true)
-        })
-        present(info, animated: true)
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard presentedViewController == nil else { completionHandler(false); return }
+        let dialog = UIAlertController(title: "River Rush", message: message, preferredStyle: .alert)
+        dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        dialog.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(dialog, animated: true)
     }
     #if targetEnvironment(simulator)
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

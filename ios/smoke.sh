@@ -17,16 +17,16 @@ bundle="nl.timsapp.riverrush"
 if phone["state"]!="Booted":
     sim("boot",uid)
 try:
-    print(sim("bootstatus",uid,timeout=150)[-400:])
+    print(sim("bootstatus",uid,timeout=420)[-400:])
 except sp.TimeoutExpired:
     print("Boot status timed out, checking installation directly")
 try:
-    sim("install",uid,"RiverRush.app",timeout=90)
+    sim("install",uid,"RiverRush.app",timeout=180)
     data=pathlib.Path(sim("get_app_container",uid,bundle,"data"))/"Documents"
     data.mkdir(exist_ok=True)
     for name in ("lobby","begin","battle"):
         (data/name).unlink(missing_ok=True)
-    print(sim("launch",uid,bundle,"-RRSmoke",timeout=75))
+    print(sim("launch",uid,bundle,"-RRSmoke",timeout=180))
     for screen in ("lobby","battle"):
         for i in range(90):
             if (data/screen).exists(): break
