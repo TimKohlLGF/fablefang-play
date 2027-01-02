@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' version '8.11.1' }
+android {
+    namespace 'nl.timsapp.riverrush'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'nl.timsapp.riverrush'
+        minSdk 29
+        targetSdk 36
+        versionCode 3
+        versionName '0.2.0'
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('game')
+}
+tasks.register('bundleGame', Exec) {
+    workingDir rootProject.file('..')
+    commandLine 'node','ios/game.mjs'
+    doLast {
+        copy {
+            from rootProject.file('../ios/Sources/RiverRush/Resources/game.html')
+            into layout.buildDirectory.dir('game')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'bundleGame' }

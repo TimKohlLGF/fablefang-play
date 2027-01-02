@@ -1,0 +1,62 @@
+name: River Rush Android
+on:
+  push:
+    branches: [river-rush-ios]
+    paths: ['android/**','ios/game.mjs','ios/privacy.js','tactics/**','.github/workflows/river-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            android
+            ios
+            tactics
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          gradle -p android :app:assembleDebug :app:bundleRelease --stacktrace
+          mkdir results
+          cp android/app/build/outputs/apk/debug/app-debug.apk results/RiverRush-test.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab results/RiverRush-unsigned.aab
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose results/*.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging results/*.apk | sed -n "1,25p"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RiverRush-Android
+          path: results/
+      - run: |
+          sudo chmod 666 /dev/kvm
+          sdkmanager "system-images;android-36;google_apis;x86_64" "emulator"
+          echo no | avdmanager create avd --name rr --package "system-images;android-36;google_apis;x86_64" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd rr -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim -memory 4096 >emulator.log 2>&1 &
+          timeout 240 adb wait-for-device
+          for i in {1..120}; do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi; sleep 2; done
+          adb shell input keyevent 82
+          adb install results/*.apk
+          adb shell am start -n nl.timsapp.riverrush/.GameActivity --ez smoke true
+          for phase in 0 2; do
+            for i in {1..90}; do adb logcat -d -s RRTest | grep "phase=$phase" && break; sleep 1; done
+            sleep 3
+            adb exec-out screencap -p > "android-$phase.png"
+            adb logcat -d -s RRTest | grep "phase=$phase" || { adb logcat -d -s chromium AndroidRuntime | tail -60; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-check
+          path: |
+            android-*.png
+            emulator.log
