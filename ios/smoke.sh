@@ -1,18 +1,41 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/output"
-id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if "iPhone" in d["name"]))')
-xcrun simctl bootstatus "$id" -b
-xcrun simctl install "$id" RiverRush.app
-bundle=nl.timsapp.riverrush
-dir="$(xcrun simctl get_app_container "$id" "$bundle" data)/Documents"
-mkdir -p "$dir"
-rm -f "$dir"/{lobby,begin,battle}
-xcrun simctl launch "$id" "$bundle" -RRSmoke
-for screen in lobby battle; do
-  for i in {1..60}; do [[ -f "$dir/$screen" ]] && break; sleep 1; done
-  sleep 3
-  xcrun simctl io "$id" screenshot "$screen.png"
-  test -f "$dir/$screen"
-  touch "$dir/begin"
-done
+python3 -u <<'PY'
+import subprocess as sp, json, time, pathlib
+
+def sim(*args, timeout=60):
+    print("simctl",*args,flush=True)
+    return sp.check_output(["xcrun","simctl",*args],text=True,timeout=timeout).strip()
+
+devices=json.loads(sim("list","devices","available","-j"))["devices"]
+phones=[(runtime,d) for runtime,items in devices.items() if "iOS" in runtime for d in items if "iPhone" in d["name"]]
+runtime,phone=min(phones,key=lambda pair:("iOS-18" not in pair[0],"Pro" in pair[1]["name"],"Max" in pair[1]["name"]))
+print(runtime,phone["name"])
+uid=phone["udid"]
+bundle="nl.timsapp.riverrush"
+if phone["state"]!="Booted":
+    sim("boot",uid)
+try:
+    print(sim("bootstatus",uid,timeout=150)[-400:])
+except sp.TimeoutExpired:
+    print("Boot status timed out, checking installation directly")
+try:
+    sim("install",uid,"RiverRush.app",timeout=90)
+    data=pathlib.Path(sim("get_app_container",uid,bundle,"data"))/"Documents"
+    data.mkdir(exist_ok=True)
+    for name in ("lobby","begin","battle"):
+        (data/name).unlink(missing_ok=True)
+    print(sim("launch",uid,bundle,"-RRSmoke",timeout=75))
+    for screen in ("lobby","battle"):
+        for i in range(90):
+            if (data/screen).exists(): break
+            time.sleep(1)
+        time.sleep(4)
+        sim("io",uid,"screenshot",screen+".png")
+        if not (data/screen).exists(): raise RuntimeError("Missing "+screen)
+        (data/"begin").touch()
+except Exception:
+    sim("io",uid,"screenshot","failure.png",timeout=20)
+    raise
+PY
