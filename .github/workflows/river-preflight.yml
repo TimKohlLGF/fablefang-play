@@ -1,0 +1,60 @@
+name: River Rush distribution preflight
+on:
+  push:
+    branches: [river-rush-ios]
+    paths: ['Shipping/*.sh','Shipping/VerifyUpload.java','.github/workflows/river-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Shipping
+            ios
+            tactics
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          bash Shipping/archive-ios.sh --unsigned
+  upload-key-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Shipping
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53245903336
+          name: RiverRush-Android
+          path: Builds
+      - name: Exercise local signing with throwaway fixtures only
+        run: |
+          set -euo pipefail
+          echo "c651501a9fd21050d6ea19f8f7b14301ddedc72029e51db2357bba8229dc7a93  Builds/RiverRush-unsigned.aab" | sha256sum -c -
+          export PLAY_STORE_PASSWORD="$(openssl rand -hex 24)"
+          export PLAY_KEY_PASSWORD="$PLAY_STORE_PASSWORD"
+          for id in first second; do
+            keytool -genkeypair -alias "$id" -keystore "$RUNNER_TEMP/$id.p12" -storepass:env PLAY_STORE_PASSWORD -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI Fixture $id"
+            keytool -exportcert -rfc -alias "$id" -keystore "$RUNNER_TEMP/$id.p12" -storepass:env PLAY_STORE_PASSWORD -file "$RUNNER_TEMP/$id.pem"
+          done
+          if bash Shipping/sign-play.sh "$RUNNER_TEMP/first.p12" first "$RUNNER_TEMP/second.pem"; then exit 1; fi
+          test ! -f Builds/RiverRush-upload.aab
+          bash Shipping/sign-play.sh "$RUNNER_TEMP/first.p12" first "$RUNNER_TEMP/first.pem"
+          if bash Shipping/sign-play.sh "$RUNNER_TEMP/first.p12" first "$RUNNER_TEMP/first.pem"; then exit 1; fi
+          echo "PASS: correct certificate, wrong certificate and overwrite protection"
