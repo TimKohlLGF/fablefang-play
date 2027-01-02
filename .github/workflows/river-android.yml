@@ -64,8 +64,14 @@ jobs:
           adb shell am start -n nl.timsapp.riverrush/.GameActivity --ez smoke true
           for phase in 0 2; do
             for i in {1..90}; do adb logcat -d -s RRTest | grep "phase=$phase" && break; sleep 1; done
-            sleep 3
+            sleep 9
             adb exec-out screencap -p > "android-$phase.png"
+            if [[ "$phase" == 0 ]]; then
+              adb shell run-as nl.timsapp.riverrush touch files/startBattle
+            else
+              sleep 12
+              adb exec-out screencap -p > "android-3.png"
+            fi
             adb logcat -d -s RRTest | grep "phase=$phase" || { adb logcat -d -s chromium AndroidRuntime | tail -60; exit 1; }
           done
       - uses: actions/upload-artifact@v4

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.*;
 import android.view.*;
 import android.webkit.*;
+import android.widget.FrameLayout;
 import java.io.*;
 
 public final class GameActivity extends Activity {
@@ -18,15 +19,19 @@ public final class GameActivity extends Activity {
     private void openGame(){
         web = new WebView(this);
         web.setBackgroundColor(0xff090e18);
+        FrameLayout surface=new FrameLayout(this);
+        surface.setBackgroundColor(0xff090e18);
+        surface.addView(web, new FrameLayout.LayoutParams(-1,-1));
         if(Build.VERSION.SDK_INT>=30) {
             getWindow().setDecorFitsSystemWindows(false);
-            web.setOnApplyWindowInsetsListener((v,insets)->{
+            surface.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 v.setPadding(a.left,a.top,a.right,a.bottom);
                 return WindowInsets.CONSUMED;
             });
         }
-        setContentView(web);
+        setContentView(surface);
+        surface.requestApplyInsets();
         WebSettings settings=web.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -64,10 +69,22 @@ public final class GameActivity extends Activity {
           (phase==0?"return !!r?.querySelector('#rrStart')":phase==1?"r.querySelector('#rrStart').click();return true":"return !!r?.querySelector('.board canvas')")+"})()";
         w.evaluateJavascript(js,result->{
             if("true".equals(result)){
-                android.util.Log.i("RRTest","phase="+phase);
-                if(phase<2)w.postDelayed(()->probe(w,phase+1),phase==0?10000:1000);
+                w.postVisualStateCallback(phase,new WebView.VisualStateCallback(){
+                    @Override public void onComplete(long id){
+                        w.postOnAnimationDelayed(()->{
+                            android.util.Log.i("RRTest","phase="+phase);
+                            if(phase==0)awaitStart(w);
+                            if(phase==1)probe(w,2);
+                        },1500);
+                    }
+                });
             }else w.postDelayed(()->probe(w,phase),500);
         });
+    }
+    private void awaitStart(WebView w){
+        if(w!=web||isFinishing())return;
+        if(new File(getFilesDir(),"startBattle").isFile())probe(w,1);
+        else w.postDelayed(()->awaitStart(w),500);
     }
     private void back(){
         web.evaluateJavascript("window.rrBack?.()",result->{if(!"true".equals(result))moveTaskToBack(true);});
