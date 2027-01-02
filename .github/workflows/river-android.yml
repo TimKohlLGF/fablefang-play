@@ -2,7 +2,7 @@ name: River Rush Android
 on:
   push:
     branches: [river-rush-ios]
-    paths: ['android/**','ios/game.mjs','ios/privacy.js','tactics/**','.github/workflows/river-android.yml']
+    paths: ['android/**','ios/game.mjs','ios/privacy.js','ios/Web/**','tactics/**','.github/workflows/river-android.yml']
   workflow_dispatch:
 permissions:
   contents: read

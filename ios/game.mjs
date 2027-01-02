@@ -2,7 +2,11 @@ import {bundle} from '../tactics/build.mjs'
 import {writeFileSync,mkdirSync,readFileSync} from 'node:fs'
 const root=new URL('Sources/RiverRush/Resources/',import.meta.url)
 mkdirSync(root,{recursive:true})
-let js=readFileSync(new URL('privacy.js',import.meta.url),'utf8')+'\n'+bundle()
+const pages=['privacy','support'].map(name=>{
+ const doc=readFileSync(new URL('Web/'+name+'.html',import.meta.url),'utf8')
+ return doc.split('<main>')[1].split('</main>')[0].replace(/<a [^>]+>(.*?)<\/a>/g,'$1')
+})
+let js='const rrPages='+JSON.stringify(pages)+';\n'+readFileSync(new URL('privacy.js',import.meta.url),'utf8')+'\n'+bundle()
 patch("btn('online',client?.classic?hub:openOnline,m)","Object.assign(btn('privacy',rrPrivacy,m),{textContent:'Privacy & support'})")
 patch('const voices=api.getVoices();','const voices=api.getVoices().filter(v=>v.localService);')
 patch('if(v)u.voice=v;else if(voices.length)','if(v)u.voice=v;else ')
@@ -13,7 +17,7 @@ function patch(from,to){
  js=js.replace(from,()=>to)
 }
 const start="btn('begin',startRush,section,'gold')"
-patch(start,start+".id='rrStart';const info=el('button','Timsapp · Privacy & support',section);info.onclick=rrPrivacy")
+patch(start,start+".id='rrStart';const info=el('button','Timsapp · Privacy & support',section);info.id='rrInfo';info.onclick=rrPrivacy")
 patch('function onVisibility(){if(document.hidden','function onVisibility(){if((document.hidden||window.rrInactive)')
 js+="\nffTactics(null,null,()=>location.reload(),()=>{},'rush');"
 new Function(js)

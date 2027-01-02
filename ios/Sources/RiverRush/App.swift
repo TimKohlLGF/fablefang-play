@@ -65,7 +65,23 @@ final class GameController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private func probe(_ battle: Bool) {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let selector = battle ? ".board canvas" : ".riverLobby #rrStart"
-        web.evaluateJavaScript("!!document.getElementById('ffTacticsHost')?.shadowRoot?.querySelector('\(selector)')") { [weak self] result, _ in
+        let js = """
+        (() => {
+          const root=document.getElementById('ffTacticsHost')?.shadowRoot;
+          if (!root?.querySelector('\(selector)')) return false;
+          if (!\(battle ? "true" : "false") && !window.privacyChecked) {
+            root.querySelector('#rrInfo').click();
+            const d=document.querySelector('dialog[open]');
+            d.querySelector('a').click();
+            const ok=d.querySelector('article').textContent.includes('privacy@timsapp.nl');
+            d.close();
+            if (!ok) return false;
+            window.privacyChecked=true;
+          }
+          return true;
+        })()
+        """
+        web.evaluateJavaScript(js) { [weak self] result, _ in
             guard let self else { return }
             if result as? Bool == true {
                 try? Data("ok".utf8).write(to: dir.appendingPathComponent(battle ? "battle" : "lobby"))
