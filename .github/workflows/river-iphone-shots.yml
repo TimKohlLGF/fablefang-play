@@ -1,0 +1,51 @@
+name: River Rush iPhone screenshots
+on:
+  push:
+    branches: [river-rush-ios]
+    paths: ['.github/workflows/river-iphone-shots.yml']
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: Run ID of iOS build
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ios
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.ios || '53270040981' }}
+          name: RiverRush-Simulator
+      - name: Capture large iPhone
+        run: |
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          mkdir -p ios/output
+          ditto -x -k RiverRush-Simulator.zip ios/output
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('ios/smoke.sh')
+          s=p.read_text()
+          s=s.replace('time.sleep(4)', 'time.sleep(1 if screen=="battle" else 4)')
+          s=s.replace('        (data/"begin").touch()', '''        if screen=="lobby":
+                      (data/"begin").touch()
+                      for i in range(3):
+                          time.sleep(2)
+                          sim("io",uid,"screenshot",f"game{i}.png")''')
+          p.write_text(s)
+          PY
+          bash ios/smoke.sh
+          sips -g pixelWidth -g pixelHeight ios/output/*.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: App-Store
+          path: ios/output/*.png
