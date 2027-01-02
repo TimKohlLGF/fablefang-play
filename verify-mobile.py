@@ -37,7 +37,7 @@ for name,path in [('RiverRush-unsigned.ipa','Payload/RiverRush.app/'),('RiverRus
         if path.endswith('.app/'):
             info=plistlib.loads(z.read(path+'Info.plist'))
             print({k:info.get(k) for k in ('MinimumOSVersion','DTSDKName','DTXcode','CFBundleIdentifier','CFBundleVersion','CFBundleShortVersionString')})
-            assert info['CFBundleIdentifier']=='nl.timsapp.riverrush' and str(info['CFBundleVersion'])=='4'
+            assert info['CFBundleIdentifier']=='nl.timsapp.riverrush' and str(info['CFBundleVersion'])=='5' and info['CFBundleShortVersionString']=='0.3.0'
             assert int(info['DTXcode'])>=2600
             assert plistlib.loads(z.read(path+'PrivacyInfo.xcprivacy'))['NSPrivacyTracking']==False
             assert path+'Assets.car' in z.namelist()
@@ -49,7 +49,7 @@ for name,path in [('RiverRush-unsigned.ipa','Payload/RiverRush.app/'),('RiverRus
             print('No manifest permission requests')
             if name.endswith('.apk'):
                 attrs=read_apk_manifest(manifest)
-                for key,expected in {'manifest.package':'nl.timsapp.riverrush','manifest.versionCode':3,'manifest.versionName':'0.2.0','uses-sdk.minSdkVersion':29,'uses-sdk.targetSdkVersion':36,'application.allowBackup':0,'application.usesCleartextTraffic':0}.items():
+                for key,expected in {'manifest.package':'nl.timsapp.riverrush','manifest.versionCode':5,'manifest.versionName':'0.3.0','uses-sdk.minSdkVersion':29,'uses-sdk.targetSdkVersion':36,'application.allowBackup':0,'application.usesCleartextTraffic':0}.items():
                     assert attrs[key]==expected,(key,attrs.get(key))
                     print(key,attrs[key])
             assert any(n.endswith('classes.dex') for n in z.namelist())
