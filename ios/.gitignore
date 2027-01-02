@@ -1,0 +1,8 @@
+.build/
+.build-ios/
+.swiftpm/
+xtool/
+output/
+Assets.xcassets/
+RiverRush.xcodeproj/
+Sources/RiverRush/Resources/game.html
