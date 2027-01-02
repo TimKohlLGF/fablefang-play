@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
@@ -40,8 +41,8 @@ jobs:
       - run: |
           sudo chmod 666 /dev/kvm
           sdkmanager "system-images;android-36;google_apis;x86_64" "emulator"
-          echo no | avdmanager create avd --name rr --package "system-images;android-36;google_apis;x86_64" --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd rr -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim -memory 4096 >emulator.log 2>&1 &
+          avdmanager create avd --name rr --package "system-images;android-36;google_apis;x86_64" --device pixel_6 <<< no
+          "$ANDROID_HOME/emulator/emulator" -avd rr -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim -memory 4096 >emulator.log 2>&1 &
           timeout 240 adb wait-for-device
           for i in {1..120}; do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi; sleep 2; done
           adb shell input keyevent 82
