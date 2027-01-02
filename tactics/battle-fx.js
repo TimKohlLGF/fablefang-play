@@ -20,6 +20,13 @@ const BattleFX=(()=>{
   f=clamp(f);const w=style.weapon,h=style.lift||0,c=style.color,rad=large?1.32:1
   const p=point(a,b,f,h),angle=Math.atan2(b.y-a.y-4*h*(1-2*f),b.x-a.x)
   q.save();const baseAlpha=q.globalAlpha
+  if(quality>0&&h>0){
+   const ground=a.y+(b.y-a.y)*f
+   q.save();q.translate(p.x,ground);q.scale(1,.39)
+   glow(q,0,0,13*rad,'#080b207a')
+   if(!['stone','arrow','spear'].includes(w)){q.globalCompositeOperation='lighter';glow(q,0,0,34*rad,c+'50')}
+   q.restore()
+  }
   // Trails are tapered, using a fine white core and a colored outer glow.
   if(w!=='bolt'&&w!=='stone'){
    const trailLength=w==='arrow'||w==='spear'?.19:.28,n=quality===0?5:quality===1?8:12
@@ -83,6 +90,17 @@ const BattleFX=(()=>{
  function melee(q,a,b,f,style,quality=2){
   f=clamp(f);const range=Math.hypot(b.x-a.x,b.y-a.y),angle=Math.atan2(b.y-a.y,b.x-a.x),c=style.color,w=style.weapon
   q.save();q.translate(a.x,a.y);q.rotate(angle);q.globalAlpha*=Math.sin(f*Math.PI);q.lineCap='round'
+  if(quality>0&&f>.36){
+   const u=(f-.36)/.64
+   q.save();q.globalCompositeOperation='lighter'
+   glow(q,range,0,12+23*u,c+'6b')
+   for(let j=0;j<(quality===2?7:4);j++){
+    const theta=j*2.4+.22,d=(14+j*3)*u*(2-u),x=range+d*Math.cos(theta),y=d*Math.sin(theta)*.7+u*u*9
+    q.strokeStyle=j%2?c:'#ffe5ac';q.lineWidth=1.6-u
+    q.beginPath();q.moveTo(x,y);q.lineTo(x-6*Math.cos(theta)*(1-u),y-6*Math.sin(theta)*(1-u));q.stroke()
+   }
+   q.restore()
+  }
   if(w==='hammer'||w==='slam'){
    glow(q,range,0,34,c+'a0');q.strokeStyle=c;q.lineWidth=3.5*(1-f)+1
    q.beginPath();q.ellipse(range,2,7+34*f,4+20*f,0,0,Math.PI*2);q.stroke()

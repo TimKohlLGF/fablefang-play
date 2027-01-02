@@ -81,7 +81,7 @@ const RealmRig3D=(()=>{
   const kind=BattleRig.styles[id][2],air=Tactics.roster[id].air,t=a.tijd||0
   const wave=air?Math.sin(t*(kind==='moth'?11:id===40?4.7:7.3)+id):Math.sin((a.stride||0)+Math.PI/2-.7)*(a.walk||0)
   const load=clamp(a.choreo?.load||0),strike=clamp(Math.max(0,a.choreo?.force??a.strike??0))
-  const move=1-.78*Math.max(load,strike)
+  const move=1-Math.max(load,strike)
   return [Math.max(0,wave)*move,Math.max(0,-wave)*move,load,strike]
  }
  function compile(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
@@ -144,6 +144,11 @@ const RealmRig3D=(()=>{
     lit+=base*pow(max(0.,dot(n,normalize(vec3(.53,-.30,.80)))),mix(8.,23.,metal))*(.04+metal*.13);
     lit+=rim*mix(vec3(.055,.105,.17),vec3(.28,.39,.47),metal);
     lit+=sculpted*base*max(0.,dot(n,normalize(vec3(.3,-.87,-.25))))*.22;
+    // Cool grazing strip and warm reflection on polished armour.
+    float edge=pow(max(0.,dot(n,normalize(vec3(.91,-.35,.15)))),4.);
+    float strip=pow(max(0.,dot(n,normalize(vec3(-.74,-.12,.66)))),22.);
+    lit+=edge*vec3(.11,.26,.38)*(.48+metal)+strip*vec3(.87,.64,.34)*metal;
+    lit*=.86+.14*smoothstep(0.,16.,localPos.y);
     vec3 tone=lit*(1.+lit/2.7)/(1.+lit);
     gl_FragColor=vec4(pow(clamp(tone*1.19,0.,1.),vec3(.5))*alpha,alpha);
    }`)
@@ -175,8 +180,9 @@ const RealmRig3D=(()=>{
   if(immediate&&!begin(q,a.quality??2)){metrics.fallback++;fallback(q,id,size,enemy,a);return true}
   try{
    const mesh=model(id),w=weights(id,a),yaw=a.yaw??(enemy?.35:Math.PI-.35),m=q.getTransform(),t=a.tijd||0
-   muzzle(mesh,id,size,a,w,yaw)
-   scene.items.push({id,size,enemy,a,mesh,w,yaw,m,opacity:q.globalAlpha*(a.alive===false?1-(a.nu?.weg||0):1),bob:Math.sin(t*3+id)*.7+Math.sin((a.stride||0)*2)*.75*(a.walk||0),lean:(a.choreo?.weight||0)*.05-(a.reeling||0)*.08})
+   const twist=(a.choreo?.twist||0)*.24+Math.sin(a.stride||0)*(a.walk||0)*.065
+   muzzle(mesh,id,size,a,w,yaw+twist)
+   scene.items.push({id,size,enemy,a,mesh,w,yaw:yaw+twist,m,opacity:q.globalAlpha*(a.alive===false?1-(a.nu?.weg||0):1),bob:Math.sin(t*3+id)*.7+(1-Math.cos((a.stride||0)*2))*.78*(a.walk||0),lean:(a.choreo?.weight||0)*.05-(a.reeling||0)*.08})
   }catch(e){lastError=String(e);metrics.fallback++;fallback(q,id,size,enemy,a)}
   if(immediate)end(q);return true
  }

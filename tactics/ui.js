@@ -4,6 +4,9 @@ function ffTactics(client=null,initial=null,onExit=()=>{},login=()=>{},entry=nul
  const T=Tactics,C=T.roster
  const languages=['en-US','de-DE','fr-FR','zh-CN']
  const strings={
+ gallery:['Hero gallery','Heldengalerie','Galerie des héros','英雄展厅'],
+ rotateModel:['Drag to rotate','Zum Drehen ziehen','Glisser pour pivoter','拖动旋转'],
+ 
  points:['Points','Punkte','Points','积分'],
  byCard:['Card statistics','Kartenstatistik','Statistiques des cartes','卡牌统计'],
  pointsRule:['10 points per missing enemy tower HP, 100 per crown and 300 for the keep. Points measure damage. Crowns and the keep decide the match. The free scout can attack without a card play.','10 Punkte pro fehlendem gegnerischen Turm-LP, 100 pro Krone und 300 für die Burg. Kronen und Burg entscheiden. Der kostenlose Späher greift ohne Karteneinsatz an.','10 points par PV manquant aux tours adverses, 100 par couronne et 300 pour le donjon. Les couronnes et le donjon décident du match. L’éclaireur gratuit attaque sans jouer de carte.','敌方塔每损失一点生命得10分，每顶皇冠100分，主堡300分。胜负由皇冠和主堡决定。初始侦察兵无需出牌即可攻击。'],
@@ -178,6 +181,33 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
 .mean{color:#ebc0ff;font-size:13px;font-weight:800}
  section.battle.rush .rack button:not(.on) canvas{animation:none!important}
  section.battle.rush .rack button.on canvas{animation:none!important;transform:none}
+
+ section:not(.battle),section.battle.stopped{background:radial-gradient(ellipse at 68% 7%,#24404a,transparent 55%),linear-gradient(155deg,#111f2a,#080e18 72%);color:#e3e7e6}
+ section:not(.battle) :is(button,select),section.battle.stopped button{border:1px solid #536474;border-radius:7px;background:linear-gradient(175deg,#263945,#101c2a);color:#ece5d7;box-shadow:inset 0 1px #ffffff18,0 2px 3px #01071670}
+ section:not(.battle) :is(button.gold,button.on),section.battle.stopped button.gold{background:linear-gradient(169deg,#fff1bc,#dfaf63 55%,#a7713c);color:#201910;border-color:#ffe8ad;text-shadow:0 1px #fff3;box-shadow:inset 0 1px #fff8,0 2px #744724,0 5px 13px #03081675}
+ section:not(.battle) header button.on{background:#183c42;color:#b8f5e8;border-color:#447977;box-shadow:inset 0 1px #c9fcf722;text-shadow:none}
+ section.riverLobby .riverVista{border-radius:8px;border-color:#b39663;box-shadow:0 5px 14px #0007}
+ section.riverLobby .riverVista>div{background:linear-gradient(85deg,#050e1db5,transparent 75%),linear-gradient(transparent 37%,#060b18eb)}
+ section.riverLobby .riverVista h1{font:normal clamp(28px,8vw,42px)/1.08 Georgia,serif;color:#fff4d7}
+ section.riverLobby .riverVista small,.rivalTitle{font:700 10px/1.5 system-ui;letter-spacing:1.75px;text-transform:uppercase;color:#f0d496}
+ section.riverLobby .rivalHand b,.rack button[data-card-kind] .cost{background:linear-gradient(145deg,#8c68b8,#351e59);border-color:#e0c8fe;color:#fff}
+ section.deck .rack button[data-card-kind].on{background:linear-gradient(150deg,#966739,#322820 70%);border-color:#ffe1a0;box-shadow:0 0 0 1px #deac65,inset 0 0 13px #efa7464d}
+ section.deck .rack button[data-card-kind] canvas{background:transparent;outline:0}
+ section.deck .rack button[data-card-kind]{border-radius:8px}
+ section:not(.battle) :focus-visible{outline:2px solid #ffefb0;outline-offset:1px}
+ section.riverLobby #rrInfo{order:6;background:none;box-shadow:none;border:0;color:#a8bec8;font-size:12px}
+ section.riverLobby .riverGuide{border-radius:6px;border-color:#364a56}
+ section.riverLobby .galleryLink{border-color:#967748;color:#efd59d}
+ section.inspect .heroLine{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+ section.inspect .heroLine button{padding:1px;min-width:0;min-height:40px}
+ .heroLine canvas{width:100%;height:auto;display:block}
+ section.inspect .heroLine button[aria-pressed=true]{border-color:#f6c76f;box-shadow:0 0 7px #ffbd5866}
+ section.inspect .turnHint{color:#cdb790;letter-spacing:1px;text-align:center;font-size:12px}
+ section.inspect>canvas{touch-action:pan-y;cursor:grab}
+ section.inspect>canvas:active{cursor:grabbing}
+ section.battle.rush .board canvas{filter:contrast(1.075) saturate(.94)}
+ section.battle.rush:not(.stopped) .rack button[data-card-kind]{border-radius:7px}
+ section.battle.rush:not(.stopped) .rack button.on{box-shadow:0 -4px 14px #ffca6966,0 0 0 2px #efcc84}
  `;root.append(polish)
  host.lang=languages[lang];document.body.append(host)
  try{if(typeof dlg!=='undefined'&&dlg.open)dlg.close()}catch{}
@@ -187,8 +217,8 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
  const btn=(k,fn,parent=section,cls='')=>{const b=el('button',tr(k),parent);b.className=cls;b.type='button';b.onclick=()=>{feedback('select');fn()};return b}
  const close=()=>{closed=true;document.removeEventListener('visibilitychange',onVisibility);cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;onExit()}
  const langSelect=p=>{const s=el('select','',p);s.setAttribute('aria-label','Language / Sprache / Langue / 语言');['English','Deutsch','Français','简体中文'].forEach((n,i)=>s.add(new Option(n,i)));s.value=lang;s.onchange=()=>{lang=+s.value;host.lang=languages[lang];store('language',languages[lang]);window.ffTacticsLanguage=languages[lang];nativeMessage('tacticsLanguage',languages[lang]);stopVoice();rerender()};return s}
- const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):document.title,h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='inspect'?()=>deckEditor(draft):screen==='deck'&&fromRush?()=>{fromRush=false;rushIntro()}:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
- const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='inspect')inspectCard(inspected);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
+ const controls=(battle=false)=>{const h=el('header');el('span',battle?(tr('round')+' '+game.round+(game.round>12?' · '+tr('sudden'):'')):document.title,h);langSelect(h);const v=btn(voice?'voiceOn':'voiceOff',()=>{voice=!voice;store('voice',voice?'1':'0');if(!voice)stopVoice();rerender()},h,voice?'on':'');v.setAttribute('aria-pressed',String(voice));const a=btn(sound?'audioOn':'audioOff',()=>{sound=!sound;store('sound',sound?'1':'0');syncSound();rerender()},h,sound?'on':'');a.setAttribute('aria-pressed',String(sound));btn(battle?'exit':'back',battle?quit:screen==='menu'?close:screen==='inspect'?leaveInspect:screen==='deck'&&fromRush?()=>{fromRush=false;rushIntro()}:screen==='story'?map:screen==='recovery'?()=>{if(confirm(tr('saveCode'))){recovery='';menu()}}:screen==='online'&&waiting?cancelQueue:menu,h)}
+ const rerender=()=>{if(screen==='hall')hall();else if(screen==='hub')hub();else if(screen==='battle')paint();else if(screen==='deck')deckEditor(draft);else if(screen==='inspect')inspectCard(inspected,inGallery);else if(screen==='map')map();else if(screen==='story')story(storyId);else if(screen==='rules')rules();else if(screen==='online')onlineMenu();else if(screen==='rushIntro')rushIntro();else if(screen==='training')training(trainingMode);else if(screen==='onlineInfo')onlineInfo(serverAvailable);else if(screen==='account')accountScreen();else if(screen==='recovery')recoveryScreen(recovery);else menu()}
  function reset(which){if(which!=='battle'){clearInterval(timer);drag=null;replaying=false}if(screen==='story'&&which!=='story')stopVoice();document.title=['rushIntro','deck','inspect'].includes(which)||which==='battle'&&game?.rush?'Fablefang · River Rush':tr('title');screen=which;section.className=which==='battle'?'battle':which==='deck'?'deck':'';cancelAnimationFrame(frame);section.replaceChildren();renderEpoch++}
  const colors=[['#496d40','#81a14f','#538e9c'],['#74929b','#dbede8','#4b7599'],['#875840','#b59464','#476c88'],['#31554c','#678f7d','#3f6b72'],['#8e7750','#baa16a','#61827a'],['#4d456b','#776fa4','#496680']]
 
@@ -307,17 +337,37 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   function loginAndClose(){closed=true;document.removeEventListener('visibilitychange',onVisibility);cues.close();window.ffTacticsVoiceUnavailable=null;window.ffTacticsAudio?.(null);clearInterval(timer);clearTimeout(poll);cancelAnimationFrame(frame);stopVoice();document.title=classicTitle;host.remove();window.ffSterActive=false;window.ffLivePlaying=false;login()}
  function rules(){reset('rules');controls();el('h1',tr('rules'));el('p',tr('instructions'));for(const k of ['rule1','rule2','rule3','rule4','rule5','rule6','rule7','rule8','rule9','rule10','rule11','beginnerRules'])el('p',tr(k));btn('back',menu)}
  let draft=[],inspected=1
- function inspectCard(id){
+ let inGallery=false
+ function leaveInspect(){if(inGallery){inGallery=false;rushIntro()}else deckEditor(draft)}
+ function inspectCard(id,gallery=false){
+  inGallery=gallery
   const c=C[id];if(!c)return
   inspected=id;reset('inspect');section.className='inspect';controls();el('h1',name(id))
+  if(gallery){
+   const line=el('div');line.className='heroLine';line.setAttribute('role','group');line.setAttribute('aria-label',tr('gallery'))
+   for(const hero of C.filter(v=>v?.hero)){
+    const b=btn('',()=>inspectCard(hero.id,true),line)
+    b.setAttribute('aria-label',name(hero.id));b.setAttribute('aria-pressed',String(id===hero.id));b.dataset.hero=hero.id;b.append(art(hero))
+   }
+  }
   const stage=el('canvas');stage.width=480;stage.height=320;stage.style.cssText='display:block;width:100%;max-height:42vh;object-fit:contain;background:#142534;border:1px solid #d5b879;border-radius:14px'
   stage.setAttribute('aria-label',name(id)+' · '+tr('previewCard'))
+  let orbit=null,dragX=null,baseYaw=0
+  if(c.type==='troop'){
+   el('div',tr('rotateModel')).className='turnHint'
+   stage.tabIndex=0
+   stage.onpointerdown=e=>{dragX=e.clientX;baseYaw=actor.yaw;stage.setPointerCapture(e.pointerId)}
+   function turn(yaw){orbit=yaw;if(reduced())render(from+600)}
+   stage.onpointermove=e=>{if(dragX!==null)turn(baseYaw+(e.clientX-dragX)*6/stage.clientWidth)}
+   stage.onlostpointercapture=stage.onpointercancel=stage.onpointerup=()=>{dragX=null}
+   stage.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();turn(actor.yaw+(e.key==='ArrowLeft'?-.3:.3))}}
+  }
   el('p',describe(c)).className='info'
   const nav=el('nav'),actions=c.type==='troop'?['restPose','walkPose','attackPose']:['restPose','attackPose']
   let mode='restPose',from=performance.now(),last=0
   const switches=actions.map(k=>btn(k,()=>{mode=k;from=performance.now();switches.forEach((v,i)=>v.classList.toggle('on',actions[i]===mode));if(k==='attackPose'&&sound)cues.play(id,'attack');if(reduced())render(from+600)},nav))
   switches[0].classList.add('on')
-  btn('back',()=>deckEditor(draft),section,'gold')
+  btn('back',leaveInspect,section,'gold')
   const actor={tijd:0,walk:0,stride:0,yaw:-.58,actie:'rust',alive:true},style=BattleStyle[id]
   function render(now){
    const t=(now-from)/1000,p=mode==='attackPose'?Math.min(1,t/1.05):1,q=stage.getContext('2d')
@@ -325,6 +375,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    q.save();q.fillStyle='#10202999';q.beginPath();q.ellipse(240,251,103,30,0,0,Math.PI*2);q.fill()
    q.lineWidth=2;q.strokeStyle=style.color+'9c';q.beginPath();q.ellipse(240,251,94,26,0,0,Math.PI*2);q.stroke();q.restore()
    actor.tijd=reduced()?.4:t;actor.walk=mode==='walkPose'?1:0;actor.stride=t*style.stride;actor.yaw=reduced()?-.48:mode==='walkPose'?t*.65-.48:mode==='restPose'?t*.45-.48:-.48+Math.sin(t*.65)*.20
+   if(orbit!==null)actor.yaw=orbit
    actor.choreo=BattleMotion.pose(style.weapon,p,style.release);actor.strike=actor.choreo.force;actor.actie=mode==='walkPose'?'lopen':mode==='attackPose'?'aanval':'rust'
    q.save();q.translate(240,198)
    if(c.type==='troop')RealmRig3D.draw(q,id,209,0,actor)
@@ -335,7 +386,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     if(c.type==='spell'){BattleFX.burst(q,240,205,f,style,id,true)}else if(c.range===1){BattleFX.melee(q,{x:240,y:190},b,f,style)}else BattleFX.projectile(q,a,b,f,style,id,c.splash)
    }
   }
-  function animate(now){if(closed||!stage.isConnected)return;if(now-last>=33){render(now);last=now}if(!reduced())frame=requestAnimationFrame(animate)}
+  function animate(now){if(closed||!stage.isConnected)return;if(now-last>=15){render(now);last=now}if(!reduced())frame=requestAnimationFrame(animate)}
   render(from);if(!reduced())frame=requestAnimationFrame(animate)
  }
  function deckEditor(d){draft=d;reset('deck');controls();el('h1',tr('deck'));const count=el('p','');const mean=slotPicker();const nav=el('nav');T.decks.forEach((v,i)=>btn(tr('preset')+' '+(i+1),()=>deckEditor(v.slice()),nav))
@@ -397,7 +448,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   let lastPose=-100
   function pose(t){
    if(!face.isConnected||closed)return
-   if(t-lastPose>=85){lastPose=t;ctx.clearRect(-120,-165,240,240);RealmRig3D.draw(ctx,lead,211,1,{tijd:t/1000,yaw:-.32+.25*Math.sin(t*.0016),alive:true,quality:1})}
+   if(t-lastPose>=31){lastPose=t;ctx.clearRect(-120,-165,240,240);RealmRig3D.draw(ctx,lead,211,0,{tijd:t/1000,yaw:-.32+.25*Math.sin(t*.0016),alive:true,quality:1})}
    if(!reduced())frame=requestAnimationFrame(pose)
   }
   pose(0)
@@ -435,6 +486,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
   }
   btn('begin',startRush,section,'gold')
   if(variant!==3)btn('deck',()=>{fromRush=true;deckEditor(saved.slice())})
+  btn('gallery',()=>inspectCard(C[lead]?.hero?lead:1,true),section,'galleryLink')
   const help=guide()
   if(entry==='riverHelp'){help.open=true;entry='rush';requestAnimationFrame(()=>help.scrollIntoView({block:'nearest'}))}
  }
@@ -1036,7 +1088,7 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
    let poseState=presentation.get(u.uid);if(!poseState){poseState={};presentation.set(u.uid,poseState)}
    const compact=game.free&&u.type==='troop'&&units.some(v=>v!==u&&!v.end&&v.type==='troop'&&Math.hypot(u.x-v.x,u.y-v.y)<1.07)?.85:1
    const scaleCrowd=game.free&&!reduced()?(poseState.scale=BattleMotion.easedOffset(poseState.scale??compact,compact,dt,12)):compact
-   const size=game.rush&&u.type==='troop'?scaleCrowd*(u.squad?68:c.hero?120:u.max>=19?119:u.max>=13?110:u.air?97:96):u.type==='tower'?(u.king?115:100):u.type==='building'?84:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
+   const size=game.rush&&u.type==='troop'?scaleCrowd*(u.squad?68:c.hero?130:u.max>=19?119:u.max>=13?110:u.air?97:96):u.type==='tower'?(u.king?115:100):u.type==='building'?84:u.air?68:Math.min(76,60+Math.max(0,(c.hp||0)-6)*.65)
    const bob=motion<1?Math.sin(motion*Math.PI*8)*2.5:0
    if(u.type==='tower')y=Math.max(game.free?71:58,Math.min(game.free?812:818,y))
    if(game.free&&u.type==='troop'&&!u.end){
@@ -1060,8 +1112,13 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     const heading=target?Math.atan2(target.x-p.x,target.y-p.y):dist>.001&&!(actor.recoilUntil>now)?Math.atan2(dx,dy):actor.yaw
     actor.yaw??=u.side===s?Math.PI-.3:.3
     if(heading!==undefined)actor.yaw=BattleMotion.turn(actor.yaw,heading,dt,target?17:11)
-    actor.stride=(actor.stride||0)+Math.min(.35,dist)*style.stride
-    actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*15))
+    // Integrate distance with a short low-pass filter to absorb irregular pulse timing.
+    const deltaStride=Math.min(.35,dist)*style.stride
+    actor.pendingStride=(actor.pendingStride||0)+deltaStride
+    const travelStride=actor.pendingStride*(1-Math.exp(-dt*38))
+    actor.pendingStride-=travelStride
+    actor.stride=(actor.stride||0)+travelStride
+    actor.walk=(actor.walk||0)+(Math.min(1,dist/Math.max(.001,dt)*1.6)-(actor.walk||0))*(1-Math.exp(-dt*12))
     actor.last={...p}
     const release=shot?.event.releasePhase??style.release
     const special=game.free&&actor.specialUntil>now?1-(actor.specialUntil-now)/600:null
@@ -1179,7 +1236,12 @@ section.battle.rush.stopped .status.points{align-self:center;max-width:100%;widt
     renderedTroops.push({uid:u.uid,side:u.side,size,id:u.id,x:Math.round(x),y:Math.round(y)})
     if(game.free){
      const foot=y+size*.29+5,r=Math.max(15,size*.24)
-     q.save();q.strokeStyle='#07131d';q.lineWidth=3.5;q.beginPath();q.ellipse(x,foot,r,r*.40,0,0,Math.PI*2);q.stroke()
+     q.save()
+     q.save();q.translate(x+5,foot);q.scale(1,.41)
+     const contact=q.createRadialGradient(0,0,1,0,0,r*1.65)
+     contact.addColorStop(0,'#020613d9');contact.addColorStop(.53,'#03091370');contact.addColorStop(1,'#02071700')
+     q.fillStyle=contact;q.fillRect(-2*r,-2*r,4*r,4*r);q.restore()
+     q.strokeStyle='#07131d';q.lineWidth=3.5;q.beginPath();q.ellipse(x,foot,r,r*.40,0,0,Math.PI*2);q.stroke()
      q.strokeStyle=tint;q.lineWidth=2;q.stroke()
      if(c.hero){
       q.save();q.translate(x,foot);q.scale(1,.40)
