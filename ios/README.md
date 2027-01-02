@@ -1,6 +1,6 @@
 # River Rush voor iPhone · Timsapp
 
-Offline testversie 0.2.0 (3) voor iOS 17 en hoger. De Swift-app opent de lokale webgame met WKWebView. Spelregels, decks, levels en illustraties komen uit de map tactics. Geen server, Unreal of cloudopslag nodig. Online functies vallen buiten deze versie. Het app-ID nl.timsapp.riverrush is voorlopig.
+Offline testversie 0.2.0 (4) voor iOS 17 en hoger. De Swift-app opent de lokale webgame met WKWebView. Spelregels, decks, levels en illustraties komen uit de map tactics. Geen server, Unreal of cloudopslag nodig. Online functies vallen buiten deze versie. Het app-ID nl.timsapp.riverrush is voorlopig.
 
 ## Op een iPhone testen zonder eigen Mac
 

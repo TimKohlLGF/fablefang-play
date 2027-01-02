@@ -37,7 +37,19 @@ final class GameController: UIViewController, WKNavigationDelegate, WKUIDelegate
         web.scrollView.bounces = false
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 0.04, green: 0.06, blue: 0.1, alpha: 1)
-        view = web
+        // Keep the entire canvas below the notch. WebKit still owns bottom safe-area insets.
+        let container = UIView()
+        container.backgroundColor = web.backgroundColor
+        web.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(web)
+        let safe = container.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: safe.topAnchor),
+            web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            web.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        view = container
         loadGame()
     }
     private func loadGame() {

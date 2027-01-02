@@ -37,7 +37,7 @@ for name,path in [('RiverRush-unsigned.ipa','Payload/RiverRush.app/'),('RiverRus
         if path.endswith('.app/'):
             info=plistlib.loads(z.read(path+'Info.plist'))
             print({k:info.get(k) for k in ('MinimumOSVersion','DTSDKName','DTXcode','CFBundleIdentifier','CFBundleVersion','CFBundleShortVersionString')})
-            assert info['CFBundleIdentifier']=='nl.timsapp.riverrush' and str(info['CFBundleVersion'])=='3'
+            assert info['CFBundleIdentifier']=='nl.timsapp.riverrush' and str(info['CFBundleVersion'])=='4'
             assert int(info['DTXcode'])>=2600
             assert plistlib.loads(z.read(path+'PrivacyInfo.xcprivacy'))['NSPrivacyTracking']==False
             assert path+'Assets.car' in z.namelist()

@@ -10,6 +10,8 @@ def sim(*args, timeout=60):
 
 devices=json.loads(sim("list","devices","available","-j"))["devices"]
 phones=[(runtime,d) for runtime,items in devices.items() if "iOS" in runtime for d in items if "iPhone" in d["name"]]
+large=[p for p in phones if "Pro Max" in p[1]["name"]]
+phones=large or phones
 runtime,phone=min(phones,key=lambda pair:("iOS-18" not in pair[0],"Pro" in pair[1]["name"],"Max" in pair[1]["name"]))
 print(runtime,phone["name"])
 uid=phone["udid"]

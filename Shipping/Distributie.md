@@ -1,6 +1,6 @@
 # River Rush naar de winkels
 
-Versie 0.2.0, build 3 voor Timsapp. De appnaam is River Rush. Controleer eerst of de identifier nl.timsapp.riverrush definitief beschikbaar is. Als de naam of identifier moet veranderen, bouw en test dan beide apps opnieuw en werk ook de verificatiescripts bij. De winkelaccounts en certificaten zijn eigendom van de uitgever. Stuur geen wachtwoorden, certificaten met privésleutels of verificatiecodes via de chat.
+Versie 0.2.0, iOS-build 4 en Android-build 3 voor Timsapp. De appnaam is River Rush. Controleer eerst of de identifier nl.timsapp.riverrush definitief beschikbaar is. Als de naam of identifier moet veranderen, bouw en test dan beide apps opnieuw en werk ook de verificatiescripts bij. De winkelaccounts en certificaten zijn eigendom van de uitgever. Stuur geen wachtwoorden, certificaten met privésleutels of verificatiecodes via de chat.
 
 ## Google Play
 

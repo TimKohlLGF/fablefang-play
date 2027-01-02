@@ -1,6 +1,6 @@
 # River Rush · Timsapp · 2 januari 2027
 
-**Interne testversie 0.2.0 (3). Nog niet indienen.** Deze controle gaat over de offline Swift- en Android-apps. De aparte Unreal-proef gebruikt andere code en heeft eigen testvereisten.
+**Interne testversie 0.2.0, iOS-build 4 en Android-build 3. Nog niet indienen.** Deze controle gaat over de offline Swift- en Android-apps. De aparte Unreal-proef gebruikt andere code en heeft eigen testvereisten.
 
 ## Technische toets
 

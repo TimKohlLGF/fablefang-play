@@ -22,7 +22,7 @@ import sys,pathlib,plistlib
 app=pathlib.Path(sys.argv[1])
 pl=plistlib.loads((app/'Info.plist').read_bytes())
 assert pl['CFBundleIdentifier']=='nl.timsapp.riverrush'
-assert pl['CFBundleVersion']=='3' and pl['CFBundleShortVersionString']=='0.2.0'
+assert pl['CFBundleVersion']=='4' and pl['CFBundleShortVersionString']=='0.2.0'
 assert int(pl['DTXcode'])>=2600
 print('Archive verified',pl['CFBundleIdentifier'],pl['DTSDKName'],pl['CFBundleVersion'])
 PY
