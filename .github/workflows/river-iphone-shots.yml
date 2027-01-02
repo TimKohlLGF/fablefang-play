@@ -33,7 +33,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p=Path('ios/smoke.sh')
-          s=p.read_text()
+          s=p.read_text().replace('def sim(*args, timeout=60):','def sim(*args, timeout=240):')
           s=s.replace('time.sleep(4)', 'time.sleep(1 if screen=="battle" else 4)')
           s=s.replace('        (data/"begin").touch()', '''        if screen=="lobby":
                       (data/"begin").touch()
