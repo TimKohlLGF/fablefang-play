@@ -28,7 +28,7 @@ const HeroSculpt=(()=>{
    crouch=(id===2||id===5||id===66?1.9:0)+load*2.7,breath=.55*Math.sin(t*2.9+id),lift=(a.choreo?.air||0)*3,
    push=hit*5-wind*2,twist=(a.choreo?.twist||0)*2.1,sway=swing*.9
   const hips=[sway,d.hip-crouch+lift,0],chest=[sway+twist,d.chest-crouch+lift+breath,push+run*2.5],
-   neck=[chest[0],d.neck-crouch+lift+breath,chest[2]+.3],head=[neck[0],d.head-crouch+lift+breath,neck[2]+.8],
+   neck=[chest[0],d.neck-2-crouch+lift+breath,chest[2]+.3],head=[neck[0],d.head-5-crouch+lift+breath,neck[2]+.8],
    body=d.body,skin=d.skin,cloth=d.cloth,trim=d.trim
   // Smooth ring-based surfaces. Tangent normals are in the same camera
   // coordinate convention as BattleRig, and every mesh has closed end caps.
@@ -274,6 +274,17 @@ const HeroSculpt=(()=>{
    }
    if(id===67){const A=add(chest,[-9,6,-13]),B=add(A,[18,0,0]);shaft(A,B,4.6,4.6,0x947d5d,12,[0,1,0]);shaft(add(A,[-.3,0,0]),add(A,[.9,0,0]),2.5,2.5,0x5b4837,12,[0,1,0])}
   }
+  // Overlapping gorget and textile folds follow both neck and chest.
+  const gorget=id===1?darkGold:id===7?leatherDark:id===66?steelDark:cloth
+  tube([[add(chest,[0,-3,.5]),d.shoulder*.95,body*9],[add(chest,[0,3,.6]),d.shoulder*.75,body*8.6],[neck,body*7.9,body*6.9],[add(head,[0,-6,0]),body*5.4,body*5.2]],(i,j)=>j===1?leatherDark:gorget,16)
+  for(const s of [-1,1]){
+   const A=add(chest,[0,-3,body*9.85]),B=add(chest,[s*d.shoulder*.66,3,body*7.2]),D=add(neck,[s*body*7.1,1.3,1])
+   strand([A,B,D],2.1,gorget,8)
+   trimLine(A,B,.52,trim);trimLine(B,D,.52,trim)
+   for(let j=1;j<4;j++)bulb(add(lerp(A,B,j*.23),[0,1.7,.45]),.52,.55,.44,trim,6)
+  }
+  bulb(add(chest,[0,-1.7,body*10.4]),1.9,2.4,.84,trim,10)
+  bulb(add(chest,[0,-1.7,body*10.9]),1.21,1.74,.81,id===1?0x9b2622:0x155f68,8)
   // FACE. Every hero has its own organic head, not a helmet over a toy body.
   const C=add(head,[0,-6,0]),faceZ=C[2]+6.5
   function eye(x,h,z,r,iris=0x8b632f,slit=false){
@@ -342,6 +353,10 @@ const HeroSculpt=(()=>{
    bulb(nose,lion?1.9:1.65,1.26,1.17,0x2a211e,12)
    trimLine(add(nose,[-1.6,-1.5,-1.2]),add(nose,[1.6,-1.6,-1.2]),.31,0x67452e)
    if(lion){
+    for(const s of [-1,1])for(let i=0;i<6;i++){
+     const x=6.7+i*.62
+     lock(add(C,[s*6.7,5-i,1]),add(C,[s*x,2-i*1.7,4]),add(C,[s*(x+1),-8-i*.92,2.3]),2.65,[0x67351f,0x904321,0xb06428][i%3])
+    }
     // Multi-layer swept locks, not a faceted crown or a ring of spheres.
     const cols=[0x8b4a1f,0xa65d27,0xc08137,0xdda64f,0x774017]
     for(let layer=0;layer<3;layer++)for(let i=0;i<17;i++){
@@ -356,6 +371,10 @@ const HeroSculpt=(()=>{
    }
   }else if(id===5){
    humanHead(5.9,0xb38975);hair(0x302638);hood([0x412459,0x593376],0xb29668)
+   for(const s of [-1,1]){
+    const a=add(C,[0,-.8,9.3]),b=add(C,[s*6.4,1,6.7]),c=add(C,[s*5.1,-7,4.2]),d=add(C,[0,-9,6.4])
+    panel([a,b,c,d],0x221d32);trimLine(a,b,.36,trim);trimLine(a,d,.25,trim)
+   }
   }else if(id===7){
    humanHead(8.7,skin,false,0xbeb39b)
    for(let i=0;i<11;i++){const x=(i-5)*1.6;lock(add(C,[x*.75,7.7,-1.7]),add(C,[x,10.8,-3.1]),add(C,[x*.92,5.4,-6.6]),2.3,i%2?0xd4c9ac:0xa99c85)}
@@ -382,8 +401,8 @@ const HeroSculpt=(()=>{
    }
    for(const s of [-1,1]){
     const P=add(C,[s*4.6,2.8,5.6])
-    bulb(P,4.5,5.0,3.0,0x20232b,18);bulb(add(P,[0,.1,2.12]),3.4,3.9,1.28,0x161b22,16)
-    bulb(add(P,[-.65,1.35,3.1]),1.15,1.35,.43,0xc7d4d9,10);bulb(add(P,[1.15,-1.65,2.74]),.72,.72,.28,0x75849a,9)
+    bulb(P,4.3,4.1,3.0,0x20232b,18);bulb(add(P,[0,.1,2.12]),3.4,3.9,1.28,0x161b22,16)
+    bulb(add(P,[-.65,1.35,3.1]),.6,.76,.43,0x82c4c9,10);bulb(add(P,[1.15,-1.65,2.74]),.72,.72,.28,0x75849a,9)
     const A=add(C,[s*5.2,10,-.3]),B=add(C,[s*9.5,15,-3]),D=add(C,[s*15.3,18,-2.3])
     strand([A,B,D],.92,0x685561,9);bulb(D,.94,.75,.84,0x928079,9)
    }

@@ -2,7 +2,11 @@
 const TacticsArt=(()=>{
  const sources=ART_DATA;
  const images=typeof Image==="function"?sources.slice(0,9).map(src=>{const img=new Image();img.src=src;return img}):[];
- const ready=Promise.all(images.map(img=>img.decode?img.decode():new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject})));
+ const portraits={}
+ if(typeof Image==='function'&&typeof STUDIO_DATA!=='undefined')for(const [id,src] of Object.entries(STUDIO_DATA)){
+  const img=portraits[id]=new Image();img.src=src
+ }
+ const ready=Promise.all([...images,...Object.values(portraits)].map(img=>img.decode?img.decode():new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject})));
  function location(c,side=0){if(c.id===0)return [2,c.king?31:side===0?32:33];return c.id<=36?[1,c.id-1]:[2,c.id-37]}
  function crop(q,index,slot,columns,rows,x,y,w,h,insetX=0,insetY=0){const img=images[index];if(!img?.complete||!img.naturalWidth)return false;const cw=img.naturalWidth/columns,ch=img.naturalHeight/rows;const sx=(slot%columns)*cw,sy=Math.floor(slot/columns)*ch;const ix=2+cw*insetX,iy=2+ch*insetY;q.drawImage(img,sx+ix,sy+iy,cw-2*ix,ch-2*iy,x,y,w,h);return true}
  const card=(q,c,x,y,w,h,side)=>{const [i,n]=location(c,side);return crop(q,i,n,6,6,x,y,w,h)};
@@ -44,7 +48,7 @@ const TacticsArt=(()=>{
   return false
  }
  const bridge=(q,stone,x,y,w,h)=>crop(q,7,stone?3:2,2,2,x,y,w,h,.235,.01);
- return {ready,card,realm,ground,premium,deluxe,deluxeReady,sprite,bridge};
+ return {portraits,ready,card,realm,ground,premium,deluxe,deluxeReady,sprite,bridge};
 })();
 // The classic game and River Rush now use the same six original open-field illustrations.
 window.ffClassicTerrain=(q,n,x,y,w,h)=>TacticsArt.premium(q,n,x,y,w,h);

@@ -84,8 +84,8 @@ const BattleRig=(()=>{
   }
   function eyes(h,z,width=6){
    for(const side of [-1,1]){
-    part(side*width,h,z,3.5,6,3,ink,.9)
-    part(side*width,h+2,z+2,1.5,2,1.5,0xfffaad)
+    rounded(side*width,h+1,z,3.8,3.7,3,ink,.8,0,10)
+    rounded(side*width,h+1.6,z+2,1.6,1.55,1.5,0xffcb76,.7,0,8)
    }
   }
   function panel(points,color){
@@ -422,8 +422,17 @@ const BattleRig=(()=>{
    part(s*5.7-.58,ey+1.6,21.8,bug?1.1:.7,bug?1.1:.75,.6,0xffffed,.72,0,0,6)
    // Tapered brows are lowered into a determined expression during attacks.
    const brow=2+Math.max(0,hit)*1.8
-   panel([[s*2,head+15-brow,19],[s*10.4,head+16.8,16],[s*11,head+13.8,17],[s*2.5,head+12.6-brow,20]],kind==='hood'?coat:fox?0xa64c26:fur)
+   panel([[s*2,head+15-brow,19],[s*10.4,head+16.8,16],[s*11,head+13.8,17],[s*2.5,head+12.6-brow,20]],kind==='hood'?coat:fox?0xa64c26:ink)
    if(!fox&&kind!=='hood')part(s*10,head+15,2,5,9,6,id===1?gold:fur,.04,-1,s*5)
+  }
+  if([4,14,9,33,24,36,19,21,30].includes(id)){
+   const visor=id===4?0x364437:id===14?0x644231:0x394959
+   for(const s of [-1,1]){
+    const A=[0,head+8,23],B=[s*13,head+10,17],D=[s*10,head-1,15],E=[0,head-5,20]
+    panel([A,B,D,E],visor);panel([A,[0,head+6,23.5],[s*13,head+9,17.4],B],gold)
+    panel([[0,head+11,23],[s*15,head+17,14],[s*10,head+21,12],[0,head+22,18]],visor)
+    for(let i=0;i<3;i++)part(s*(2+i*2),head-1+i,22-i*.87,.53,5,.65,ink,.84,0,s*.52,6)
+   }
   }
   if(id===3){
    for(const side of [-1,1]){
@@ -609,14 +618,13 @@ const BattlePortrait=(()=>{
  return id=>{
   if(portraits.has(id))return portraits.get(id)
   const cv=document.createElement('canvas');cv.width=cv.height=128
-  const q=cv.getContext('2d'),img=PaintedArmy.get(id)
-  if(!img)return cv
+  const q=cv.getContext('2d'),img=TacticsArt.portraits[id]
+  if(!img?.naturalWidth)return cv
   const card=Tactics.roster[id]
   CardFinish.paint(q,card,()=>{
-   // Use the original hand-painted character, not a generic icon. The
-   // same model identity and equipment are animated on the field.
+   // The studio render is baked from this exact combat mesh.
    q.imageSmoothingQuality='high';q.shadowColor='#030916c0';q.shadowOffsetY=4;q.shadowBlur=6
-   q.drawImage(img,3,0,122,122);q.shadowBlur=0;q.shadowOffsetY=0
+   q.drawImage(img,1,1,126,126);q.shadowBlur=0;q.shadowOffsetY=0
   })
   portraits.set(id,cv);return cv
  }
@@ -626,7 +634,7 @@ if(typeof window!=='undefined'){
  const images=new Map()
  window.ffSharedPortrait=label=>{
   const c=Tactics.roster.find(c=>c&&BattleRig.styles[c.id]&&c.names[0]===label)
-  if(!c||!PaintedArmy.get(c.id))return
+  if(!c||!TacticsArt.portraits[c.id]?.naturalWidth)return
   if(!images.has(label)){
    const canvas=BattlePortrait(c.id)
    canvas.src=canvas.toDataURL();images.set(label,canvas)
