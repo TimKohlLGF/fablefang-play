@@ -1,8 +1,10 @@
 name: River Rush Android device verification
 on:
-  push:
-    branches: [river-rush-ios]
-    paths: [".github/workflows/river-device.yml"]
+  workflow_call:
+    inputs:
+      build:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       build:
@@ -20,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build || '53228063784' }}
+          run-id: ${{ inputs.build }}
           name: RiverRush-Android
       - uses: android-actions/setup-android@v3
         with:
