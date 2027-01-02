@@ -1,0 +1,42 @@
+name: River Rush Apple distribution export
+on:
+  workflow_dispatch:
+  push:
+    branches: [river-rush-ios]
+    paths: ['Shipping/REQUEST-APPLE-EXPORT']
+permissions:
+  contents: read
+jobs:
+  export:
+    if: github.ref == 'refs/heads/river-rush-ios'
+    environment: apple-distribution
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Shipping
+            ios
+            tactics
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          python3 Shipping/test-profile.py
+      - name: Export only
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_CERT_P12_B64: ${{ secrets.APPLE_CERT_P12_B64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROFILE_B64: ${{ secrets.APPLE_PROFILE_B64 }}
+        run: bash Shipping/apple-runner.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RiverRush-AppStore
+          if-no-files-found: error
+          retention-days: 3
+          path: Builds/RiverRush-AppStore.ipa
