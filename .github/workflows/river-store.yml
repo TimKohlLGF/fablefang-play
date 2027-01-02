@@ -1,0 +1,106 @@
+name: River Rush store captures
+on:
+  push:
+    branches: [river-rush-ios]
+    paths: ['.github/workflows/river-store.yml','mobile-check/store-screen.py']
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: Run ID of iOS build
+        required: true
+      android:
+        description: Run ID of Android build
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ios
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.ios || '53226965488' }}
+          name: RiverRush-Simulator
+      - name: Capture large iPhone
+        run: |
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          mkdir -p ios/output
+          ditto -x -k RiverRush-Simulator.zip ios/output
+          sed -i '' '/^runtime,phone=min/i\
+          phones=[p for p in phones if "Pro Max" in p[1]["name"]]
+          ' ios/smoke.sh
+          bash ios/smoke.sh
+          sips -g pixelWidth -g pixelHeight ios/output/*.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: App-Store
+          path: ios/output/*.png
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: mobile-check
+      - run: python3 -m pip install --quiet Pillow==11.3.0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.android || '53245903336' }}
+          name: RiverRush-Android
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Boot Android 16 phone
+        timeout-minutes: 6
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdkmanager "system-images;android-36;google_apis;x86_64" "emulator"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --path "$ANDROID_AVD_HOME/rr.avd" --name rr --package "system-images;android-36;google_apis;x86_64" --device pixel_4 <<< no
+          printf 'avd.ini.encoding=UTF-8\npath=%s/rr.avd\ntarget=android-36\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/rr.ini"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd rr -no-window -no-audio -no-snapshot -gpu software -cores 2 -no-boot-anim -memory 4096 -skin 1080x1920 > emulator.log 2>&1 &
+          timeout 110 adb wait-for-device
+          for i in {1..70}; do if [[ $(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi; sleep 2; done
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 400
+          sha256sum RiverRush-test.apk
+          adb install RiverRush-test.apk
+      - name: Capture phone display
+        timeout-minutes: 6
+        run: |
+          adb shell settings put global sysui_demo_allowed 1
+          adb shell am broadcast -a com.android.systemui.demo -e command enter
+          adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941
+          adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
+          adb shell am start -n nl.timsapp.riverrush/.GameActivity
+          sleep 30
+          timeout 25 adb exec-out screencap -p > menu.png
+          y=$(python3 mobile-check/store-screen.py menu.png)
+          echo "Battle button $y"
+          adb shell input tap 540 "$((y+290))"
+          sleep 7
+          timeout 25 adb exec-out screencap -p > deck.png
+          adb shell am force-stop nl.timsapp.riverrush
+          adb shell am start -n nl.timsapp.riverrush/.GameActivity
+          sleep 18
+          adb shell input tap 540 "$y"
+          sleep 17
+          timeout 35 adb exec-out screencap -p > battle.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Google-Play
+          path: "*.png"
