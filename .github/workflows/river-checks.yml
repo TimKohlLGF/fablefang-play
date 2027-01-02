@@ -1,0 +1,39 @@
+name: River Rush player checks
+on:
+  push:
+    branches: [river-rush-ios]
+    paths: ['mobile-check/player.mjs','ios/game.mjs','ios/privacy.js','ios/Web/**','tactics/**','.github/workflows/river-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  player:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            mobile-check
+            ios
+            tactics
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          cd mobile-check
+          npm install --prefix . --no-save --ignore-scripts playwright@1.56.1
+          ./node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
+      - run: |
+          node ios/game.mjs
+          node mobile-check/player.mjs ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks-${{ matrix.browser }}
+          path: checks-${{ matrix.browser }}/
