@@ -1,0 +1,19 @@
+River Rush · Timsapp
+Versie 0.2.0
+App-ID in de build: nl.timsapp.riverrush
+Voorgestelde privacy-URL: https://timsapp.nl/river-rush/privacy.html
+Voorgestelde hulp-URL: https://timsapp.nl/river-rush/support.html
+Controleer bereikbaarheid voor je de URL’s invult.
+Support: support@timsapp.nl
+Hulp: help@timsapp.nl
+Privacy: privacy@timsapp.nl
+
+Categorievoorstel: Games / Strategy
+Toegang: alle spelfuncties zijn offline beschikbaar. Er is geen testaccount vereist.
+Geen advertenties, aankopen, chat, tracking of door spelers gepubliceerde inhoud in deze versie.
+Leeftijdsvragen: neem de fantasiegevechten en wapens mee. De winkel bepaalt de classificatie op basis van de vragenlijst.
+Gebruik de naam en tekst uit Winkeltekst-EN.txt voor de Engelstalige vermelding. De aangeleverde screenshots tonen Engels. Van de Nederlandstalige vermelding is een concept beschikbaar.
+
+Android-versiecode 3 · minimum API 29, doel-API 36.
+Bestand na ondertekening: RiverRush-upload.aab
+Controleer Play App Signing, interne en gesloten tests, Data safety, inhoudsclassificatie, de gekozen doelgroep en eventuele verificatie van de uitgever in Play Console. Geef toegang zonder account aan.

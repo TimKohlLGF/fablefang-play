@@ -1,8 +1,5 @@
 name: River Rush store captures
 on:
-  push:
-    branches: [river-rush-ios]
-    paths: ['.github/workflows/river-store.yml','mobile-check/store-screen.py']
   workflow_dispatch:
     inputs:
       ios:
@@ -26,16 +23,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.ios || '53226965488' }}
+          run-id: ${{ inputs.ios }}
           name: RiverRush-Simulator
       - name: Capture large iPhone
         run: |
           export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
           mkdir -p ios/output
           ditto -x -k RiverRush-Simulator.zip ios/output
-          sed -i '' '/^runtime,phone=min/i\
-          phones=[p for p in phones if "Pro Max" in p[1]["name"]]
-          ' ios/smoke.sh
           bash ios/smoke.sh
           sips -g pixelWidth -g pixelHeight ios/output/*.png
       - uses: actions/upload-artifact@v4
@@ -55,7 +49,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.android || '53245903336' }}
+          run-id: ${{ inputs.android }}
           name: RiverRush-Android
       - uses: android-actions/setup-android@v3
         with:

@@ -32,3 +32,5 @@ Maak in het Apple Developer-account de juiste App ID, een Apple Distribution-ide
 ## Gemeenschappelijke afronding
 
 De bestanden in ios/Web zijn bedoeld voor de map river-rush op timsapp.nl. Controleer de teksten, publiceer via de eigen hosting en open de twee openbare HTTPS-adressen zonder login. Test de mailboxen. Controleer per telefoon de regels in Shipping/Toesteltest.csv en vul daarna de officiële verklaringen in. Zie Shipping/Winkelcontrole.md. De winkelafbeeldingen tonen de Engelse spelinterface. Plaats ze bij de passende taal van de winkelvermelding.
+
+Voer na publicatie vanuit de uitgepakte hoofdmap `python3 Shipping/Controle-web.py --live` uit om de inhoud en de koppelingen te vergelijken. Zonder --live controleert dit programma alleen de lokale bestanden. Test daarnaast de werking van de drie e-mailadressen.
